@@ -53,6 +53,10 @@ const HYPER_CHARGE_BONUS = 1.15; // 모든 캐릭터의 하이퍼 차지 게이�
 const RESPAWN_DELAY = 3000;     // ms
 const TICK_RATE = 20;           // 초당 서버 틱 수
 const TICK_MS = 1000 / TICK_RATE;
+// 돌진 이동 거리: 돌진은 틱 단위로 계산되는 속도 곡선(v0*(1.636*남은비율+0.182))이라 실제 이동 거리가 speed*duration 이 아니라 speed*(duration + 0.818*틱 간격)이 된다.
+// (예: 860px/초, 0.15초 -> 164px.) 설명 문구와 클라이언트 조준 거리 표시가 실제 이동 거리와 맞도록 이 값을 쓴다.
+const DASH_EXTRA_SEC = 0.818 * (TICK_MS / 1000);
+function dashDistance(speed, duration) { return speed * (duration + DASH_EXTRA_SEC); }
 const ULTIMATE_CHARGE_PER_HIT = 17; // 기본 공격이 적중할 때마다 충전되는 궁극기 게이지(%). 궁극기 충전 속도 50% 감소 적용 (기존 34에서 절반)
 const EFFECT_LIFETIME = 0.4; // 번개 등 시각 이펙트가 화면에 남아있는 시간(초)
 const KNOCKBACK_DURATION = 0.28; // 넉백(밀쳐냄)이 순간이동처럼 보이지 않도록, 이 시간(초) 동안 점점 감속하며 자연스럽게 날아가게 함
@@ -161,7 +165,7 @@ function halloweenBonusView() {
   return halloweenBonusActive() ? { min: HALLOWEEN_AI_BONUS.min, max: HALLOWEEN_AI_BONUS.max } : null;
 }
 function aiDifficultyOf(id) { return AI_DIFFICULTIES[id] || AI_DIFFICULTIES[AI_DEFAULT_DIFFICULTY]; }
-const TRAINING_DUMMY_HP = 100000; // 훈련장 허수아비 체력 (절반 아래로 떨어지면 자동으로 가득 채움. 쓰러지지 않음)
+const TRAINING_DUMMY_HP = 100000; // 훈련장 허수아비 체력. 회복하지 않고, 체력이 다 닳으면 쓰러졌다가 3초 뒤(RESPAWN_DELAY) 제자리에서 풀 체력으로 부활함
 const MATCH_CLEANUP_DELAY_MS = 600; // 승리 판정 후 마지막 상태를 한 번 더 보낸 뒤 방을 정리하기까지의 지연
 
 // ===== 개발자(관리자) 모드 =====
@@ -443,6 +447,11 @@ function collidesWithWalls(walls, x, y, radius) {
 // 총알·시야는 막지 않으므로, 투사체 충돌과 AI 시야(조준) 판정에는 이 함수를 쓴다.
 function collidesWithSolidWalls(walls, x, y, radius) {
   return walls.some((w) => !w.isWater && circleIntersectsRect(x, y, radius, w));
+}
+
+// 이 플레이어가 이동/돌진/점프 착지에서 부딪히는 벽 목록. 물을 건널 수 있는 캐릭터(canCrossWater)는 물 지형을 뺀 '진짜 벽'만 막힘
+function wallsFor(match, p) {
+  return p && p.canCrossWater ? match.walls.filter((w) => !w.isWater) : match.walls;
 }
 
 function pointInRect(x, y, rect) {
@@ -937,9 +946,9 @@ const CHARACTERS = {
       name: '돌진 박치기',
       type: 'dash',          // 발사체 없이 바라보는 방향으로 짧게 돌진, 적을 관통하며 지나간 모든 적에게 피해
       damage: 2000,
-      speed: 430,            // 돌진 속도(px/초). 돌진 시간을 0.3초로 늘리고 거리(speed * duration = 129px)는 그대로 두기 위해 129 / 0.3 = 430 (처음 860에서 50% 감소)
-      duration: 0.3,         // 돌진 시간(초) (처음 0.15초). 서버는 마지막 틱도 남은 시간만큼만 이동하므로 거리가 정확함
-      lifetime: 0.3,         // (클라이언트 사거리 표시용: speed * lifetime = 돌진 거리)
+      speed: 482,            // 돌진 속도(px/초). 돌진 시간을 0.3초로 늘리면서 실제 이동 거리를 처음(860px/초, 0.15초)과 같은 약 164px로 유지하도록 계산: 164.2 / (0.3 + 0.041) ≈ 482
+      duration: 0.3,         // 돌진 시간(초) (처음 0.15초)
+      lifetime: 0.341,       // (클라이언트 사거리 표시용: speed * lifetime = 실제 돌진 거리 ≈ 164px. duration + 0.041 인 이유는 위 DASH_EXTRA_SEC 참고)
       ammoRegenSeconds: 2.6, // 재장전 시간: 탄창 1개당 2.6초 (기본 1.8초보다 느림. 기존 1.8 * 1.3 = 2.34초에서 증가)
     },
     ultimate: {
@@ -1642,6 +1651,40 @@ const CHARACTERS = {
       basicCenterAngleMultiplier: 1.5,  // 발동 중 기본공격 크리티컬(정면 3000 피해)이 들어가는 범위(각도) 배율 (1.5 = 50% 증가, 30도 -> 45도)
     },
   },
+  minmulgogi: {
+    id: 'minmulgogi',
+    name: '보들보들 민물고기',
+    moveSpeedTier: 'fast', // 이동속도 단계: slow(느림 -10%) / normal(보통) / fast(빠름 +10%) - 어쌔신이라 빠름
+    maxHp: 5300, // 1레벨 기준
+    canCrossWater: true, // 물 지형을 걸어서 건널 수 있음 (다른 캐릭터는 물을 못 지나감. 진짜 벽은 똑같이 막힘)
+    basic: {
+      name: '파닥 돌진',
+      type: 'terrainDash',    // 서 있는 곳에 따라 달라지는 공격: 일반 땅 = 돌진, 물이나 덤불 속 = 점프
+      damage: 2000,           // 돌진/점프 둘 다 같은 피해 (1레벨 기준)
+      // 일반 땅: 바라보는 방향으로 돌진하며 지나간 모든 적을 관통해서 피해 (실제 이동 거리 = speed * (duration + 0.041) ≈ 150px)
+      speed: 623,             // 돌진 속도(px/초)
+      duration: 0.2,          // 돌진 시간(초)
+      lifetime: 0.241,        // (클라이언트 사거리 표시용: speed * lifetime = 실제 돌진 거리 ≈ 150px)
+      // 물이나 덤불 속: 바라보는 방향으로 점프해서 착지한 곳 주변의 모든 적에게 피해 (점프하는 동안은 모든 피해를 받지 않음)
+      jumpDistance: 200,      // 점프 거리(px). 벽이 있으면 벽 앞까지만
+      jumpDuration: 0.35,     // 공중에 떠 있는 시간(초)
+      jumpLandRadius: 85,     // 착지 피해 범위(반경, px)
+      ammoRegenSeconds: 2.4,  // 재장전 시간 (탄창 1개당)
+    },
+    ultimate: {
+      name: '물속 숨기',
+      type: 'stealth',        // 조준 불필요, 즉시 발동해서 duration초 동안 적에게 보이지 않음
+      duration: 4,
+    },
+    gadget: {
+      name: '분노의 파닥',
+      type: 'rageBoost',      // 조준 불필요, 즉시 발동해서 duration초 동안 이동속도 증가 + 재장전 속도 증가 (몸 주변에 붉은 기운)
+      instant: true,
+      duration: 4,
+      speedMultiplier: 1.2,   // 이동속도 배율 (1.2 = 20% 빨라짐)
+      reloadMultiplier: 1.25, // 재장전 속도 배율 (1.25 = 25% 빨라짐)
+    },
+  },
 };
 
 // ===== 캐릭터 설명(캐릭터 선택 화면용) 자동 생성 =====
@@ -1686,7 +1729,12 @@ function describeBasic(b) {
     parts.push(`실내화를 포물선으로 던져 땅에 착지하면 폭발 (벽을 넘어감), 던지는 거리는 조준으로 ${fmtNum(b.minDistance || 0)}~${fmtNum(b.distance)}px 조절 (거리와 상관없이 ${b.flightTime || 1.25}초 뒤에 착지), 폭발 반경 ${b.explodeRadius} 안의 적에게 ${fmtNum(b.explodeDamage)} 피해${b.selfKnockback ? ' (폭발 범위 안에 자신이 있으면 피해 없이 날아감)' : ''}`);
   } else if (b.type === 'dash') {
     damage = b.damage;
-    parts.push(`바라보는 방향으로 약 ${fmtNum(Math.round(b.speed * b.duration))}px를 돌진, 적을 관통하며 지나간 모든 적에게 ${fmtNum(b.damage)} 피해`);
+    parts.push(`바라보는 방향으로 약 ${fmtNum(Math.round(dashDistance(b.speed, b.duration)))}px를 돌진, 적을 관통하며 지나간 모든 적에게 ${fmtNum(b.damage)} 피해`);
+  } else if (b.type === 'terrainDash') {
+    // 보들보들 민물고기: 서 있는 곳에 따라 돌진 또는 점프
+    damage = b.damage;
+    parts.push(`일반 땅에서는 바라보는 방향으로 약 ${fmtNum(Math.round(dashDistance(b.speed, b.duration)))}px를 돌진, 적을 관통하며 지나간 모든 적에게 ${fmtNum(b.damage)} 피해`);
+    parts.push(`물이나 덤불 속에서 쓰면 돌진 대신 바라보는 방향으로 약 ${fmtNum(b.jumpDistance)}px 점프해서, 착지한 곳 반경 ${fmtNum(b.jumpLandRadius)}px 안의 모든 적에게 ${fmtNum(b.damage)} 피해 (점프하는 동안은 피해를 받지 않음)`);
   } else if (b.type === 'stoneSplit' && b.split) {
     // 미지의 돌: 짧은 거리를 날아가다 사거리 끝에서 여러 조각으로 갈라지는 돌
     damage = b.damage;
@@ -1907,6 +1955,9 @@ function describeGadget(g) {
       break;
     case 'teleport':
       desc = `조준한 방향으로 ${fmtNum(g.distance)}px를 즉시 순간이동 (벽을 넘어갈 수 있고, 도착 지점이 벽 안이면 가까운 빈 자리로 이동)`;
+      break;
+    case 'rageBoost':
+      desc = `조준 불필요, ${g.duration}초 동안 이동속도가 ${Math.round((g.speedMultiplier - 1) * 100)}% 빨라지고 재장전 속도가 ${Math.round((g.reloadMultiplier - 1) * 100)}% 빨라짐. 사용하는 동안 몸 주변에 붉은 기운이 나옴`;
       break;
     case 'reloadBoost':
       desc = `${g.duration}초 동안 재장전 속도 ${Math.round((g.speedMultiplier - 1) * 100)}% 빨라짐`;
@@ -2319,7 +2370,7 @@ function buildCharacterInfo(levels) {
         level: lv,
         maxHp: c.maxHp,
         moveSpeedLabel: MOVE_SPEED_TIERS[getMoveSpeedTier(c)].label, // 캐릭터 카드에 표시할 이동속도 단계
-        basic: describeBasic(c.basic),
+        basic: (() => { const bi = describeBasic(c.basic); if (c.canCrossWater) bi.desc = `[패시브] 물 위를 걸어서 건널 수 있음 (다른 캐릭터는 물을 못 지나감). ${bi.desc}`; return bi; })(),
         ultimate: describeUltimate(c.ultimate),
         gadget: c.gadget ? describeGadget(c.gadget) : null,
         hyper: c.hyper ? describeHyper(c.hyper) : null, // 하이퍼 차지가 있는 캐릭터만 (미남)
@@ -2465,6 +2516,7 @@ const CHARACTER_PRICES = {
   baechu: 300,
   jinjeong: 300,
   jungan: 300,
+  minmulgogi: 300,
 };
 CHARACTER_PRICES[DEFAULT_CHARACTER_ID] = 0; // 기본 캐릭터는 항상 무료 (사용 가능한 캐릭터가 하나도 없는 상황 방지)
 function priceOf(id) {
@@ -2899,6 +2951,28 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-11-29-minmulgogi',
+    date: '2026-11-29',
+    tag: 'new',
+    title: '새 캐릭터 [보들보들 민물고기] 추가!',
+    items: [
+      '새 어쌔신 보들보들 민물고기가 등장했어요! 체력 5,300(1레벨 기준) / 이동속도 빠름 / 🪙 300 코인으로 잠금해제할 수 있어요.',
+      '물을 건널 수 있어요. 다른 캐릭터는 지나갈 수 없는 물 위도 걸어 다닐 수 있어요.',
+      '기본공격 [파닥 돌진]: 일반 땅에서는 앞으로 돌진하고, 물이나 덤불 속에서 쓰면 점프해요. 돌진이든 점프든 2,000 피해(1레벨 기준)를 줘요.',
+      '가젯 [분노의 파닥]: 4초 동안 이동속도가 20%, 재장전 속도가 25% 빨라지고 몸 주변에 붉은 기운이 나와요.',
+      '궁극기 [물속 숨기]: 4초 동안 은신해요.',
+    ],
+  },
+  {
+    id: '2026-11-28-training-dummy',
+    date: '2026-11-28',
+    tag: 'etc',
+    title: '훈련장 허수아비 변경',
+    items: [
+      '허수아비가 체력을 회복하지 않아요. 체력이 다 닳으면 쓰러지고, 3초 뒤에 제자리에서 풀 체력으로 부활해요.',
+    ],
+  },
   {
     id: '2026-11-27-gwari-minam-balance',
     date: '2026-11-27',
@@ -6945,6 +7019,9 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     fullHpSince: 0,         // 체력이 가득 찬 상태가 시작된 시각 (가득 차 있지 않으면 0) - 재생 보호막 기어용
     reloadBoostUntil: 0,       // 이 시각(ms) 전까지 재장전 속도 증가 (꽈리의 가젯 '재장전 가속')
     reloadBoostMultiplier: 1,
+    rageUntil: 0,              // 이 시각(ms) 전까지 몸 주변에 붉은 기운 표시 (보들보들 민물고기의 가젯 '분노의 파닥')
+    canCrossWater: !!character.canCrossWater, // 물 지형을 건널 수 있는지 (클라이언트도 이 값으로 이동 충돌을 계산)
+    leapChargesUlt: false,     // 지금 진행 중인 점프의 착지 피해가 궁극기 게이지를 채우는지 (기본공격 점프만 true)
     stunnedUntil: 0,   // 이 시각(ms, Date.now() 기준) 전까지는 기절 상태 (이동/공격 불가)
     windupUntil: 0,    // 이 시각(ms) 전까지는 공격 선딜 중 (업할의 망치 지진) - 이동 불가, 조준 방향도 고정
     windupTotal: 0,    // 이번 선딜의 전체 길이(ms) - 클라이언트가 경고 범위 진행도를 그릴 때 사용
@@ -7233,10 +7310,6 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
     chargeGauges(shooter, chargeScale == null ? 1 : chargeScale);
   }
 
-  if (target.hp <= 0 && match.training && target.isDummy) { // 훈련장 허수아비: 쓰러지지 않고 체력이 다시 가득 참
-    target.hp = target.maxHp;
-    return;
-  }
   if (target.hp <= 0) {
     target.hp = 0;
     target.alive = false;
@@ -7244,6 +7317,19 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
     if (shooter && shooter.alive && shooter.id !== target.id && shooter.team !== target.team && shooter.buffyHyperKillReload && shooter.hasHyper && shooter.hyper && shooter.hyperUntil && Date.now() < shooter.hyperUntil) {
       shooter.ammo = shooter.maxAmmo;
       shooter.ammoRegenElapsed = 0;
+    }
+    if (match.training && target.isDummy) { // 훈련장 허수아비: 점수/승패/목숨 없이, 3초 뒤 서 있던 자리에서 풀 체력으로 부활 (그동안 체력 회복 없음)
+      const dummyId = target.id;
+      setTimeout(() => {
+        const m = matches[match.id];
+        if (!m || m.over) return; // 연습을 끝내고 나간 경우
+        const dummy = m.players[dummyId];
+        if (!dummy) return;
+        respawnPlayer(m, dummy, 0); // 풀 체력 + 상태 초기화 (무적 시간 없음)
+        dummy.x = dummy.dummyHomeX; // 팀 리스폰 위치가 아니라 원래 서 있던 자리로 되돌림
+        dummy.y = dummy.dummyHomeY;
+      }, RESPAWN_DELAY);
+      return;
     }
     if (target.minion) { killBossMinion(match, target); return; } // 보신이 소환한 AI: 목숨/리스폰/점수 없이 쓰러지면 사라짐
     if (match.boss) { // 보스전: 죽을 때마다 목숨이 하나 줄고, 다 쓰면 패배 (남아 있으면 아래 일반 부활 처리로 3초 뒤 부활)
@@ -7319,6 +7405,7 @@ function respawnPlayer(m, respawned, invincibleMs) {
   respawned.shieldHp = 0;        // 리스폰 시 보호막도 초기화
   respawned.shieldMax = 0;
   respawned.reloadBoostUntil = 0;
+  respawned.rageUntil = 0;
   respawned.slowUntil = 0; // 버피 감속도 초기화
   respawned.buffySpeedUntil = 0; // 버피 이동속도 증가/임시 보호막도 초기화
   respawned.buffyShieldUntil = 0;
@@ -8459,6 +8546,8 @@ function startMatch(mode, entries, opts = {}) {
       const sp = findFreeSpot(match.walls, ARENA_WIDTH / 2, ARENA_HEIGHT / 2, PLAYER_RADIUS + 10);
       dummy.x = sp.x;
       dummy.y = sp.y;
+      dummy.dummyHomeX = sp.x; // 쓰러졌다가 부활할 때 돌아올 자리
+      dummy.dummyHomeY = sp.y;
     }
   }
 
@@ -9200,10 +9289,11 @@ function registerGameplayHandlers(socket) {
 
     // 벽 충돌: 축별로 따로 검사해서 벽에 닿아도 옆으로는 미끄러지듯 이동 가능
     const wallPassing = !!(p.wallPassUntil && Date.now() < p.wallPassUntil); // 하이퍼 은신 중: 벽 통과
-    if (wallPassing || !collidesWithWalls(match.walls, newX, p.y, PLAYER_RADIUS)) {
+    const moveWalls = wallsFor(match, p); // 물을 건널 수 있는 캐릭터는 물이 막지 않음 (클라이언트도 같은 규칙으로 움직임)
+    if (wallPassing || !collidesWithWalls(moveWalls, newX, p.y, PLAYER_RADIUS)) {
       p.x = newX;
     }
-    if (wallPassing || !collidesWithWalls(match.walls, p.x, newY, PLAYER_RADIUS)) {
+    if (wallPassing || !collidesWithWalls(moveWalls, p.x, newY, PLAYER_RADIUS)) {
       p.y = newY;
     }
 
@@ -9370,6 +9460,51 @@ function registerGameplayHandlers(socket) {
         // 자동차 스킨: 타이어 자국/불꽃/먼지를 그리는 돌진 연출 (연출만, 성능은 그대로)
         effectIdCounter += 1;
         match.effects.push({ id: effectIdCounter, type: 'carDash', ownerId: p.id, x: p.x, y: p.y, angle: p.angle, dist: Math.round(p.basic.speed * p.basic.duration * hyperDashMult), life: 0.8, maxLife: 0.8 });
+      }
+    } else if (p.basic.type === 'terrainDash') {
+      // 보들보들 민물고기: 서 있는 곳에 따라 달라지는 공격. 물이나 덤불 속이면 점프, 일반 땅이면 돌진 (둘 다 같은 피해)
+      const standingInWater = match.walls.some((w) => w.isWater && pointInRect(p.x, p.y, w));
+      const standingInBush = isInBush(match.bushes, p.x, p.y);
+      if (standingInWater || standingInBush) {
+        const maxDist = p.basic.jumpDistance;
+        const jumpWalls = wallsFor(match, p); // 착지 지점도 물은 괜찮고 진짜 벽만 피함
+        let tx = p.x;
+        let ty = p.y;
+        for (let d = maxDist; d >= 0; d -= 10) {
+          const cx = Math.max(PLAYER_RADIUS, Math.min(ARENA_WIDTH - PLAYER_RADIUS, p.x + Math.cos(p.angle) * d));
+          const cy = Math.max(PLAYER_RADIUS, Math.min(ARENA_HEIGHT - PLAYER_RADIUS, p.y + Math.sin(p.angle) * d));
+          if (!collidesWithWalls(jumpWalls, cx, cy, PLAYER_RADIUS + 4)) { tx = cx; ty = cy; break; }
+        }
+        const jumpSec = p.basic.jumpDuration;
+        p.leaping = true;
+        p.leapTotal = jumpSec;
+        p.leapTimeLeft = jumpSec;
+        p.leapStartX = p.x;
+        p.leapStartY = p.y;
+        p.leapTargetX = tx;
+        p.leapTargetY = ty;
+        p.leapDamage = p.basic.damage;
+        p.leapIsUlt = false;
+        p.leapChargesUlt = true; // 기본공격이므로 적을 맞히면 궁극기 게이지가 참
+        p.leapDirectDamage = 0;
+        p.leapDirectRadius = 0;
+        p.leapRadius = p.basic.jumpLandRadius;
+        p.leapKnockback = 0;
+        p.leapStun = 0;
+        p.leapEndsAt = Date.now() + jumpSec * 1000 + 50;
+        p.stunnedUntil = p.leapEndsAt; // 점프하는 동안 입력 차단 (착지하면 풀림)
+      } else {
+        p.dashing = true;
+        p.dashHarmless = false;
+        p.dashSpeed = p.basic.speed;
+        p.dashDamage = p.basic.damage;
+        p.dashStun = 0;
+        p.dashCharge = true;
+        p.dashDirX = Math.cos(p.angle);
+        p.dashDirY = Math.sin(p.angle);
+        p.dashTimeLeft = p.basic.duration;
+        p.dashTotal = p.dashTimeLeft;
+        p.dashHitIds = [];
       }
     } else if (p.basic.type === 'lob') {
       // 나이의 실내화 던지기: 조준한 거리(클라이언트가 보낸 distance, 서버가 범위 제한)만큼 포물선으로 던짐
@@ -9593,6 +9728,15 @@ function registerGameplayHandlers(socket) {
           ally.teamRegenNext = nowMs + regenStepMs;
         }
       }
+    } else if (gadget.type === 'rageBoost') {
+      // 보들보들 민물고기의 가젯: duration초 동안 이동속도 + 재장전 속도 증가, 몸 주변에 붉은 기운 (재사용 시 새로 duration초로 갱신)
+      const rageMs = (gadget.duration || 4) * 1000;
+      const rageNow = Date.now();
+      p.speedBoostUntil = rageNow + rageMs;
+      p.speedBoostMultiplier = gadget.speedMultiplier || 1.2;
+      p.reloadBoostUntil = rageNow + rageMs;
+      p.reloadBoostMultiplier = gadget.reloadMultiplier || 1.25;
+      p.rageUntil = rageNow + rageMs;
     } else if (gadget.type === 'reloadBoost') {
       // 꽈리의 가젯: duration초 동안 재장전 속도 증가 (재사용 시 새로 duration초로 갱신)
       p.reloadBoostUntil = Date.now() + (gadget.duration || 3) * 1000;
@@ -10255,7 +10399,7 @@ function updateMatch(match, dt, now) {
     if (match.over) break;
     const p = match.players[pid];
     if (!p.leaping || p.samjang) continue; // 쌈장 변신(samjang)은 위에서 따로 처리
-    if (!p.alive) { p.leaping = false; p.leapNoLand = false; continue; }
+    if (!p.alive) { p.leaping = false; p.leapNoLand = false; p.leapChargesUlt = false; continue; }
 
     p.leapTimeLeft -= dt;
     const t = Math.min(1, 1 - Math.max(0, p.leapTimeLeft) / (p.leapTotal || 0.4));
@@ -10267,6 +10411,8 @@ function updateMatch(match, dt, now) {
     p.x = p.leapTargetX;
     p.y = p.leapTargetY;
     p.leaping = false;
+    const leapCharge = !!p.leapChargesUlt; // 기본공격 점프(민물고기)의 착지 피해는 궁극기 게이지를 채움 (가젯/궁극기 점프는 채우지 않음)
+    p.leapChargesUlt = false;
     if (p.stunnedUntil === p.leapEndsAt) p.stunnedUntil = 0; // 점프 때문에 걸어둔 입력 차단만 해제 (다른 기절은 유지)
     if (p.leapNoLand) { p.leapNoLand = false; continue; } // 구지: 착지 피해/연출 없음 (폭탄은 이미 출발 지점에 남겨둠)
 
@@ -10286,7 +10432,7 @@ function updateMatch(match, dt, now) {
       if (landDist < PLAYER_RADIUS + p.leapRadius) {
         landedHit = true;
         const directHit = p.leapDirectDamage > 0 && landDist <= p.leapDirectRadius; // 착지 지점에 정확히 있던 적
-        applyDamage(match, target, directHit ? p.leapDirectDamage : p.leapDamage, pid, { chargeShooter: false });
+        applyDamage(match, target, directHit ? p.leapDirectDamage : p.leapDamage, pid, { chargeShooter: leapCharge });
         if (match.over) break;
         // 기절 (나이의 슛): 무적/공중에 있는 대상은 제외. 기절 시간은 기존 기절과 겹치면 더 긴 쪽을 유지
         if (p.leapStun > 0 && target.alive && !target.leaping && !(target.invincibleUntil && Date.now() < target.invincibleUntil)) {
@@ -10353,8 +10499,9 @@ function updateMatch(match, dt, now) {
     for (let i = 0; i < subSteps; i++) {
       const nx = Math.max(PLAYER_RADIUS, Math.min(ARENA_WIDTH - PLAYER_RADIUS, p.x + subX));
       const ny = Math.max(PLAYER_RADIUS, Math.min(ARENA_HEIGHT - PLAYER_RADIUS, p.y + subY));
-      if (!collidesWithWalls(match.walls, nx, p.y, PLAYER_RADIUS)) { if (nx !== p.x) moved = true; p.x = nx; } else blockedByWall = true;
-      if (!collidesWithWalls(match.walls, p.x, ny, PLAYER_RADIUS)) { if (ny !== p.y) moved = true; p.y = ny; } else blockedByWall = true;
+      const dashWalls = wallsFor(match, p);
+      if (!collidesWithWalls(dashWalls, nx, p.y, PLAYER_RADIUS)) { if (nx !== p.x) moved = true; p.x = nx; } else blockedByWall = true;
+      if (!collidesWithWalls(dashWalls, p.x, ny, PLAYER_RADIUS)) { if (ny !== p.y) moved = true; p.y = ny; } else blockedByWall = true;
 
       // 관통 돌진: 적과 닿아도 멈추지 않고 그대로 지나가며, 지나가는 길에 닿은 적마다 한 번씩 피해(+기절)를 준다.
       // 한 틱 동안 꽤 멀리 가기 때문에 틱 끝 위치만 보면 적을 건너뛸 수 있어서, 조금씩 이동할 때마다 판정한다.
@@ -10465,8 +10612,9 @@ function updateMatch(match, dt, now) {
     const ny = Math.max(PLAYER_RADIUS, Math.min(ARENA_HEIGHT - PLAYER_RADIUS, p.y + p.knockbackDirY * step));
 
     let blockedByWall2 = false;
-    if (!collidesWithWalls(match.walls, nx, p.y, PLAYER_RADIUS)) p.x = nx; else blockedByWall2 = true;
-    if (!collidesWithWalls(match.walls, p.x, ny, PLAYER_RADIUS)) p.y = ny; else blockedByWall2 = true;
+    const knockWalls = wallsFor(match, p);
+    if (!collidesWithWalls(knockWalls, nx, p.y, PLAYER_RADIUS)) p.x = nx; else blockedByWall2 = true;
+    if (!collidesWithWalls(knockWalls, p.x, ny, PLAYER_RADIUS)) p.y = ny; else blockedByWall2 = true;
 
     p.knockbackTimeLeft -= dt;
     if (blockedByWall2) p.knockbackTimeLeft = 0; // 벽에 부딪히면 그 자리에서 멈춤
@@ -12360,7 +12508,7 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  players: new Set(["inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
   bullets: new Set(["isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
@@ -12524,15 +12672,6 @@ function sendDeltaState(match, pid, socket, now, slimCache) {
 // 진행 중인 모든 매치를 독립적으로 갱신하고, 각 매치의 상태는 그 매치에 속한 플레이어들에게만 전송한다
 // (덤불/은신 은닉을 위해 방 전체 브로드캐스트 대신 플레이어별로 필터링해서 개별 전송한다.
 // Socket.io는 각 소켓을 자신의 id와 같은 이름의 방에 기본으로 넣어주므로 io.to(pid)로 특정 플레이어에게만 보낼 수 있다.)
-function updateTraining(match) {
-  for (const pid in match.players) {
-    const p = match.players[pid];
-    if (!p.isDummy) continue;
-    if (!p.alive) p.alive = true;
-    if (p.hp < p.maxHp * 0.5) p.hp = p.maxHp; // 체력이 절반 아래로 떨어지면 가득 채움 (큰 피해를 연습해도 계속 맞을 수 있게)
-  }
-}
-
 function gameLoop() {
   const dt = TICK_MS / 1000;
   const now = Date.now();
@@ -12546,7 +12685,6 @@ function gameLoop() {
     if (match.aiBots) updateAiBots(match, dt, now); // AI 연습 대결의 봇 행동
     updateMatch(match, dt, now);
     if (match.boss) updateBoss(match, dt, now); // 보스전: 보스 행동 패턴
-    if (match.training) updateTraining(match); // 훈련장: 허수아비 체력 보충
     checkGates(match); // 문지기 모드: 문이 부서졌는지 확인
     updateGemGrab(match, now); // 쨍그랩 모드: 보석 생성/획득/승리 판정
     if (!match.over) flushGems(match);
