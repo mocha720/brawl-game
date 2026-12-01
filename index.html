@@ -650,7 +650,7 @@
     border: 4px solid var(--ink); box-shadow: inset 0 -6px 0 rgba(0,0,0,0.22), 0 3px 0 rgba(0,0,0,0.3);
   }
   .char-card.locked .char-avatar { filter: grayscale(0.75) brightness(0.8); }
-  .char-card h3 { margin: 0 0 8px; font-family: var(--font-display); font-weight: 400; font-size: 22px; line-height: 1.2; }
+  .char-card h3 { margin: 0 0 8px; font-family: var(--font-display); font-weight: 400; font-size: 22px; line-height: 1.2; word-break: keep-all; } /* 긴 이름(보들보들 민물고기)이 단어 중간에서 끊기지 않고 띄어쓰기에서만 줄바꿈되게 */
   .char-card .role-badge { position: absolute; top: 8px; right: 8px; z-index: 2; margin: 0; padding: 1px 9px; font-size: 11.5px; font-weight: 700; line-height: 1.5; white-space: nowrap; border-radius: 999px; color: #fff; background: #6b6fa8; border: 2px solid rgba(255,255,255,0.28); box-shadow: 0 2px 0 rgba(0,0,0,0.3); }
   .char-card .role-badge.role-sniper { background: #d9486b; }
   .char-card .role-badge.role-dealer { background: #e8832a; }
@@ -1888,7 +1888,7 @@ const CHARACTER_ROLES = {
   byeongitong: 'tank', uphal: 'tank', baechu: 'tank',
   bobae: 'controller', geunsuni: 'controller', chacha: 'controller',
   ekhe: 'thrower', nai: 'thrower',
-  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin',
+  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin',
 };
 
 // ===== 캐릭터 정의 (선택 화면 표시용 - 실제 능력치는 서버가 검증/적용) =====
@@ -2105,6 +2105,15 @@ const CHARACTERS = [
     basic: { name: '양팔 모으기', damage: 1500, desc: '전방 250도 부채꼴 범위(사거리 130)에 양팔을 벌렸다 모아 범위 안의 모든 적에게 1,500 피해 (광역 피해). 양팔이 모이는 조준 방향 정면(약 30도)에서 맞은 적은 광역 피해 대신 3,000 피해. 공격 버튼을 누르고 0.5초 뒤에 발동 (기다리는 동안 이동 가능, 공격 방향은 누른 순간으로 고정)' },
     ultimate: { name: '잡아 찢기', desc: '조준한 방향으로 손을 뻗어(사거리 750, 벽은 무시하고 지나감) 처음 닿은 적을 끌어옴. 적은 벽을 뚫고 끌려오다가 벽에 박을 때마다 1,000 피해를 받고, 끌려온 뒤 양손으로 붙잡혀 찢기며 2,500 피해를 받음 (잡고 있는 동안 중간도 움직일 수 없음)' },
     gadget: { name: '질주 보호막', desc: '조준 불필요, 5초 동안 이동속도 5% 증가 + 받는 피해 10% 감소 (보호막) (15초마다 사용 가능)' },
+  },
+  {
+    id: 'minmulgogi',
+    name: '보들보들 민물고기',
+    color: '#4ac0d8',
+    maxHp: 5300,
+    basic: { name: '파닥 돌진', damage: 2000, desc: '[패시브] 물 위를 걸어서 건널 수 있음. 일반 땅에서는 바라보는 방향으로 약 150px를 돌진해 지나간 모든 적에게 2,000 피해, 물이나 덤불 속에서 쓰면 약 200px 점프해서 착지한 곳 반경 85px 안의 모든 적에게 2,000 피해 (점프 중에는 피해를 받지 않음)' },
+    ultimate: { name: '물속 숨기', desc: '조준 불필요, 4초 동안 적에게 보이지 않는 은신 상태가 됨' },
+    gadget: { name: '분노의 파닥', desc: '조준 불필요, 4초 동안 이동속도가 20%, 재장전 속도가 25% 빨라지고 몸 주변에 붉은 기운이 나옴 (15초마다 사용 가능)' },
   },
 ];
 let selectedCharacterId = CHARACTERS[0].id;
@@ -6165,8 +6174,8 @@ function circleIntersectsRect(cx, cy, radius, rect) {
   return (dx * dx + dy * dy) < (radius * radius);
 }
 
-function collidesWithWalls(x, y, radius) {
-  return WALLS.some((w) => circleIntersectsRect(x, y, radius, w));
+function collidesWithWalls(x, y, radius, ignoreWater) { // ignoreWater: 물을 건널 수 있는 캐릭터(보들보들 민물고기)는 물 지형이 막지 않음
+  return WALLS.some((w) => !(ignoreWater && w.isWater) && circleIntersectsRect(x, y, radius, w));
 }
 
 // 마우스로 조준 중이면 마우스가 가리키는 월드 좌표를 같이 보낸다 (서버가 '그 순간 내 위치'에서 이 점을 향한 각도를 직접 계산할 수 있게).
@@ -6234,8 +6243,9 @@ function update(dt) {
 
     // 벽에 닿아도 옆으로는 미끄러지듯 이동하도록 축별로 검사
     const passWalls = !!(me && me.wallPass); // 하이퍼 은신 중에는 벽 통과
-    if (passWalls || !collidesWithWalls(nextX, myY, PLAYER_RADIUS)) myX = nextX;
-    if (passWalls || !collidesWithWalls(myX, nextY, PLAYER_RADIUS)) myY = nextY;
+    const passWater = !!(me && me.canCrossWater); // 물을 건널 수 있는 캐릭터 (서버도 같은 규칙으로 검사함)
+    if (passWalls || !collidesWithWalls(nextX, myY, PLAYER_RADIUS, passWater)) myX = nextX;
+    if (passWalls || !collidesWithWalls(myX, nextY, PLAYER_RADIUS, passWater)) myY = nextY;
   }
 
   myX = Math.max(PLAYER_RADIUS, Math.min(ARENA_WIDTH - PLAYER_RADIUS, myX));
@@ -9337,6 +9347,43 @@ function drawPlayer(p, isMe) {
     ctx.shadowColor = 'rgba(90, 170, 255, 0.9)';
     ctx.shadowBlur = 10;
     ctx.stroke();
+    ctx.restore();
+  }
+
+  // 가젯 '분노의 파닥'(보들보들 민물고기): 이동속도/재장전이 빨라지는 동안 몸 주변에 붉은 기운이 맥동하고 위로 피어오름. 사라지기 직전 0.5초는 깜빡임
+  if (p.alive && p.rageUntil && sNow() < p.rageUntil) {
+    const left = p.rageUntil - sNow();
+    const tSec = Date.now() / 1000;
+    const rcx = p.x;
+    const rcy = p.y - lift - PLAYER_RADIUS * 0.45;
+    const rageFade = left < 500 ? (0.45 + 0.55 * Math.abs(Math.sin(Date.now() / 60))) : 1;
+    const rageR = PLAYER_RADIUS + 24 + 4 * Math.sin(tSec * 9);
+    ctx.save();
+    ctx.globalAlpha = rageFade;
+    const rageGrad = ctx.createRadialGradient(rcx, rcy, PLAYER_RADIUS * 0.6, rcx, rcy, rageR);
+    rageGrad.addColorStop(0, 'rgba(255, 60, 40, 0.15)');
+    rageGrad.addColorStop(0.55, 'rgba(255, 50, 40, 0.55)');
+    rageGrad.addColorStop(1, 'rgba(255, 20, 20, 0)');
+    ctx.fillStyle = rageGrad;
+    ctx.beginPath();
+    ctx.arc(rcx, rcy, rageR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 70, 50, 0.85)'; // 맥동하는 붉은 테두리 고리
+    ctx.lineWidth = 2.5;
+    ctx.globalAlpha = rageFade * (0.55 + 0.25 * Math.sin(tSec * 9));
+    ctx.beginPath();
+    ctx.arc(rcx, rcy, PLAYER_RADIUS + 9 + 2 * Math.sin(tSec * 9), 0, Math.PI * 2);
+    ctx.stroke();
+    for (let k = 0; k < 12; k++) { // 위로 피어오르는 붉은 기운 알갱이
+      const ph = (tSec * 1.5 + k / 12) % 1;
+      const ang = k * 2.399 + tSec * 0.8;
+      const rr = PLAYER_RADIUS * 0.95 + 8 * Math.sin(ang * 1.7);
+      ctx.globalAlpha = rageFade * (1 - ph) * 0.95;
+      ctx.fillStyle = k % 3 === 0 ? 'rgb(255, 150, 70)' : 'rgb(255, 65, 45)';
+      ctx.beginPath();
+      ctx.arc(rcx + Math.cos(ang) * rr, rcy + Math.sin(ang) * rr * 0.6 - ph * 42, 4.4 * (1 - ph) + 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
