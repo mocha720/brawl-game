@@ -11548,10 +11548,8 @@ function updateMatch(match, dt, now) {
       p.ammoRegenElapsed = 0;
     }
 
-    if (p.ammoRegenSecondsInTerrain > 0) {
-      // 탄창 게이지용: 채워지는 중인 탄창의 진행도 (소수 둘째 자리까지만 보내 불필요한 갱신을 줄임)
-      p.ammoRegenProgress = p.ammo < p.maxAmmo ? Math.round(Math.min(1, p.ammoRegenElapsed / (p.ammoRegenSeconds || AMMO_REGEN_SECONDS)) * 100) / 100 : 0;
-    }
+    // 탄창 게이지용(모든 캐릭터): 채워지는 중인 탄창의 진행도 (소수 둘째 자리까지만 보내 불필요한 갱신을 줄임)
+    p.ammoRegenProgress = p.ammo < p.maxAmmo ? Math.round(Math.min(1, p.ammoRegenElapsed / (p.ammoRegenSeconds || AMMO_REGEN_SECONDS)) * 100) / 100 : 0;
 
     // 일정 시간 피격당하지 않으면 체력이 서서히 회복
     if (p.hp < p.maxHp && now - p.lastDamageAt >= HP_REGEN_DELAY_MS) {
