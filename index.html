@@ -2111,8 +2111,8 @@ const CHARACTERS = [
     name: '보들보들 민물고기',
     color: '#4ac0d8',
     maxHp: 5300,
-    basic: { name: '파닥 돌진', damage: 2000, desc: '[패시브] 물 위를 걸어서 건널 수 있음. 일반 땅에서는 바라보는 방향으로 약 150px를 돌진해 지나간 모든 적에게 2,000 피해, 물이나 덤불 속에서 쓰면 약 200px 점프해서 착지한 곳 반경 85px 안의 모든 적에게 2,000 피해 (점프 중에는 피해를 받지 않음)' },
-    ultimate: { name: '물속 숨기', desc: '조준 불필요, 4초 동안 적에게 보이지 않는 은신 상태가 됨' },
+    basic: { name: '파닥 돌진', damage: 2000, desc: '[패시브] 물 위를 걸어서 건널 수 있음. 일반 땅에서는 바라보는 방향으로 약 150px를 돌진해 지나간 모든 적에게 2,000 피해, 물이나 덤불 속에서 쓰면 조준한 거리만큼(최대 150px, 돌진 거리와 같음) 점프해서 착지한 곳 반경 85px 안의 모든 적에게 2,000 피해 (점프 중에는 피해를 받지 않음)' },
+    ultimate: { name: '물속 숨기', desc: '조준 불필요, 4초 동안 적에게 보이지 않는 은신 상태가 됨. 은신 중 첫 기본공격은 맞힌 적의 현재 체력의 25%만큼 추가 피해를 줌 (은신이 끝나면 사라짐)' },
     gadget: { name: '분노의 파닥', desc: '조준 불필요, 4초 동안 이동속도가 20%, 재장전 속도가 25% 빨라지고 몸 주변에 붉은 기운이 나옴 (15초마다 사용 가능)' },
   },
 ];
@@ -2321,6 +2321,7 @@ function fireAttack() {
     SFX.gadget();
   } else if (!isChargeCharacter(me)) { // 충전 공격 캐릭터(똥파리)는 shoot 대신 아래의 beginCharge/endCharge를 사용
     if (isLobBasic(me)) socket.emit('shoot', { distance: Math.round(getAimDistanceFor(me, me.basic)) }); // 나이: 조준한 거리만큼 던짐 (서버가 범위를 다시 제한)
+    else if (isTerrainJumpBasic(me)) socket.emit('shoot', { distance: Math.round(getAimDistanceFor(me, jumpAimSpec(me.basic))) }); // 보들보들 민물고기: 물/덤불 속이면 조준한 거리만큼 점프 (땅에서는 서버가 거리를 무시하고 돌진)
     else socket.emit('shoot');
     SFX.shoot();
   }
@@ -3227,6 +3228,7 @@ function animateGemSkinPreviews() {
     else if (pid === 'jigi_storm') drawStormPreview(cv);
     else if (pid === 'system_jiujitsu') drawJiujitsuPreview(cv);
     else if (pid === 'system_comedown') drawComedownPreview(cv);
+    else if (pid === 'minmulgogi_devil') drawDevilPreview(cv);
   });
 }
 function setGemSkinMsg(text, ok) {
@@ -6901,6 +6903,14 @@ function drawLegendBolt(b) {
 // 서버가 플레이어 정보에 skin(장착한 스킨 id)을 담아 보내므로, 상대방의 스킨도 모두에게 똑같이 보인다.
 // body: 몸통 색 (없으면 기본 색), draw: 바라보는 방향이 +x 가 되도록 회전된 좌표계에서 추가로 그리는 함수
 const SKIN_LOOKS = {
+  minmulgogi_devil: {
+    // 악마: 검붉은 몸 + 뿔 + 번뜩이는 노란 눈과 송곳니. 몸 뒤로는 박쥐 날개와 뾰족한 꼬리, 몸 주위로 어둠의 오라가 일렁임 (드로우FX가 몸통보다 먼저 그려서 뒤에 깔림)
+    body: '#4a0d1f',
+    avatarRing: '#ff2a55',
+    upright: true,
+    drawFx(p) { drawDevilAura(p); },
+    draw(R, p) { drawDevilFaceG(ctx, R, Date.now() / 1000); },
+  },
   minam_legend: {
     body: '#5a6272',
     avatarRing: '#f0b429',
@@ -9350,6 +9360,24 @@ function drawPlayer(p, isMe) {
     ctx.restore();
   }
 
+  // 암습 준비(보들보들 민물고기): 은신 후 첫 기본공격에 추가피해가 실려 있는 동안 몸 주변에 붉은 점선 고리가 맴돎
+  if (p.alive && p.stealthStrikeReady) {
+    const sTime = Date.now() / 1000;
+    ctx.save();
+    ctx.translate(p.x, p.y - lift - PLAYER_RADIUS * 0.45);
+    ctx.rotate(sTime * 2.2);
+    ctx.strokeStyle = `rgba(255, 50, 80, ${0.7 + 0.25 * Math.sin(sTime * 8)})`;
+    ctx.shadowColor = 'rgba(255, 30, 70, 0.9)';
+    ctx.shadowBlur = 8;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, PLAYER_RADIUS + 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   // 가젯 '분노의 파닥'(보들보들 민물고기): 이동속도/재장전이 빨라지는 동안 몸 주변에 붉은 기운이 맥동하고 위로 피어오름. 사라지기 직전 0.5초는 깜빡임
   if (p.alive && p.rageUntil && sNow() < p.rageUntil) {
     const left = p.rageUntil - sNow();
@@ -11625,6 +11653,274 @@ function drawFireTornado(b) {
 }
 
 // 가젯 점프 착지: 불꽃 폭발 (바닥 불길 번짐 + 사방으로 뻗는 불꽃 혀 + 충격 고리 + 중앙 섬광 + 튀는 불똥). 범위 = e.radius
+// ===== 악마 스킨 (보들보들 민물고기) =====
+// 악마의 어둠 오라: 몸 주위를 감싸는 검붉은 연기 혀 + 도는 마법진 점선 고리 + 위로 피어오르는 불씨 (g: 2d context, 원점 = 몸 중심)
+function drawDevilAuraG(g, R, t) {
+  g.save();
+  const pu = 0.85 + 0.15 * Math.sin(t * 3.5);
+  const glow = g.createRadialGradient(0, 0, R * 0.5, 0, 0, R * 2.1 * pu);
+  glow.addColorStop(0, 'rgba(200, 20, 70, 0.5)');
+  glow.addColorStop(0.55, 'rgba(95, 10, 110, 0.26)');
+  glow.addColorStop(1, 'rgba(40, 0, 60, 0)');
+  g.fillStyle = glow;
+  g.beginPath(); g.arc(0, 0, R * 2.1 * pu, 0, Math.PI * 2); g.fill();
+  const tongues = (n, spin, base, len, halfW, colorFn, ph) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + t * spin;
+      const fl = 0.65 + 0.45 * Math.sin(t * 7 + i * 2.1 + ph);
+      const bx = Math.cos(a) * R * base, by = Math.sin(a) * R * base;
+      const L = R * (base + len * fl);
+      const sway = Math.sin(t * 5 + i * 1.7 + ph) * 0.22;
+      const tx = Math.cos(a + sway) * L, ty = Math.sin(a + sway) * L;
+      const nx = -Math.sin(a) * R * halfW, ny = Math.cos(a) * R * halfW;
+      g.fillStyle = colorFn(fl);
+      g.beginPath(); g.moveTo(bx + nx, by + ny); g.quadraticCurveTo(bx * 1.2 + nx * 0.3, by * 1.2 + ny * 0.3, tx, ty); g.quadraticCurveTo(bx * 1.2 - nx * 0.3, by * 1.2 - ny * 0.3, bx - nx, by - ny); g.closePath(); g.fill();
+    }
+  };
+  tongues(11, 0.4, 0.92, 0.8, 0.22, (fl) => `rgba(25, 0, 35, ${0.5 + 0.15 * fl})`, 0);                          // 바깥 검은 연기
+  tongues(8, -0.6, 0.92, 0.55, 0.16, (fl) => `rgba(${120 + Math.floor(60 * fl)}, 10, 80, 0.6)`, 1.3);           // 중간 자줏빛 연기
+  tongues(6, 0.8, 0.92, 0.32, 0.1, (fl) => `rgba(255, ${40 + Math.floor(50 * fl)}, 90, 0.7)`, 2.4);             // 안쪽 붉은 불길
+  g.strokeStyle = 'rgba(255, 60, 110, 0.65)';  // 도는 마법진 점선 고리
+  g.lineWidth = Math.max(1, R * 0.05);
+  g.setLineDash([R * 0.26, R * 0.2]);
+  g.lineDashOffset = -t * R * 1.1;
+  g.beginPath(); g.arc(0, 0, R * 1.35, 0, Math.PI * 2); g.stroke();
+  g.setLineDash([]);
+  for (let i = 0; i < 11; i++) {  // 피어오르는 불씨
+    const ph = (t * 0.5 + i * 0.0909) % 1;
+    const hx = Math.sin(i * 12.9898 + 3.1) * 43758.5453; const rx = hx - Math.floor(hx);
+    const x = (rx - 0.5) * R * 2.1 + Math.sin(t * 3 + i) * R * 0.12;
+    const y = R * 0.9 - ph * R * 2.7;
+    g.fillStyle = `rgba(255, ${70 - Math.floor(40 * ph)}, ${110 - Math.floor(50 * ph)}, ${(1 - ph) * 0.9})`;
+    g.beginPath(); g.arc(x, y, R * 0.07 * (1 - ph * 0.7), 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}
+// 박쥐 날개 + 뾰족한 꼬리 (몸 뒤에 그려짐)
+function drawDevilWingsTailG(g, R, t) {
+  const flap = Math.sin(t * 3.2) * R * 0.18;
+  const wag = Math.sin(t * 2.6) * R * 0.3;
+  g.save();
+  // 꼬리
+  g.strokeStyle = '#3a0612'; g.lineWidth = Math.max(2, R * 0.16); g.lineCap = 'round';
+  g.beginPath(); g.moveTo(R * 0.35, R * 0.75); g.bezierCurveTo(R * 1.1, R * 1.1 + wag, R * 1.9, R * 0.6 + wag, R * 1.75, R * 0.05 + wag * 0.5); g.stroke();
+  const tx = R * 1.75, ty = R * 0.05 + wag * 0.5;
+  g.fillStyle = '#d4153a'; g.strokeStyle = '#2a0008'; g.lineWidth = Math.max(1, R * 0.05);
+  g.beginPath(); g.moveTo(tx, ty - R * 0.36); g.lineTo(tx + R * 0.18, ty + R * 0.06); g.lineTo(tx, ty - R * 0.02); g.lineTo(tx - R * 0.18, ty + R * 0.06); g.closePath(); g.fill(); g.stroke();
+  // 날개 (좌우 대칭)
+  for (const s of [-1, 1]) {
+    g.save();
+    g.scale(s, 1);
+    const tipX = R * 2.15, tipY = -R * 1.35 - flap;
+    g.fillStyle = 'rgba(72, 6, 30, 0.93)';
+    g.strokeStyle = '#15000a'; g.lineWidth = Math.max(1.5, R * 0.07);
+    g.beginPath();
+    g.moveTo(R * 0.6, -R * 0.15);
+    g.lineTo(tipX, tipY);
+    g.quadraticCurveTo(R * 1.95, -R * 0.55 - flap * 0.4, R * 2.0, -R * 0.05 - flap * 0.3);
+    g.quadraticCurveTo(R * 1.6, -R * 0.1, R * 1.65, R * 0.5);
+    g.quadraticCurveTo(R * 1.25, R * 0.15, R * 1.2, R * 0.75);
+    g.quadraticCurveTo(R * 0.95, R * 0.3, R * 0.6, R * 0.3);
+    g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(255, 70, 100, 0.55)'; g.lineWidth = Math.max(1, R * 0.045);
+    for (const [ex, ey] of [[R * 2.0, -R * 0.05 - flap * 0.3], [R * 1.65, R * 0.5], [R * 1.2, R * 0.75]]) {
+      g.beginPath(); g.moveTo(R * 0.7, -R * 0.1); g.lineTo(ex, ey); g.stroke();
+    }
+    g.restore();
+  }
+  g.restore();
+}
+// 악마 얼굴: 뿔 / 화난 눈썹과 번뜩이는 노란 눈 / 송곳니 웃음 / 이마의 붉은 문양 (조준 방향과 상관없이 정면)
+function drawDevilFaceG(g, R, t) {
+  g.save();
+  g.lineJoin = 'round';
+  // 뿔
+  for (const s of [-1, 1]) {
+    g.save(); g.scale(s, 1);
+    const hg = g.createLinearGradient(R * 0.3, -R * 0.7, R * 1.0, -R * 1.85);
+    hg.addColorStop(0, '#2a0008'); hg.addColorStop(0.55, '#7b0d1e'); hg.addColorStop(1, '#ff6a4a');
+    g.fillStyle = hg; g.strokeStyle = '#1a0006'; g.lineWidth = Math.max(1.2, R * 0.06);
+    g.beginPath();
+    g.moveTo(R * 0.12, -R * 0.8);
+    g.quadraticCurveTo(R * 0.35, -R * 1.55, R * 1.0, -R * 1.85);
+    g.quadraticCurveTo(R * 0.8, -R * 1.25, R * 0.66, -R * 0.62);
+    g.closePath(); g.fill(); g.stroke();
+    g.restore();
+  }
+  // 이마 문양
+  g.save();
+  g.shadowColor = 'rgba(255, 40, 80, 1)'; g.shadowBlur = R * 0.4;
+  g.strokeStyle = `rgba(255, 70, 100, ${0.75 + 0.2 * Math.sin(t * 4)})`; g.lineWidth = Math.max(1.2, R * 0.07);
+  g.beginPath(); g.moveTo(0, -R * 0.78); g.lineTo(R * 0.12, -R * 0.58); g.lineTo(0, -R * 0.38); g.lineTo(-R * 0.12, -R * 0.58); g.closePath(); g.stroke();
+  g.restore();
+  // 눈썹 + 눈
+  for (const s of [-1, 1]) {
+    g.strokeStyle = '#1a0006'; g.lineWidth = Math.max(2, R * 0.13); g.lineCap = 'round';
+    g.beginPath(); g.moveTo(s * R * 0.1, -R * 0.2); g.lineTo(s * R * 0.72, -R * 0.5); g.stroke();
+    g.save();
+    g.translate(s * R * 0.4, -R * 0.1);
+    g.rotate(-s * 0.4);
+    g.shadowColor = '#ffcc00'; g.shadowBlur = R * 0.5;
+    g.fillStyle = '#ffd23a';
+    g.beginPath(); g.ellipse(0, 0, R * 0.27, R * 0.15, 0, 0, Math.PI * 2); g.fill();
+    g.shadowBlur = 0;
+    g.fillStyle = '#12000a';
+    g.beginPath(); g.ellipse(0, 0, R * 0.05, R * 0.14, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+  // 입 + 송곳니
+  g.fillStyle = '#14000a';
+  g.beginPath(); g.moveTo(-R * 0.42, R * 0.28); g.quadraticCurveTo(0, R * 0.72, R * 0.42, R * 0.28); g.quadraticCurveTo(0, R * 0.4, -R * 0.42, R * 0.28); g.fill();
+  g.fillStyle = '#fff6e8';
+  for (const x of [-R * 0.2, R * 0.2]) {
+    g.beginPath(); g.moveTo(x - R * 0.07, R * 0.34); g.lineTo(x + R * 0.07, R * 0.34); g.lineTo(x, R * 0.54); g.closePath(); g.fill();
+  }
+  g.restore();
+}
+function drawDevilAura(p) {
+  if (!p.alive) return;
+  const t = Date.now() / 1000;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  drawDevilAuraG(ctx, PLAYER_RADIUS, t);
+  drawDevilWingsTailG(ctx, PLAYER_RADIUS, t);
+  ctx.restore();
+}
+// 💎 스킨 상점 미리보기
+function drawDevilPreview(canvasEl) {
+  const g = canvasEl.getContext('2d');
+  const W = canvasEl.width, H = canvasEl.height;
+  const t = Date.now() / 1000;
+  const R = W * 0.2;
+  g.clearRect(0, 0, W, H);
+  g.save();
+  g.translate(W / 2, H * 0.58);
+  drawDevilAuraG(g, R, t);
+  drawDevilWingsTailG(g, R, t);
+  g.fillStyle = '#4a0d1f'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+  const sh = g.createRadialGradient(-R * 0.4, -R * 0.45, R * 0.1, 0, 0, R * 1.05);
+  sh.addColorStop(0, 'rgba(255,255,255,0.35)'); sh.addColorStop(0.4, 'rgba(255,255,255,0.05)'); sh.addColorStop(1, 'rgba(0,0,0,0.5)');
+  g.fillStyle = sh; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#1a0006'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+  drawDevilFaceG(g, R, t);
+  g.restore();
+  g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ff7a96';
+  g.fillText('😈 악마 😈', W / 2, H - 12);
+}
+// 기본공격(돌진/점프) 연출: 지나간 길을 따라 어둠의 연기와 붉은 기운이 번져 퍼짐
+function drawDevilDash(e) {
+  const maxLife = e.maxLife || 0.8;
+  const prog = 1 - Math.max(0, Math.min(1, e.life / maxLife));
+  const fade = 1 - prog;
+  const dx = Math.cos(e.angle), dy = Math.sin(e.angle);
+  const nx = -dy, ny = dx;
+  const d = e.dist || 150;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = `rgba(35, 0, 35, ${0.55 * fade})`;
+  ctx.lineWidth = 22 * (0.7 + 0.6 * prog);
+  ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + dx * d, e.y + dy * d); ctx.stroke();
+  ctx.shadowColor = 'rgba(255, 40, 90, 1)'; ctx.shadowBlur = 12;
+  ctx.strokeStyle = `rgba(255, 50, 95, ${0.55 * fade})`;
+  ctx.lineWidth = 5 * fade + 1;
+  ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + dx * d, e.y + dy * d); ctx.stroke();
+  ctx.shadowBlur = 0;
+  for (let i = 0; i < 11; i++) {  // 사방으로 퍼지는 연기
+    const k = i / 10;
+    const spread = (10 + 36 * prog) * Math.sin(i * 5.3 + 1.2);
+    const px = e.x + dx * d * k + nx * spread;
+    const py = e.y + dy * d * k + ny * spread;
+    const r = (8 + 22 * prog) * (0.65 + 0.35 * Math.sin(i * 2.1 + 0.5));
+    ctx.fillStyle = i % 2 ? `rgba(100, 12, 80, ${0.4 * fade})` : `rgba(22, 0, 24, ${0.5 * fade})`;
+    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let i = 0; i < 9; i++) {  // 붉은 불씨
+    const k = (i + 0.5) / 9;
+    const lift = prog * (18 + 14 * Math.sin(i * 3.7));
+    const px = e.x + dx * d * k + nx * Math.sin(i * 7.1) * (12 + 24 * prog);
+    const py = e.y + dy * d * k + ny * Math.sin(i * 7.1) * (12 + 24 * prog) - lift;
+    ctx.fillStyle = `rgba(255, ${60 + (i % 3) * 25}, 100, ${fade})`;
+    ctx.beginPath(); ctx.arc(px, py, 3.2 * fade + 0.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+// 물/덤불에서 점프해 착지했을 때: 악마의 기운이 소용돌이치며 폭발하듯 사방으로 퍼짐
+function drawDevilBlast(e) {
+  const maxLife = e.maxLife || 0.85;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const ease = 1 - Math.pow(1 - Math.min(1, t / 0.5), 3);
+  const fade = t < 0.45 ? 1 : Math.max(0, (1 - t) / 0.55);
+  const R = e.radius;
+  const seed = e.id || 1;
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.3);
+  glow.addColorStop(0, `rgba(255, 70, 110, ${0.8 * fade})`);
+  glow.addColorStop(0.4, `rgba(120, 10, 90, ${0.6 * fade})`);
+  glow.addColorStop(1, 'rgba(30, 0, 40, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(0, 0, R * (0.4 + 0.9 * ease), 0, Math.PI * 2); ctx.fill();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 8; i++) {  // 소용돌이치는 연기 촉수
+    const a = (i / 8) * Math.PI * 2 + seed * 0.37 + t * 2.2;
+    const len = R * (0.5 + 0.8 * ease);
+    ctx.strokeStyle = i % 2 ? `rgba(255, 50, 95, ${0.7 * fade})` : `rgba(28, 0, 30, ${0.85 * fade})`;
+    ctx.lineWidth = 9 * (1 - t) + 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * R * 0.1, Math.sin(a) * R * 0.1);
+    ctx.quadraticCurveTo(Math.cos(a + 0.7) * len * 0.6, Math.sin(a + 0.7) * len * 0.6, Math.cos(a + 0.25) * len, Math.sin(a + 0.25) * len);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 6; i++) {  // 뿔 모양 가시 6개가 방사형으로 뻗음
+    const a = (i / 6) * Math.PI * 2 + seed * 0.2;
+    const len = R * (0.35 + 0.75 * ease), w = 0.14;
+    ctx.fillStyle = `rgba(160, 15, 45, ${0.9 * fade})`;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a - w) * R * 0.12, Math.sin(a - w) * R * 0.12);
+    ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+    ctx.lineTo(Math.cos(a + w) * R * 0.12, Math.sin(a + w) * R * 0.12);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.shadowColor = 'rgba(255, 40, 90, 1)'; ctx.shadowBlur = 14;
+  for (const [scale, wid, col] of [[1, 8, '#d4153a'], [0.66, 4, '#ff8aa6']]) {
+    ctx.lineWidth = wid * (1 - t) + 2;
+    ctx.strokeStyle = col;
+    ctx.beginPath(); ctx.arc(0, 0, R * scale * (0.25 + 0.8 * ease), 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+  if (t < 0.3) {
+    ctx.fillStyle = `rgba(255, 210, 230, ${(1 - t / 0.3) * 0.9})`;
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.3 * (1 - t / 0.3) + 4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+// 암습 명중: 맞은 적 위치에 붉은 칼자국 + "암습!" 글씨 (은신 후 첫 기본공격의 추가피해가 들어갔을 때)
+function drawStealthStrike(e) {
+  const maxLife = e.maxLife || 0.6;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const fade = 1 - t;
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.lineCap = 'round';
+  ctx.shadowColor = 'rgba(255, 40, 70, 1)'; ctx.shadowBlur = 12;
+  const L = 52 * (0.5 + 0.5 * Math.min(1, t / 0.25));
+  for (const [ang, off] of [[-0.8, -6], [0.8, 6], [-0.15, 0]]) {
+    ctx.save(); ctx.rotate(ang); ctx.translate(0, off);
+    ctx.strokeStyle = `rgba(255, 40, 70, ${0.9 * fade})`; ctx.lineWidth = 7 * fade + 1;
+    ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 235, 235, ${fade})`; ctx.lineWidth = 2.5 * fade + 0.5;
+    ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.shadowBlur = 0;
+  ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center';
+  const ty = -34 - 26 * t;
+  ctx.lineWidth = 3; ctx.strokeStyle = `rgba(30, 0, 10, ${fade})`; ctx.strokeText('암습!', 0, ty);
+  ctx.fillStyle = `rgba(255, 70, 90, ${fade})`; ctx.fillText('암습!', 0, ty);
+  ctx.restore();
+}
 function drawJiujitsuBlast(e) {
   const maxLife = e.maxLife || 0.7;
   const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
@@ -14617,6 +14913,12 @@ function drawEffect(e) {
     drawTrayExplosion(e);
   } else if (e.type === 'leapLand' && e.visual === 'goldenBlast') {
     drawGoldenBlast(e);
+  } else if (e.type === 'devilDash') {
+    drawDevilDash(e);
+  } else if (e.type === 'stealthStrike') {
+    drawStealthStrike(e);
+  } else if (e.type === 'leapLand' && e.visual === 'devilBlast') {
+    drawDevilBlast(e);
   } else if (e.type === 'leapLand' && e.visual === 'jiujitsuBlast') {
     drawJiujitsuBlast(e);
   } else if (e.type === 'leapLand' && e.visual === 'chefLand') {
@@ -16339,6 +16641,7 @@ function render() {
   if (isLeapUltimateArmed(meForAim)) drawLeapIndicator(meForAim, meForAim.ultimate);
   else if (isLeapGadgetArmed(meForAim)) drawLeapIndicator(meForAim, meForAim.gadget);
   else if (isLobAiming(meForAim)) drawLobIndicator(meForAim);
+  else if (isJumpAiming(meForAim)) drawJumpIndicator(meForAim);
   else if (isTeleportArmed(meForAim)) drawTeleportIndicator(meForAim);
   else drawAimRangeIndicator();
 
@@ -16351,6 +16654,41 @@ function render() {
 function isLobAiming(me) {
   if (!isLobBasic(me) || !me.alive || ultimateArmed || gadgetArmed) return false;
   return touchAimActive || !isTouchDevice;
+}
+// 보들보들 민물고기: 물/덤불 속에서 기본공격을 하면 점프 - 조준한 거리(최소~최대=돌진 거리)만큼 점프하고, 착지 지점과 피해 범위를 보여준다
+function isTerrainJumpBasic(me) { return !!(me && me.basic && me.basic.type === 'terrainDash'); }
+function jumpAimSpec(b) { return { distance: b.jumpDistance, minDistance: b.jumpMinDistance || 0 }; }
+function standsOnJumpTerrain(me) {
+  const inRect = (r) => me.x >= r.x && me.x <= r.x + r.width && me.y >= r.y && me.y <= r.y + r.height;
+  return WALLS.some((w) => w.isWater && inRect(w)) || BUSHES.some(inRect);
+}
+function isJumpAiming(me) {
+  if (!isTerrainJumpBasic(me) || !me.alive || ultimateArmed || gadgetArmed) return false;
+  if (!standsOnJumpTerrain(me)) return false;
+  return touchAimActive || !isTouchDevice;
+}
+function drawJumpIndicator(me) {
+  const spec = me.basic;
+  const angle = touchAimActive
+    ? touchAimAngle
+    : Math.atan2(mouseWorldY() - me.y, (mouseX / cameraScale + camera.x) - me.x);
+  const dist = getAimDistanceFor(me, jumpAimSpec(spec));
+  const lx = Math.max(PLAYER_RADIUS, Math.min(ARENA_WIDTH - PLAYER_RADIUS, me.x + Math.cos(angle) * dist));
+  const ly = Math.max(PLAYER_RADIUS, Math.min(ARENA_HEIGHT - PLAYER_RADIUS, me.y + Math.sin(angle) * dist));
+  ctx.save();
+  ctx.setLineDash([4, 10]);
+  ctx.strokeStyle = 'rgba(74, 192, 216, 0.35)'; // 점프할 수 있는 최대 거리
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(me.x, me.y, spec.jumpDistance, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([8, 8]);
+  ctx.strokeStyle = 'rgba(120, 225, 245, 0.9)'; // 점프 경로
+  ctx.beginPath(); ctx.moveTo(me.x, me.y); ctx.lineTo(lx, ly); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(lx, ly, spec.jumpLandRadius, 0, Math.PI * 2); // 착지 지점과 피해 범위
+  ctx.fillStyle = 'rgba(74, 192, 216, 0.22)'; ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(120, 225, 245, 0.95)'; ctx.stroke();
+  ctx.restore();
 }
 function drawLobIndicator(me) {
   const spec = me.basic;
