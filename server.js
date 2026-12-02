@@ -1670,7 +1670,9 @@ const CHARACTERS = {
       jumpMinDistance: 30,    // 점프 '최소' 거리(px)
       jumpDuration: 0.35,     // 공중에 떠 있는 시간(초)
       jumpLandRadius: 85,     // 착지 피해 범위(반경, px)
-      ammoRegenSeconds: 2.4,  // 재장전 시간 (탄창 1개당)
+      ammoRegenSeconds: 3.5,  // [밸런스] 재장전 시간 (탄창 1개당). 기존 2.4초
+      ammoRegenSecondsInTerrain: 4, // [밸런스] 물이나 덤불 위에 서 있는 동안의 재장전 시간 (탄창 1개당)
+      showAmmoGauge: true,    // 화면의 탄창 표시를 '탄창별 게이지'로 보여줌 (채워지는 중인 탄창이 얼마나 찼는지 표시)
     },
     ultimate: {
       name: '물속 숨기',
@@ -1797,7 +1799,9 @@ function describeBasic(b) {
   if (b.pierceWalls) parts.push('벽(장애물)을 그대로 통과');
   if (b.bounceWalls) parts.push(`벽(장애물)이나 맵 끝에 닿으면 튕겨 나옴${b.bounceRangeBonus ? `, 튕기면 사거리 ${Math.round(b.bounceRangeBonus * 100)}% 추가 증가` : ''}`);
   if (b.maxAmmo != null && b.maxAmmo !== MAX_AMMO && b.type !== 'combo') parts.push(`탄창 ${b.maxAmmo}개`);
-  if (b.ammoRegenSeconds && b.ammoRegenSeconds > AMMO_REGEN_SECONDS) {
+  if (b.ammoRegenSecondsInTerrain) {
+    parts.push(`재장전은 탄창 1개당 ${b.ammoRegenSeconds}초 (물이나 덤불 위에서는 ${b.ammoRegenSecondsInTerrain}초)`);
+  } else if (b.ammoRegenSeconds && b.ammoRegenSeconds > AMMO_REGEN_SECONDS) {
     parts.push(`재장전 시간 ${Math.round((b.ammoRegenSeconds / AMMO_REGEN_SECONDS - 1) * 100)}% 증가`);
   } else if (b.ammoRegenSeconds && b.ammoRegenSeconds < 1) {
     parts.push(`재장전은 탄창 1개당 ${b.ammoRegenSeconds}초`);
@@ -3020,6 +3024,8 @@ const ANNOUNCEMENTS = [
       '돌진은 지나간 적마다, 점프는 착지 범위 안의 적마다 각각 적용돼요. 은신이 끝나면 효과도 사라져요.',
       '물이나 덤불 속에서 기본공격으로 점프할 때 점프 거리를 조절할 수 있어요. 최대 거리는 돌진 거리(약 180px)와 같아요.',
       '기본공격 [파닥 돌진]의 최대 돌진 거리와 점프 거리가 20% 늘어났어요. (약 150px -> 약 180px)',
+      '재장전 시간이 탄창 1개당 3.5초가 되었고, 물이나 덤불 위에서는 4초가 돼요. (기존 2.4초)',
+      '화면 아래 탄창 표시가 탄창별 게이지로 바뀌어서, 채워지는 중인 탄창이 얼마나 찼는지 볼 수 있어요.',
     ],
   },
   {
@@ -7176,6 +7182,8 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     chargeStartAt: 0,      // 똥파리: 공격 버튼을 누르기 시작한 시각(ms). 0이면 충전 중이 아님 (충전 시간은 서버가 직접 잼)
     chargeRatio: 0,        // 똥파리: 현재 충전 진행도(0~1) - 클라이언트가 충전 게이지를 그릴 때 사용
     ammoRegenSeconds: character.basic.ammoRegenSeconds || AMMO_REGEN_SECONDS, // 캐릭터별 기본공격 재장전 시간
+    ammoRegenSecondsInTerrain: character.basic.ammoRegenSecondsInTerrain || 0, // 물/덤불 위에서의 재장전 시간 (0 = 지형과 상관없음, 서버 전용)
+    ammoRegenProgress: 0, // 채워지는 중인 탄창이 얼마나 찼는지 (0~1, 탄창 게이지 표시용)
     ammoRegenElapsed: 0,
     lastShotAt: 0,
     lastDamageAt: Date.now(),
@@ -7329,6 +7337,12 @@ function startStealth(match, p, seconds) {
     player.invisible = false;
     player.stealthStrikeReady = false; // 은신이 끝나면 '첫 기본공격' 보너스도 사라짐
   }, seconds * 1000);
+}
+// 물이나 덤불 위에 있으면 재장전이 spec.ammoRegenSecondsInTerrain 초로 느려지도록 배율(기본 재장전 시간 / 지형 재장전 시간)을 돌려줌 (보들보들 민물고기)
+function terrainReloadMult(match, p) {
+  if (!(p.ammoRegenSecondsInTerrain > 0)) return 1;
+  const onTerrain = match.walls.some((w) => w.isWater && pointInRect(p.x, p.y, w)) || isInBush(match.bushes, p.x, p.y);
+  return onTerrain ? (p.ammoRegenSeconds || AMMO_REGEN_SECONDS) / p.ammoRegenSecondsInTerrain : 1;
 }
 // [밸런스] 보들보들 민물고기 '암습': 은신 후 첫 기본공격이 맞힌 적의 '현재 체력' 비례 추가 피해.
 // 추가 피해량은 기본 피해를 주기 '전'의 현재 체력으로 계산하고(stealthStrikeExtra), 기본 피해 뒤에 고정 피해로 한 번 더 줌(applyStealthStrike).
@@ -11513,7 +11527,7 @@ function updateMatch(match, dt, now) {
     if (p.reloadAllAtOnce) {
       // 시스템: 탄창을 전부 쓴 뒤에야 재장전이 시작되고, 시간이 다 차면 한꺼번에 가득 참 (중간에는 한 발씩 차지 않음)
       if (p.ammo <= 0) {
-        p.ammoRegenElapsed += dt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now);
+        p.ammoRegenElapsed += dt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p);
         if (p.ammoRegenElapsed >= (p.ammoRegenSeconds || AMMO_REGEN_SECONDS)) {
           p.ammo = p.maxAmmo;
           p.ammoRegenElapsed = 0;
@@ -11523,7 +11537,7 @@ function updateMatch(match, dt, now) {
       }
     } else if (p.ammo < p.maxAmmo) {
       // 탄창이 가득 차지 않았으면 시간이 지날 때마다 한 발씩 채워짐
-      p.ammoRegenElapsed += dt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now);
+      p.ammoRegenElapsed += dt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p);
       const regenSec = p.ammoRegenSeconds || AMMO_REGEN_SECONDS;
       if (p.ammoRegenElapsed >= regenSec) {
         p.ammo = Math.min(p.maxAmmo, p.ammo + 1);
@@ -11532,6 +11546,11 @@ function updateMatch(match, dt, now) {
       }
     } else {
       p.ammoRegenElapsed = 0;
+    }
+
+    if (p.ammoRegenSecondsInTerrain > 0) {
+      // 탄창 게이지용: 채워지는 중인 탄창의 진행도 (소수 둘째 자리까지만 보내 불필요한 갱신을 줄임)
+      p.ammoRegenProgress = p.ammo < p.maxAmmo ? Math.round(Math.min(1, p.ammoRegenElapsed / (p.ammoRegenSeconds || AMMO_REGEN_SECONDS)) * 100) / 100 : 0;
     }
 
     // 일정 시간 피격당하지 않으면 체력이 서서히 회복
@@ -12628,7 +12647,7 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  players: new Set(["ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
   bullets: new Set(["isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
