@@ -1325,8 +1325,8 @@ const CHARACTERS = {
       type: 'dash',          // 조준한 방향으로 돌진하며 닿은 적(관통)에게 피해
       damage: 2000,          // 1레벨 기준
       stunDuration: 0,       // 기절 없음
-      speed: 1500,
-      duration: 0.2,         // 돌진 거리 = 1500 x 0.2 = 300px
+      speed: 900,            // [밸런스] 돌진 속도 -40% (기존 1500)
+      duration: 0.222,       // [밸런스] 돌진 거리 -35% (기존 실제 이동 ≈361px -> ≈235px). 서버 틱(0.05초) 단위로 이동해서 속도를 낮춘 만큼 시간을 살짝 늘려 맞춤 (표시용 speed x duration = 약 200px)
       maxCharges: 3,         // 궁극기를 쓰기 전에도 충전이 멈추지 않고 최대 3개까지 모아둠
       holdLoad: true,        // 장전 유지: 궁극기 버튼으로 '장전'하면, 장전을 해제하거나 모아둔 궁극기가 다 떨어질 때까지 계속 장전 상태로 연달아 사용 가능 (클라이언트가 처리)
     },
@@ -1662,11 +1662,11 @@ const CHARACTERS = {
       type: 'terrainDash',    // 서 있는 곳에 따라 달라지는 공격: 일반 땅 = 돌진, 물이나 덤불 속 = 점프
       damage: 2000,           // 돌진/점프 둘 다 같은 피해 (1레벨 기준)
       // 일반 땅: 바라보는 방향으로 돌진하며 지나간 모든 적을 관통해서 피해 (실제 이동 거리 = speed * (duration + 0.041) ≈ 150px)
-      speed: 623,             // 돌진 속도(px/초)
+      speed: 748,             // 돌진 속도(px/초). [밸런스] 최대 돌진 거리 +20% (기존 623 -> 실제 이동 ≈150px, 지금 ≈180px)
       duration: 0.2,          // 돌진 시간(초)
-      lifetime: 0.241,        // (클라이언트 사거리 표시용: speed * lifetime = 실제 돌진 거리 ≈ 150px)
+      lifetime: 0.241,        // (클라이언트 사거리 표시용: speed * lifetime = 실제 돌진 거리 ≈ 180px)
       // 물이나 덤불 속: 바라보는 방향으로 점프해서 착지한 곳 주변의 모든 적에게 피해 (점프하는 동안은 모든 피해를 받지 않음)
-      jumpDistance: Math.round(dashDistance(623, 0.2)), // 점프 '최대' 거리(px) = 돌진 거리와 같음 (위 speed/duration 기준 ≈150). 조준으로 jumpMinDistance ~ 이 값 사이를 조절. 벽이 있으면 벽 앞까지만
+      jumpDistance: Math.round(dashDistance(748, 0.2)), // 점프 '최대' 거리(px) = 돌진 거리와 같음 (위 speed/duration 기준 ≈180). 조준으로 jumpMinDistance ~ 이 값 사이를 조절. 벽이 있으면 벽 앞까지만
       jumpMinDistance: 30,    // 점프 '최소' 거리(px)
       jumpDuration: 0.35,     // 공중에 떠 있는 시간(초)
       jumpLandRadius: 85,     // 착지 피해 범위(반경, px)
@@ -2675,6 +2675,17 @@ const SKINS = {
     // dash = 땅에서 돌진할 때 지나간 길에 악마의 기운이 퍼짐, leapLand = 물/덤불에서 점프해 착지하면 악마의 기운이 폭발하듯 퍼짐. 피해/범위/속도는 그대로
     visuals: { dash: 'devilDash', leapLand: 'devilBlast' },
   },
+  jjapsae_police: {
+    id: 'jjapsae_police',
+    characterId: 'jjapsae',
+    name: '경찰',
+    price: null,
+    gemPrice: 50, // 💎 스킨 상점 전용 (보석 50개)
+    premium: true,
+    desc: '남색 제복에 경찰 모자, 선글라스, 반짝이는 배지를 단 멋진 경찰로 변신! 몸 주위에는 빨강·파랑 경광등이 번쩍이고, 몸을 도는 원도 사이렌 불빛이 돼요. 기본공격은 빨간색 빛이 날아가고, 궁극기 [질주]를 쓰면 경광등 잔상과 폴리스 라인이 길을 따라 펼쳐져요. (외형만 바뀌고 성능은 그대로예요)',
+    // thorn(기본공격 가시)을 빨간색 빛으로, ultDash(궁극기 돌진 연출)를 경찰 출동 연출로 바꿈. 피해/속도/사거리/판정 크기는 그대로
+    visuals: { thorn: 'redLight', ultDash: 'policeDash' },
+  },
   nai_chef: {
     id: 'nai_chef',
     characterId: 'nai',
@@ -2965,6 +2976,29 @@ function repeatMissionsView(u) {
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
   {
+    id: '2026-12-02-jjapsae-police',
+    date: '2026-12-02',
+    tag: 'new',
+    title: '짭새 스킨 [경찰] 추가!',
+    items: [
+      '💎 스킨 상점에서 💎 50보석으로 구매할 수 있어요.',
+      '경찰 모자와 선글라스, 반짝이는 배지를 단 경찰로 변신! 몸 주위에 빨강·파랑 경광등이 번쩍여요.',
+      '기본공격은 빨간색 빛으로 바뀌고, 몸을 도는 원은 사이렌 불빛이 돼요.',
+      '궁극기 [질주]: 경광등 잔상과 폴리스 라인이 길을 따라 펼쳐져요.',
+      '외형만 바뀌고 성능은 그대로예요.',
+    ],
+  },
+  {
+    id: '2026-12-02-jjapsae-balance',
+    date: '2026-12-02',
+    tag: 'balance',
+    title: '짭새 밸런스 패치',
+    items: [
+      '궁극기 [질주]의 돌진 속도가 40% 느려졌어요.',
+      '궁극기 [질주]의 돌진 거리가 35% 줄었어요.',
+    ],
+  },
+  {
     id: '2026-12-02-minmulgogi-devil',
     date: '2026-12-02',
     tag: 'new',
@@ -2984,7 +3018,8 @@ const ANNOUNCEMENTS = [
     items: [
       '궁극기 [물속 숨기]로 은신한 뒤 첫 번째 기본공격이 맞힌 적의 현재 체력의 25%만큼 추가 피해를 줘요.',
       '돌진은 지나간 적마다, 점프는 착지 범위 안의 적마다 각각 적용돼요. 은신이 끝나면 효과도 사라져요.',
-      '물이나 덤불 속에서 기본공격으로 점프할 때 점프 거리를 조절할 수 있어요. 최대 거리는 돌진 거리(약 150px)와 같아요.',
+      '물이나 덤불 속에서 기본공격으로 점프할 때 점프 거리를 조절할 수 있어요. 최대 거리는 돌진 거리(약 180px)와 같아요.',
+      '기본공격 [파닥 돌진]의 최대 돌진 거리와 점프 거리가 20% 늘어났어요. (약 150px -> 약 180px)',
     ],
   },
   {
@@ -9999,6 +10034,11 @@ function registerGameplayHandlers(socket) {
       p.dashReturn = hyperDashReturn ? { x: p.x, y: p.y } : null;
       p.dashReturning = false;
       p.dashReturnTarget = null;
+      if (skinVisual(p, 'ultDash') === 'policeDash') {
+        // 경찰 스킨: 돌진 길을 따라 경광등 불빛/폴리스 라인이 펼쳐짐 (연출만, 성능은 그대로)
+        effectIdCounter += 1;
+        match.effects.push({ id: effectIdCounter, type: 'policeDash', ownerId: p.id, x: p.x, y: p.y, angle: p.angle, dist: Math.round(dashDistance(ult.speed, ult.duration)), life: 1.0, maxLife: 1.0 });
+      }
     } else if (ult.type === 'pushDash') {
       // 미지의 돌의 바위 돌진: 바라보는 방향으로 돌진. 실제 이동/충돌/밀기는 updateMatch 의 돌진 처리(updatePushDash)가 한다
       p.dashing = true;
