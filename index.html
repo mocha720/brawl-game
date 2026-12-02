@@ -1299,6 +1299,8 @@
   #ammoDisplay.gauge { gap: 6px; }
   #ammoDisplay.gauge .ammo-dot { width: 36px; height: 12px; border-radius: 7px; background: linear-gradient(to right, var(--sun) var(--fill, 100%), rgba(255, 255, 255, 0.12) var(--fill, 100%)); }
   #ammoDisplay.gauge .ammo-dot.empty { background: linear-gradient(to right, rgba(255, 210, 63, 0.85) var(--fill, 0%), rgba(255, 255, 255, 0.12) var(--fill, 0%)); border-color: rgba(255, 255, 255, 0.35); }
+  #ammoDisplay.gauge.many { gap: 4px; }
+  #ammoDisplay.gauge.many .ammo-dot { width: 22px; }
   #ammoDisplay.gauge.slow .ammo-dot.empty { background: linear-gradient(to right, rgba(74, 192, 216, 0.9) var(--fill, 0%), rgba(255, 255, 255, 0.12) var(--fill, 0%)); border-color: rgba(120, 225, 245, 0.55); }
   #ultimateButton .ult-inner { background: var(--night); }
   #chatLog .chat-line { background: rgba(11, 12, 32, 0.66); }
@@ -6165,11 +6167,13 @@ function updateAmmoDisplay() {
   }
   const ammo = me ? me.ammo : 3;
   const maxAmmo = me ? me.maxAmmo : 3;
-  // 탄창별 게이지 (보들보들 민물고기): 가득 찬 탄창 = 꽉 찬 막대, 지금 채워지는 탄창 = 진행도만큼, 나머지 = 빈 막대. 물/덤불 위에서는 청록색
-  const gaugeMode = !!(me && me.basic && me.basic.showAmmoGauge);
+  // 탄창별 게이지 (모든 캐릭터 공통, 보들보들 민물고기 방식): 가득 찬 탄창 = 꽉 찬 막대, 지금 채워지는 탄창 = 진행도만큼, 나머지 = 빈 막대.
+  // 물/덤불 위에서 재장전이 느려지는 캐릭터(보들보들 민물고기)만 그 위에서 청록색으로 표시
+  const gaugeMode = true;
   const ammoBox = document.getElementById('ammoDisplay');
   ammoBox.classList.toggle('gauge', gaugeMode);
-  ammoBox.classList.toggle('slow', gaugeMode && standsOnJumpTerrain(me));
+  ammoBox.classList.toggle('slow', !!(me && me.basic && me.basic.showAmmoGauge) && standsOnJumpTerrain(me));
+  ammoBox.classList.toggle('many', maxAmmo > 5); // 탄창이 많은 캐릭터(배추 10개)는 막대를 얇게 해서 화면 폭에 맞춤
   const regenProg = gaugeMode ? Math.max(0, Math.min(1, me.ammoRegenProgress || 0)) : 0;
   for (let i = 0; i < 10; i++) { // 기어 '큰 탄창'을 달면 4번째 점도 표시, 배추는 탄창이 10개
     const dot = document.getElementById('ammoDot' + i);
