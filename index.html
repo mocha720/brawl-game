@@ -1295,6 +1295,11 @@
   #onlineCountBadge { background: rgba(11, 12, 32, 0.72); border: 2px solid rgba(255, 255, 255, 0.14); }
   #ammoDisplay .ammo-dot { background: var(--sun); border-color: var(--sun-deep); }
   #ammoDisplay .ammo-dot.empty { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.25); }
+  /* 탄창별 게이지 (보들보들 민물고기): 점 대신 막대로 바꾸고, 채워지는 중인 탄창은 --fill 만큼 채워 보여줌. 물/덤불 위(재장전 느려짐)에서는 청록색 */
+  #ammoDisplay.gauge { gap: 6px; }
+  #ammoDisplay.gauge .ammo-dot { width: 36px; height: 12px; border-radius: 7px; background: linear-gradient(to right, var(--sun) var(--fill, 100%), rgba(255, 255, 255, 0.12) var(--fill, 100%)); }
+  #ammoDisplay.gauge .ammo-dot.empty { background: linear-gradient(to right, rgba(255, 210, 63, 0.85) var(--fill, 0%), rgba(255, 255, 255, 0.12) var(--fill, 0%)); border-color: rgba(255, 255, 255, 0.35); }
+  #ammoDisplay.gauge.slow .ammo-dot.empty { background: linear-gradient(to right, rgba(74, 192, 216, 0.9) var(--fill, 0%), rgba(255, 255, 255, 0.12) var(--fill, 0%)); border-color: rgba(120, 225, 245, 0.55); }
   #ultimateButton .ult-inner { background: var(--night); }
   #chatLog .chat-line { background: rgba(11, 12, 32, 0.66); }
   #chatToggleBtn { background: rgba(11, 12, 32, 0.72); border: 2px solid rgba(255, 255, 255, 0.18); }
@@ -2111,7 +2116,7 @@ const CHARACTERS = [
     name: '보들보들 민물고기',
     color: '#4ac0d8',
     maxHp: 5300,
-    basic: { name: '파닥 돌진', damage: 2000, desc: '[패시브] 물 위를 걸어서 건널 수 있음. 일반 땅에서는 바라보는 방향으로 약 180px를 돌진해 지나간 모든 적에게 2,000 피해, 물이나 덤불 속에서 쓰면 조준한 거리만큼(최대 180px, 돌진 거리와 같음) 점프해서 착지한 곳 반경 85px 안의 모든 적에게 2,000 피해 (점프 중에는 피해를 받지 않음)' },
+    basic: { name: '파닥 돌진', damage: 2000, desc: '[패시브] 물 위를 걸어서 건널 수 있음. 일반 땅에서는 바라보는 방향으로 약 180px를 돌진해 지나간 모든 적에게 2,000 피해, 물이나 덤불 속에서 쓰면 조준한 거리만큼(최대 180px, 돌진 거리와 같음) 점프해서 착지한 곳 반경 85px 안의 모든 적에게 2,000 피해 (점프 중에는 피해를 받지 않음). 재장전은 탄창 1개당 3.5초 (물이나 덤불 위에서는 4초), 화면의 탄창 게이지로 얼마나 찼는지 볼 수 있음' },
     ultimate: { name: '물속 숨기', desc: '조준 불필요, 4초 동안 적에게 보이지 않는 은신 상태가 됨. 은신 중 첫 기본공격은 맞힌 적의 현재 체력의 25%만큼 추가 피해를 줌 (은신이 끝나면 사라짐)' },
     gadget: { name: '분노의 파닥', desc: '조준 불필요, 4초 동안 이동속도가 20%, 재장전 속도가 25% 빨라지고 몸 주변에 붉은 기운이 나옴 (15초마다 사용 가능)' },
   },
@@ -6160,11 +6165,19 @@ function updateAmmoDisplay() {
   }
   const ammo = me ? me.ammo : 3;
   const maxAmmo = me ? me.maxAmmo : 3;
+  // 탄창별 게이지 (보들보들 민물고기): 가득 찬 탄창 = 꽉 찬 막대, 지금 채워지는 탄창 = 진행도만큼, 나머지 = 빈 막대. 물/덤불 위에서는 청록색
+  const gaugeMode = !!(me && me.basic && me.basic.showAmmoGauge);
+  const ammoBox = document.getElementById('ammoDisplay');
+  ammoBox.classList.toggle('gauge', gaugeMode);
+  ammoBox.classList.toggle('slow', gaugeMode && standsOnJumpTerrain(me));
+  const regenProg = gaugeMode ? Math.max(0, Math.min(1, me.ammoRegenProgress || 0)) : 0;
   for (let i = 0; i < 10; i++) { // 기어 '큰 탄창'을 달면 4번째 점도 표시, 배추는 탄창이 10개
     const dot = document.getElementById('ammoDot' + i);
     if (!dot) continue;
     dot.style.display = i < maxAmmo ? '' : 'none';
     dot.classList.toggle('empty', i >= ammo);
+    if (gaugeMode) dot.style.setProperty('--fill', i < ammo ? '100%' : i === Math.floor(ammo) ? Math.round(regenProg * 100) + '%' : '0%');
+    else dot.style.removeProperty('--fill');
   }
 }
 
