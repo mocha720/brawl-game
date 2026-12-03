@@ -5669,6 +5669,7 @@ function handleState(state) {
   latestState = state;
   trackHpChanges(state);
   updateGateHud(state);
+  updatePoisonBanner(state);
   const me = state.players[myId];
   updateDeathOverlay(me);
   if (me) {
@@ -7667,6 +7668,13 @@ const SKIN_LOOKS = {
         ctx.stroke();
       }
     },
+  },
+  jinjeong_pajeon: {
+    // 해물파전: 안경 쓴 곱슬머리 남학생 (곱슬곱슬한 검은 머리 + 동그란 안경 + 남색 교복 재킷 + 흰 셔츠/빨간 넥타이 + 이름표). 조준 방향과 상관없이 똑바로 선 모습
+    body: '#2d3a5e',
+    avatarRing: '#e9a03b',
+    upright: true,
+    draw(R, p) { drawStudentLook(ctx, R, Date.now() / 1000); },
   },
   system_comedown: {
     // 너 오늘 내려와: 안경 쓴 여자 선생님 (긴 갈색 머리 + 흰 블라우스 + 붉은 리본 + 네이비 재킷 + 이름표). 조준 방향과 상관없이 똑바로 선 모습
@@ -11459,6 +11467,70 @@ function drawComedownPaper(g, kind, W) {
 }
 
 // 시스템 '너 오늘 내려와' 스킨 캐릭터: 여자 선생님 (단정한 긴 갈색 머리 + 안경 + 흰 블라우스 + 붉은 리본 + 네이비 재킷 + 가슴 이름표). 몸통 원 안쪽만 그린다
+// 해물파전: 안경 쓴 곱슬머리 남학생 (바라보는 방향과 상관없이 정면 모습)
+function drawStudentLook(g, R, t) {
+  const HAIR = '#2b1a10', HAIR_HL = '#6b4630', HAIR_LINE = '#140b06';
+  const curl = (x, y, r) => { // 곱슬머리 한 덩이: 동글동글한 덩어리 + 말린 느낌의 하이라이트
+    g.fillStyle = HAIR; g.beginPath(); g.arc(x * R, y * R, r * R, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = HAIR_LINE; g.lineWidth = 0.8; g.stroke();
+    g.strokeStyle = HAIR_HL; g.lineWidth = Math.max(0.9, R * 0.05); g.lineCap = 'round';
+    g.beginPath(); g.arc(x * R, y * R, r * R * 0.55, 3.5, 5.4); g.stroke();
+  };
+  // 1) 몸: 남색 교복 재킷 + 흰 셔츠 깃 + 빨간 넥타이 + 이름표 (몸통 원 안쪽만)
+  g.save();
+  g.beginPath(); g.arc(0, 0, R - 0.5, 0, Math.PI * 2); g.clip();
+  g.fillStyle = '#2d3a5e';
+  g.fillRect(-R, -R, R * 2, R * 2);
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.moveTo(-R * 0.36, R * 0.1); g.lineTo(R * 0.36, R * 0.1); g.lineTo(0, R * 0.95); g.closePath(); g.fill();
+  g.strokeStyle = '#1b2440'; g.lineWidth = 1.2;
+  g.beginPath(); g.moveTo(-R * 0.36, R * 0.1); g.lineTo(0, R * 0.95); g.moveTo(R * 0.36, R * 0.1); g.lineTo(0, R * 0.95); g.stroke();
+  g.fillStyle = '#ffd9bd'; // 목
+  g.fillRect(-R * 0.13, -R * 0.04, R * 0.26, R * 0.22);
+  g.fillStyle = '#c0392b'; // 넥타이
+  g.beginPath(); g.moveTo(-R * 0.08, R * 0.22); g.lineTo(R * 0.08, R * 0.22); g.lineTo(R * 0.13, R * 0.74); g.lineTo(0, R * 0.9); g.lineTo(-R * 0.13, R * 0.74); g.closePath(); g.fill();
+  g.fillStyle = '#962d22'; g.fillRect(-R * 0.1, R * 0.17, R * 0.2, R * 0.11); // 매듭
+  g.fillStyle = '#ffffff'; g.fillRect(R * 0.3, R * 0.52, R * 0.32, R * 0.17); // 가슴 이름표
+  g.strokeStyle = '#8893ad'; g.lineWidth = 1; g.strokeRect(R * 0.3, R * 0.52, R * 0.32, R * 0.17);
+  g.fillStyle = '#e9a03b'; g.fillRect(R * 0.34, R * 0.58, R * 0.2, R * 0.035);
+  g.restore();
+
+  // 2) 곱슬머리 뒤쪽 덩어리 (몸 밖으로 살짝 삐져나와서 곱슬곱슬한 실루엣이 됨)
+  for (const c of [[-0.72, -0.36, 0.2], [-0.58, -0.66, 0.22], [-0.3, -0.84, 0.23], [0, -0.92, 0.24], [0.3, -0.84, 0.23], [0.58, -0.66, 0.22], [0.72, -0.36, 0.2]]) curl(c[0], c[1], c[2]);
+
+  // 3) 얼굴 + 귀 + 볼
+  g.fillStyle = '#ffe0c6';
+  for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(sx * R * 0.4, -R * 0.26, R * 0.07, R * 0.1, 0, 0, Math.PI * 2); g.fill(); }
+  g.beginPath(); g.ellipse(0, -R * 0.3, R * 0.4, R * 0.38, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#b98a6a'; g.lineWidth = 1; g.stroke();
+  g.fillStyle = 'rgba(255, 140, 130, 0.32)';
+  for (const sx of [-1, 1]) { g.beginPath(); g.arc(sx * R * 0.27, -R * 0.12, R * 0.07, 0, Math.PI * 2); g.fill(); }
+
+  // 4) 이마를 덮는 곱슬 앞머리
+  for (const c of [[-0.5, -0.5, 0.15], [-0.34, -0.62, 0.17], [-0.11, -0.68, 0.17], [0.12, -0.68, 0.17], [0.35, -0.62, 0.17], [0.5, -0.5, 0.15]]) curl(c[0], c[1], c[2]);
+
+  // 5) 눈 + 동그란 안경 + 눈썹 + 미소 (가끔 눈을 깜빡임)
+  const blink = Math.floor(t * 10) % 40 === 0;
+  for (const sx of [-1, 1]) {
+    const lx = sx * R * 0.2, ly = -R * 0.27, lr = R * 0.15;
+    g.fillStyle = 'rgba(200, 230, 255, 0.35)';
+    g.beginPath(); g.arc(lx, ly, lr, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#2a1a12';
+    if (blink) g.fillRect(lx - lr * 0.5, ly, lr, 1.2); else { g.beginPath(); g.arc(lx, ly, lr * 0.32, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = '#1d1d24'; g.lineWidth = Math.max(1.3, R * 0.075); // 안경테
+    g.beginPath(); g.arc(lx, ly, lr, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(255, 255, 255, 0.85)'; g.lineWidth = 1; g.lineCap = 'round'; // 렌즈 반짝임
+    g.beginPath(); g.arc(lx, ly, lr * 0.62, 3.7, 4.5); g.stroke();
+    g.strokeStyle = HAIR; g.lineWidth = 1.5; // 눈썹
+    g.beginPath(); g.moveTo(lx - lr * 0.9, ly - lr * 1.4); g.lineTo(lx + lr * 0.9, ly - lr * 1.55); g.stroke();
+  }
+  g.strokeStyle = '#1d1d24'; g.lineWidth = 1.2; // 코걸이 + 안경 다리
+  g.beginPath(); g.moveTo(-R * 0.05, -R * 0.28); g.lineTo(R * 0.05, -R * 0.28);
+  g.moveTo(-R * 0.35, -R * 0.28); g.lineTo(-R * 0.42, -R * 0.27); g.moveTo(R * 0.35, -R * 0.28); g.lineTo(R * 0.42, -R * 0.27); g.stroke();
+  g.strokeStyle = '#a8553a'; g.lineWidth = 1.6; g.lineCap = 'round'; // 수줍은 미소
+  g.beginPath(); g.moveTo(-R * 0.1, -R * 0.07); g.quadraticCurveTo(0, R * 0.0, R * 0.1, -R * 0.07); g.stroke();
+}
+
 function drawTeacherLook(g, R, t) {
   g.save();
   g.beginPath(); g.arc(0, 0, R - 0.5, 0, Math.PI * 2); g.clip();
@@ -15416,6 +15488,8 @@ function drawEffect(e) {
     drawJinjeongFanEffect(e);
   } else if (e.type === 'melee' && e.visual === 'heroSword') {
     drawHeroSwordEffect(e);
+  } else if (e.type === 'melee' && e.visual === 'haemulPajeon') {
+    drawHaemulPajeonEffect(e);
   } else if (e.type === 'melee') {
     // 변기통의 뚫어뻥 휘두르기 - 바라보는 방향을 중심으로 한 부채꼴 스윙
     const alpha = Math.max(0, Math.min(1, e.life / 0.4));
@@ -15441,6 +15515,101 @@ function drawEffect(e) {
 
 // 변기통 용사 스킨의 검 휘두르기: 검을 뒤로 젖혔다가 부채꼴을 가로질러 크게 베고, 끝에서 X자 검광과 불꽃이 번쩍인다.
 // 판정은 서버가 즉시 하고(뚫어뻥과 똑같은 범위/피해/넉백), 이건 연출만 담당한다.
+// 해물파전 한 장 (바삭하게 구운 황금빛 부침개 + 파 + 새우 + 오징어 링 + 홍고추/청양고추)
+function drawPajeonDisc(g, r, rot) {
+  g.save();
+  g.rotate(rot);
+  const bg = g.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r);
+  bg.addColorStop(0, '#f8d985'); bg.addColorStop(0.7, '#e3a545'); bg.addColorStop(1, '#b8731f');
+  g.fillStyle = bg;
+  g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+  g.lineWidth = Math.max(1.5, r * 0.07); g.strokeStyle = '#8a5413'; g.stroke(); // 바삭하게 구워진 테두리
+  g.save();
+  g.beginPath(); g.arc(0, 0, r * 0.94, 0, Math.PI * 2); g.clip();
+  g.lineCap = 'round';
+  g.strokeStyle = '#4caf50'; g.lineWidth = Math.max(1.4, r * 0.1); // 파
+  for (const [x0, y0, x1, y1] of [[-0.62, -0.1, -0.2, -0.5], [0.1, -0.68, 0.52, -0.3], [-0.55, 0.36, -0.15, 0.62], [0.3, 0.52, 0.66, 0.15], [-0.15, -0.2, 0.25, 0.05], [-0.72, 0.0, -0.46, 0.16]]) {
+    g.beginPath(); g.moveTo(x0 * r, y0 * r); g.lineTo(x1 * r, y1 * r); g.stroke();
+  }
+  g.strokeStyle = '#ff8a65'; g.lineWidth = Math.max(2, r * 0.15); // 새우
+  for (const [x, y, a] of [[0.25, -0.18, 0.6], [-0.3, 0.3, 2.4], [0.36, 0.46, 4.2]]) {
+    g.save(); g.translate(x * r, y * r); g.rotate(a);
+    g.beginPath(); g.arc(0, 0, r * 0.19, 0.2, Math.PI * 1.1); g.stroke();
+    g.restore();
+  }
+  g.strokeStyle = '#fff4e0'; g.lineWidth = Math.max(1.2, r * 0.07); // 오징어 링
+  for (const [x, y] of [[-0.1, 0.05], [0.5, -0.02], [-0.42, -0.38]]) { g.beginPath(); g.arc(x * r, y * r, r * 0.11, 0, Math.PI * 2); g.stroke(); }
+  for (const [x, y, c] of [[0.0, -0.4, '#e53935'], [-0.2, 0.62, '#7cb342'], [0.58, 0.3, '#e53935'], [-0.62, -0.32, '#7cb342']]) { // 홍고추 / 청양고추 조각
+    g.fillStyle = c; g.beginPath(); g.arc(x * r, y * r, r * 0.065, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+  g.restore();
+}
+
+// 진정 스킨 [해물파전]: 기본공격 때 해물파전이 앞으로 빙글빙글 날아가 철퍼덕 떨어지고, 파·새우·오징어 건더기가 부채꼴 안으로 흩어진다 (범위는 따끈한 부침개 색 부채꼴로 표시)
+function drawHaemulPajeonEffect(e) {
+  const maxLife = e.maxLife || 0.4;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const half = ((e.arcDegrees || 75) * Math.PI) / 180 / 2;
+  const R = e.radius;
+  const FLY = 0.45; // 이 진행도까지는 날아가고, 이후에는 착지해서 건더기가 흩어짐
+  const fade = t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.4);
+
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.rotate(e.angle);
+  ctx.globalAlpha = fade;
+
+  // 범위 표시 부채꼴
+  const reach = R * (0.55 + 0.45 * Math.min(1, t * 2.2));
+  const grad = ctx.createRadialGradient(0, 0, reach * 0.15, 0, 0, reach);
+  grad.addColorStop(0, 'rgba(255, 230, 160, 0.10)');
+  grad.addColorStop(1, 'rgba(233, 164, 68, 0.45)');
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, reach, -half, half);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(176, 108, 30, 0.9)';
+  ctx.stroke();
+
+  // 날아가는(그리고 착지한) 해물파전
+  const k = Math.min(1, t / FLY);
+  const dist = R * (0.3 + 0.55 * (1 - (1 - k) * (1 - k)));
+  const pr = R * 0.2;
+  const land = k < 1 ? 0 : Math.sin(Math.min(1, (t - FLY) / 0.2) * Math.PI); // 착지하는 순간 살짝 통통 튐
+  ctx.save();
+  ctx.translate(dist, 0);
+  ctx.scale(1 + 0.12 * land, 1 + 0.12 * land);
+  ctx.shadowColor = 'rgba(255, 190, 80, 0.9)';
+  ctx.shadowBlur = 12;
+  drawPajeonDisc(ctx, pr, Math.min(t, FLY) * 18);
+  ctx.restore();
+
+  // 착지 후: 파/새우/오징어/고추 건더기가 부채꼴 안으로 튀어 흩어짐
+  if (t >= FLY) {
+    const s = (t - FLY) / (1 - FLY);
+    const colors = ['#4caf50', '#ff8a65', '#fff4e0', '#e53935'];
+    ctx.globalAlpha = fade * (1 - s * 0.5);
+    for (let i = 0; i < 14; i++) {
+      const a = -half * 1.5 + ((i + 0.5) / 14) * half * 3;
+      const travel = pr * (0.5 + s * (1.4 + (i % 3) * 0.45));
+      const bx = dist + Math.cos(a) * travel, by = Math.sin(a) * travel;
+      const sz = pr * (0.16 + (i % 2) * 0.06);
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(i * 1.7 + s * 4);
+      ctx.fillStyle = colors[i % 4];
+      if (i % 4 === 2) { ctx.strokeStyle = colors[2]; ctx.lineWidth = Math.max(1.2, sz * 0.5); ctx.beginPath(); ctx.arc(0, 0, sz, 0, Math.PI * 2); ctx.stroke(); }
+      else ctx.fillRect(-sz, -sz * 0.4, sz * 2, sz * 0.8);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
 function drawHeroSwordEffect(e) {
   const maxLife = e.maxLife || 0.4;
   const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
@@ -16771,6 +16940,102 @@ function updateRenderPositions() {
   for (const pid in renderPos) if (!(pid in playersNow)) delete renderPos[pid];
 }
 
+// ===== 독구름 (녹아우 2:2) =====
+// 서버가 보내 주는 { at: 독구름이 나타나는 서버 시각, speed: 밀려오는 속도(px/초), max: 최대로 밀려오는 거리 } 로 매 프레임 직접 계산해서 부드럽게 그린다.
+let poisonPuffSprite = null;
+function getPoisonPuffSprite() { // 부드러운 연기 한 덩이 (한 번만 만들어 두고 계속 재사용)
+  if (poisonPuffSprite) return poisonPuffSprite;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grd.addColorStop(0, 'rgba(170, 245, 140, 0.34)');
+  grd.addColorStop(0.5, 'rgba(100, 205, 110, 0.18)');
+  grd.addColorStop(1, 'rgba(60, 170, 100, 0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  poisonPuffSprite = c;
+  return c;
+}
+function poisonInsetNow() { // 독구름이 맵 가장자리에서 안쪽으로 밀려온 거리(px). 0 이면 아직 없음
+  const pz = latestState && latestState.poison;
+  if (!pz) return 0;
+  const t = (sNow() - pz.at) / 1000;
+  return t <= 0 ? 0 : Math.min(pz.max, t * pz.speed);
+}
+function drawPoison() {
+  const inset = poisonInsetNow();
+  if (inset < 0.5) return;
+  const W = ARENA_WIDTH, H = ARENA_HEIGHT;
+  const x0 = inset, y0 = inset, w = W - inset * 2, h = H - inset * 2;
+  const tm = performance.now() / 1000;
+  const frac = (v) => v - Math.floor(v);
+
+  ctx.save();
+  // 독 구역만 보이도록: 맵 전체에서 안전 구역을 뺀 부분으로 자른다
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.rect(x0, y0, w, h);
+  ctx.clip('evenodd');
+
+  // 1) 은은한 초록빛 바탕
+  ctx.fillStyle = 'rgba(34, 120, 70, 0.34)';
+  ctx.fillRect(0, 0, W, H);
+
+  // 2) 안전 구역 쪽 경계가 부드럽게 번지는 빛 (굵기가 다른 선을 겹쳐 그림)
+  ctx.strokeStyle = 'rgba(150, 255, 120, 0.035)';
+  for (let k = 14; k >= 1; k--) {
+    ctx.lineWidth = k * 5;
+    ctx.strokeRect(x0, y0, w, h);
+  }
+
+  // 3) 천천히 일렁이는 연기 덩어리 (경계선을 따라 흩어져 있고, 경계와 함께 안쪽으로 밀려옴)
+  const perim = 2 * (w + h);
+  const count = Math.min(56, 18 + Math.round(inset * 0.18));
+  const sprite = getPoisonPuffSprite();
+  for (let i = 1; i <= count; i++) {
+    const h1 = frac(i * 0.6180339), h2 = frac(i * 0.7548776 + 0.3), h3 = frac(i * 0.5698403 + 0.7), h4 = frac(i * 0.3247179 + 0.1);
+    let d = h1 * perim, px, py, nx, ny; // d: 안전 구역 둘레를 따라간 거리, (nx, ny): 독 쪽(바깥) 방향
+    if (d < w) { px = x0 + d; py = y0; nx = 0; ny = -1; }
+    else if ((d -= w) < h) { px = x0 + w; py = y0 + d; nx = 1; ny = 0; }
+    else if ((d -= h) < w) { px = x0 + w - d; py = y0 + h; nx = 0; ny = 1; }
+    else { d -= w; px = x0; py = y0 + h - d; nx = -1; ny = 0; }
+    const depth = h2 * inset; // 가장자리 쪽으로 얼마나 떨어져 있는지 (맵 밖으로는 나가지 않음)
+    const sway = Math.sin(tm * 0.55 + i * 1.7) * 9; // 경계를 따라 천천히 흔들림
+    const bob = Math.cos(tm * 0.45 + i * 2.3) * 7;
+    const tx = -ny, ty = nx; // 경계선 방향
+    const cx = px + nx * (depth + bob) + tx * sway;
+    const cy = py + ny * (depth + bob) + ty * sway;
+    const r = (62 + h3 * 58) * (1 + 0.08 * Math.sin(tm * 0.9 + i * 1.3));
+    ctx.globalAlpha = 0.6 + h4 * 0.4;
+    ctx.drawImage(sprite, cx - r, cy - r, r * 2, r * 2);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // 4) 안전 구역 경계선: 형광 초록 점선이 천천히 흐르는 모양 (독 구역을 한눈에 구분)
+  ctx.save();
+  ctx.shadowColor = 'rgba(140, 255, 120, 0.9)';
+  ctx.shadowBlur = 12;
+  ctx.strokeStyle = 'rgba(190, 255, 150, 0.95)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([16, 10]);
+  ctx.lineDashOffset = -tm * 20;
+  ctx.strokeRect(x0, y0, w, h);
+  ctx.restore();
+}
+
+// 독구름이 나타나기 10초 전과 나타나는 순간에 안내 배너 (라운드마다 한 번씩)
+let poisonBannerAt = 0, poisonBannerStage = 0;
+function updatePoisonBanner(state) {
+  const pz = state && state.poison;
+  if (!pz) { poisonBannerStage = 0; return; }
+  if (poisonBannerAt !== pz.at) { poisonBannerAt = pz.at; poisonBannerStage = 0; } // 새 라운드 (시작 시각이 바뀜)
+  const left = pz.at - sNow();
+  if (poisonBannerStage < 2 && left <= 0 && left > -5000) { poisonBannerStage = 2; showStartBanner('☠ 독구름이 몰려와요! 중앙으로 이동하세요'); }
+  else if (poisonBannerStage < 1 && left <= 10000 && left > 0) { poisonBannerStage = 1; showStartBanner('☠ 10초 뒤 독구름이 나타나요!'); }
+}
+
 function render() {
   updateRenderPositions();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -16793,6 +17058,7 @@ function render() {
 
   drawWaterBodies(); // 물 지형 (바닥 바로 위, 덤불/벽보다 아래)
   drawBushes(); // 덤불 바닥(납작한 부분). 솟아오른 잎은 아래에서 깊이 순서대로 그림
+  drawPoison(); // 녹아우 2:2: 라운드 시작 3분 뒤 맵 가장자리에서 밀려오는 독구름 (바닥 위, 플레이어/벽보다 아래)
   if (matchGameMode === 'gemgrab') { drawGemHole(); drawGems(); } // 쨍그랩: 중앙 구멍과 바닥의 보석 (플레이어보다 아래에 그림)
 
   const poolsArr = Array.isArray(latestState.waterPools) ? latestState.waterPools : [];
