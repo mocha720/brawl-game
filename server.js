@@ -86,6 +86,16 @@ const KNOCKOUT_ROUNDS_MAX = 3;
 const KNOCKOUT_ROUNDS_TO_WIN = 2;
 const ROUND_END_DELAY_MS = 2500;   // 라운드가 끝난 뒤 결과를 보여주는 시간 (이 동안 모두 움직일 수 없음)
 const ROUND_COUNTDOWN_MS = 2500;   // 모두 시작 위치로 돌아간 뒤 다음 라운드가 시작되기까지의 카운트다운
+// ===== 녹아우 2:2 독구름 =====
+// 라운드가 시작되고 POISON_START_MS 가 지나면 맵 가장자리(네 방향)에서 독구름이 천천히 안쪽으로 밀려와 플레이어들을 중앙으로 몬다.
+// 독구름에 몸이 닿아 있으면 1초에 최대 체력의 20%(POISON_DAMAGE_PER_SEC) 피해 (POISON_TICK_S 간격으로 나눠서 받음). 라운드가 새로 시작되면 처음부터 다시 센다.
+const POISON_START_MS = 3 * 60 * 1000; // 라운드 시작 후 독구름이 나타나기까지 (3분)
+const POISON_SPEED = 7;                // 독구름이 안쪽으로 밀려오는 속도 (px/초, 네 방향 모두 같음)
+const POISON_MIN_SAFE_W = 260;         // 마지막 안전 구역의 가로(px) - 독구름은 이 크기에서 멈춤 (맵 770x700 기준 가로 260 x 세로 190)
+const POISON_MIN_SAFE_H = 190;         // 마지막 안전 구역의 세로(px)
+const POISON_MAX_INSET = Math.min((ARENA_WIDTH - POISON_MIN_SAFE_W) / 2, (ARENA_HEIGHT - POISON_MIN_SAFE_H) / 2); // 독구름이 최대로 밀려오는 거리(px)
+const POISON_DAMAGE_PER_SEC = 0.2;     // 독구름 안에서 1초에 받는 피해 (최대 체력 비율)
+const POISON_TICK_S = 0.25;            // 이 간격(초)마다 나눠서 피해를 줌 (0.25초마다 최대 체력의 5%)
 // ===== 보스전 (혼자 하는 PvE) =====
 // 하루에 1번(한국 시간 기준)만 도전할 수 있다 (보석으로 다시 도전하는 기능은 없앴음). 오늘의 보스는 날짜에 따라 정해진다. 목숨은 3개이고 다 쓰면 패배, 보스를 쓰러뜨리면 승리.
 const BOSS_LIVES = 3;              // 목숨 개수
@@ -1001,6 +1011,7 @@ const CHARACTERS = {
       hitPadding: 10,        // 서버/클라이언트 위치 오차를 감안한 추가 판정 거리(px) - 화면에 보이는 범위는 그대로
       effectLife: 0.2,       // 찌르기 이펙트(손이 뻗었다가 회수되는 동작)가 화면에 남는 시간(초). 찌르기 간격(0.08)보다 길어서 동작이 자연스럽게 겹침
       ammoRegenSeconds: AMMO_REGEN_SECONDS / 1.5, // 재장전 속도가 다른 캐릭터보다 50% 빠름 (1.8초 -> 1.2초)
+      noReloadWhileAttacking: true, // [밸런스] 찌르기 4번이 나가는 동안에는 재장전이 멈춤 (공격이 끝나면 이어서 재장전)
       visual: 'stab',
     },
     ultimate: {
@@ -1051,6 +1062,7 @@ const CHARACTERS = {
       windupMin: 0.2,        // 체력이 매우 적을 때도 선딜이 이 시간(초)보다 짧아지지는 않음
       windup: 1.5,           // 체력이 가득 찼을 때의 선딜(초) - 기존 1초에서 1.5초로. 체력이 줄어들수록 비례해서 짧아짐 (체력 50%면 0.75초, 최소 windupMin). 공격 버튼을 누른 뒤 이 시간이 지나야 지진이 실제로 나감. 그동안 이동 불가 + 조준 방향도 고정 (공격 버튼을 누른 순간의 방향으로 나감)
       effectLife: 0.5,
+      noReloadWhileAttacking: true, // [밸런스] 공격 대기(선딜) 중에는 재장전이 멈춤 (지진이 나간 뒤 이어서 재장전)
       visual: 'quake',
     },
     ultimate: {
@@ -1316,6 +1328,7 @@ const CHARACTERS = {
       speed: 500,            // px/초
       radius: 9,
       lifetime: 0.5,         // 초 (사거리 = 500 x 0.5 = 250)
+      ammoRegenSeconds: 2.4, // [밸런스] 재장전 시간: 탄창 1개당 2.4초 (기본 1.8초보다 느림)
       visual: 'thorn',
       // 패시브: 몸 주위를 도는 원. 원에 닿은 적은 damage 피해 (같은 적은 hitCooldown초에 한 번만 맞음). 공격력 배율은 damage 에 자동 적용
       orbit: { count: 3, radius: 78, orbRadius: 13, speed: 3.6, damage: 1500, hitCooldown: 1.0, hitsToActivate: 3 }, // hitsToActivate: 처음에는 원이 없고, 기본공격(가시)을 이 횟수만큼 적중시켜야 원이 생김 (죽으면 사라지고 다시 맞혀야 함). radius: 몸 중심에서 원까지 거리(px), orbRadius: 원 크기(px), speed: 회전 속도(라디안/초)
@@ -1670,7 +1683,7 @@ const CHARACTERS = {
       jumpMinDistance: 30,    // 점프 '최소' 거리(px)
       jumpDuration: 0.35,     // 공중에 떠 있는 시간(초)
       jumpLandRadius: 85,     // 착지 피해 범위(반경, px)
-      ammoRegenSeconds: 3.5,  // [밸런스] 재장전 시간 (탄창 1개당). 기존 2.4초
+      ammoRegenSeconds: 3,    // [밸런스] 일반 땅에서의 재장전 시간 (탄창 1개당). 기존 3.5초 (그 전 2.4초)
       ammoRegenSecondsInTerrain: 4, // [밸런스] 물이나 덤불 위에 서 있는 동안의 재장전 시간 (탄창 1개당)
       showAmmoGauge: true,    // 화면의 탄창 표시를 '탄창별 게이지'로 보여줌 (채워지는 중인 탄창이 얼마나 찼는지 표시)
     },
@@ -1808,6 +1821,7 @@ function describeBasic(b) {
   } else if (b.ammoRegenSeconds && b.ammoRegenSeconds < AMMO_REGEN_SECONDS) {
     parts.push(`재장전 속도 ${Math.round((AMMO_REGEN_SECONDS / b.ammoRegenSeconds - 1) * 100)}% 빠름`);
   }
+  if (b.noReloadWhileAttacking) parts.push('공격하는 동안에는 재장전이 멈춤');
   if (b.orbit) parts.push(`${b.orbit.hitsToActivate > 0 ? `기본공격을 ${b.orbit.hitsToActivate}번 적중시키면 몸 주위에 원 ${b.orbit.count}개가 생겨서 계속 돌게 됨 (죽으면 사라지고 다시 ${b.orbit.hitsToActivate}번 맞혀야 함)` : `몸 주위에 원 ${b.orbit.count}개가 계속 돌고 있음`}. 원에 닿은 적은 ${fmtNum(b.orbit.damage)} 피해 (같은 적은 ${b.orbit.hitCooldown}초에 한 번만 맞음). 원에 맞춰도 궁극기가 충전됨`);
   return { name: b.name, damage, desc: parts.join(', ') };
 }
@@ -2690,6 +2704,15 @@ const SKINS = {
     // thorn(기본공격 가시)을 빨간색 빛으로, ultDash(궁극기 돌진 연출)를 경찰 출동 연출로 바꿈. 피해/속도/사거리/판정 크기는 그대로
     visuals: { thorn: 'redLight', ultDash: 'policeDash' },
   },
+  jinjeong_pajeon: {
+    id: 'jinjeong_pajeon',
+    characterId: 'jinjeong',
+    name: '해물파전',
+    price: SKIN_PRICE,
+    desc: '안경을 쓴 곱슬머리 남학생으로 변신! 기본공격은 부채꼴을 휘두르는 대신 따끈한 해물파전이 빙글빙글 날아가 철퍼덕 떨어지며 파·새우·오징어가 사방으로 흩어져요. (외형만 바뀌고 성능은 그대로예요)',
+    // 근접 공격 연출(jinjeongFan)을 해물파전으로 바꿈. 겉모습(안경 쓴 곱슬머리 남학생)은 클라이언트의 스킨 외형(SKIN_LOOKS)이 담당. 피해/회복/범위는 그대로
+    visuals: { jinjeongFan: 'haemulPajeon' },
+  },
   nai_chef: {
     id: 'nai_chef',
     characterId: 'nai',
@@ -2979,6 +3002,59 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-03-ai-aggressive',
+    date: '2026-12-03',
+    tag: 'balance',
+    title: 'AI가 더 공격적으로 바뀌었어요',
+    items: [
+      'AI가 체력이 아주 낮아질 때까지 쉽게 도망치지 않고, 회복하면 더 빨리 다시 싸우러 와요.',
+      '더 가까이 붙어서 싸우고, 반응과 공격 속도가 빨라졌어요. 탄창이 비어도 쉽게 물러나지 않아요.',
+      '궁극기·가젯·하이퍼 차지를 더 자주 써요. 약해진 적은 놓치지 않고 쫓고, 적이 안 보이면 적 진영 쪽으로 전진해서 찾아요.',
+    ],
+  },
+  {
+    id: '2026-12-03-minmulgogi-reload',
+    date: '2026-12-03',
+    tag: 'balance',
+    title: '보들보들 민물고기 밸런스 패치',
+    items: [
+      '일반 땅에서의 재장전 시간: 탄창 1개당 3.5초 → 3초 (물이나 덤불 위에서는 그대로 4초)',
+    ],
+  },
+  {
+    id: '2026-12-03-jinjeong-pajeon',
+    date: '2026-12-03',
+    tag: 'new',
+    title: '진정 스킨 [해물파전] 추가!',
+    items: [
+      '스킨 상점에서 🪙 코인으로 구매할 수 있어요.',
+      '안경을 쓴 곱슬머리 남학생으로 변신! 기본공격은 따끈한 해물파전이 날아가 파·새우·오징어가 사방으로 흩어져요.',
+      '외형만 바뀌고 성능은 그대로예요.',
+    ],
+  },
+  {
+    id: '2026-12-03-poison-cloud',
+    date: '2026-12-03',
+    tag: 'new',
+    title: '녹아우 2:2 독구름 추가!',
+    items: [
+      '2:2 녹아우에서 라운드가 시작되고 3분이 지나면 맵 가장자리에서 독구름이 천천히 밀려와요.',
+      '독구름에 닿으면 1초에 최대 체력의 20% 피해를 받아요. 독구름은 플레이어들을 맵 중앙으로 몰아가요.',
+      '독구름은 라운드마다 처음부터 다시 시작해요.',
+    ],
+  },
+  {
+    id: '2026-12-03-reload-balance',
+    date: '2026-12-03',
+    tag: 'balance',
+    title: '짭새 · 모카 · 업할 밸런스 패치',
+    items: [
+      '짭새 기본공격(가시 발사) 재장전 시간: 탄창 1개당 2.4초 (기존 1.8초)',
+      '모카: 양손 찌르기 4번이 나가는 동안에는 재장전이 멈춰요.',
+      '업할: 망치 지진 공격 대기(선딜) 중에는 재장전이 멈춰요.',
+    ],
+  },
   {
     id: '2026-12-02-jjapsae-police',
     date: '2026-12-02',
@@ -6939,6 +7015,7 @@ function setupGameModeForMatch(match, chosen) {
   if (chosen === 'gemgrab') match.walls = carveGemHole(match.walls); // 중앙 구멍 자리의 벽은 치움
   match.roundsActive = chosen === 'knockout' && !match.boss && MODES[match.mode].teamSize >= 2; // 녹아우 2:2 는 라운드제
   if (match.roundsActive) { match.round = 1; match.roundWins = { A: 0, B: 0 }; match.roundEnding = false; }
+  match.poisonOn = !!match.roundsActive && MODES[match.mode].teamSize === 2; // 독구름은 녹아우 2:2 에서만 (라운드 시작 후 3분)
   addSpawnWalls(match); // 모든 맵: 리스폰 위치 앞에 벽 추가 (문/골대 구역은 피함). 모드별 벽 정리와 문 생성이 끝난 뒤에 해야 서로 겹치지 않음
   match.startsAt = Date.now() + MATCH_COUNTDOWN_MS; // 결과를 보여준 뒤 카운트다운 시작
   if (chosen === 'gemgrab') {
@@ -7557,6 +7634,28 @@ function checkRoundEnd(match, killerTeam) { // 누가 죽을 때마다 호출: �
   // 양 팀이 동시에 전멸했으면(드문 경우) 마지막으로 킬을 올린 쪽이 라운드 승리
   const winnerTeam = alive.A > 0 ? 'A' : alive.B > 0 ? 'B' : (killerTeam || (Math.random() < 0.5 ? 'A' : 'B'));
   endRound(match, winnerTeam);
+}
+// 독구름이 지금 맵 가장자리에서 안쪽으로 밀려온 거리(px). 0 이면 아직 없음. 라운드가 시작되는 시각(startsAt)만 기준이라 새 라운드마다 자동으로 처음부터 다시 시작됨
+function poisonInset(match, now) {
+  if (!match.poisonOn || match.over || match.roundEnding) return 0;
+  const t = (now - (match.startsAt + POISON_START_MS)) / 1000;
+  return t <= 0 ? 0 : Math.min(POISON_MAX_INSET, t * POISON_SPEED);
+}
+function updatePoison(match, dt, now) { // 독구름에 몸이 닿아 있는 플레이어에게 피해 (공격력/피해감소 배율은 무시하는 고정 피해, 보호막은 평소처럼 먼저 소모)
+  const inset = poisonInset(match, now);
+  if (inset <= 0) return;
+  for (const pid in match.players) {
+    if (match.over || match.roundEnding) return;
+    const p = match.players[pid];
+    if (!p.alive) continue;
+    const touching = p.x - PLAYER_RADIUS < inset || p.x + PLAYER_RADIUS > ARENA_WIDTH - inset || p.y - PLAYER_RADIUS < inset || p.y + PLAYER_RADIUS > ARENA_HEIGHT - inset;
+    if (!touching) continue;
+    p.poisonAcc = (p.poisonAcc || 0) + dt;
+    while (p.poisonAcc >= POISON_TICK_S && p.alive && !match.over && !match.roundEnding) {
+      p.poisonAcc -= POISON_TICK_S;
+      applyDamage(match, p, p.maxHp * POISON_DAMAGE_PER_SEC * POISON_TICK_S, null, { exact: true, noLifesteal: true });
+    }
+  }
 }
 function clearRoundField(m) { // 새 라운드에 이전 라운드의 총알/장판/터렛 등이 남지 않게 치움
   m.bullets = []; m.effects = []; m.waterPools = []; m.turrets = []; m.bombs = []; m.chickens = [];
@@ -9530,6 +9629,7 @@ function registerGameplayHandlers(socket) {
       const stabAngle = p.angle;
       const stabberId = p.id;
       const stabSpec = p.basic;
+      p.stabUntil = now + (stabSpec.stabCount - 1) * stabSpec.stabInterval * 1000 + 60; // 마지막 찌르기가 나갈 때까지 (재장전 정지 판정용)
       for (let i = 0; i < stabSpec.stabCount; i++) {
         const stab = () => {
           const m = matches[match.id];
@@ -11524,10 +11624,13 @@ function updateMatch(match, dt, now) {
       }
     }
 
+    // 공격 중(모카: 찌르기 진행 중 / 업할: 공격 대기 중)에는 재장전 시간이 흐르지 않음 (진행도는 유지되고 공격이 끝나면 이어서 재장전)
+    const reloadPaused = !!(p.basic && p.basic.noReloadWhileAttacking && ((p.windupUntil && now < p.windupUntil) || (p.stabUntil && now < p.stabUntil)));
+    const regenDt = reloadPaused ? 0 : dt;
     if (p.reloadAllAtOnce) {
       // 시스템: 탄창을 전부 쓴 뒤에야 재장전이 시작되고, 시간이 다 차면 한꺼번에 가득 참 (중간에는 한 발씩 차지 않음)
       if (p.ammo <= 0) {
-        p.ammoRegenElapsed += dt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p);
+        p.ammoRegenElapsed += regenDt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p);
         if (p.ammoRegenElapsed >= (p.ammoRegenSeconds || AMMO_REGEN_SECONDS)) {
           p.ammo = p.maxAmmo;
           p.ammoRegenElapsed = 0;
@@ -11537,7 +11640,7 @@ function updateMatch(match, dt, now) {
       }
     } else if (p.ammo < p.maxAmmo) {
       // 탄창이 가득 차지 않았으면 시간이 지날 때마다 한 발씩 채워짐
-      p.ammoRegenElapsed += dt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p);
+      p.ammoRegenElapsed += regenDt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p);
       const regenSec = p.ammoRegenSeconds || AMMO_REGEN_SECONDS;
       if (p.ammoRegenElapsed >= regenSec) {
         p.ammo = Math.min(p.maxAmmo, p.ammo + 1);
@@ -11632,11 +11735,23 @@ const AI_PROFILES = {
   hard: {
     aimErrRange: 0.12,      // 조준 오차 폭(라디안, 약 ±3.5도)
     leadScale: 0.95,        // 움직이는 적을 예측해서 조준하는 정도 (1 = 완전 예측)
-    reactionBaseMs: 220,    // 처음 적을 발견한 뒤 쏘기까지 반응 시간 (기본 + 무작위)
-    reactionVarMs: 200,
+    reactionBaseMs: 110,    // 처음 적을 발견한 뒤 쏘기까지 반응 시간 (기본 + 무작위). [공격적] 기존 220/200
+    reactionVarMs: 110,
     moveScale: 1,           // 이동 속도 배율
-    shotDelayScale: 0.8,    // 발사 간격 배율 (작을수록 빨리 쏨)
+    shotDelayScale: 0.6,    // 발사 간격 배율 (작을수록 빨리 쏨). [공격적] 기존 0.8
     abilityChance: 1,       // 궁극기/가젯을 쓸 수 있을 때 실제로 쓸 확률 배율
+    // ----- [공격적] 성향 (이 값들로 AI가 얼마나 적극적으로 싸우는지 조절) -----
+    braveryBase: 0.45,      // 용기 기본값 (낮을수록 체력이 아주 낮아질 때까지 도망치지 않음). 기존 0.85 + 무작위 0.3
+    braveryVar: 0.25,
+    fleeReturnHp: 0.4,      // 도망/몰린 상태에서 체력이 이 비율까지만 회복돼도 다시 싸우러 돌아옴. 기존 0.62
+    chaseEnemyHp: 0.5,      // 적의 체력이 이 비율보다 낮으면 놓치지 않고 추격. 기존 0.3
+    fightNear: 0.3,         // 싸울 때 유지하는 거리(사거리 비율): 이보다 가까우면 살짝 물러남. 기존 0.4
+    fightFar: 0.6,          // 이보다 멀면 다가감. 기존 0.75
+    feintChance: 0.2,       // '물러나는 척' 페인트를 할 확률 (기존 0.5) - 물러서는 시간을 줄여 계속 압박
+    huntRememberMs: 6000,   // 놓친 적의 마지막 위치를 이 시간 동안 계속 쫓아감. 기존 4000
+    abilityIntervalMs: 150, // 궁극기/가젯 사용 판단 주기. 기존 250
+    ultChance: 1,           // 궁극기를 쓸 수 있을 때 실제로 쓸 확률. 기존 0.85
+    gadgetChance: 0.95,     // 가젯을 쓸 수 있을 때 실제로 쓸 확률. 기존 0.7
     dodgeReactMs: 100,      // 날아오는 투사체를 알아채고 피하기 시작하는 데 걸리는 시간
     dodgeMissChance: 0.1,   // 투사체를 못 보고 놓칠 확률 (사람처럼 가끔 맞아주기)
   },
@@ -11679,7 +11794,7 @@ function createAiState(socket, difficulty) {
     mode: 'fight',          // fight(맞서 싸움) / chase(약한 적 추격) / flee(도망) / hide(숨어서 회복) / desperate(몰려서 반격)
     modeUntil: 0, hideSince: 0,
     hideBush: null,         // 도망/은신할 덤불의 중심 좌표 {x, y}
-    bravery: 0.85 + Math.random() * 0.3, // 용기: 클수록 체력이 더 낮아져야 도망침 (봇마다 성향이 조금씩 다름)
+    bravery: AI_PROFILES.hard.braveryBase + Math.random() * AI_PROFILES.hard.braveryVar, // 용기: 클수록 체력이 더 낮아져야 도망침 (봇마다 성향이 조금씩 다름)
     corneredMs: 0,
     feintUntil: 0, nextFeintAt: 0, // 페인트(물러나는 척)
     lastHp: null,
@@ -11991,11 +12106,11 @@ function runAiBot(match, botId, ai, dt, now) {
     case 'fight':
     case 'chase':
       if (myR < fleeAt && losing) setAiMode(match, p, ai, 'flee', now, fromX, fromY);
-      else if ((target && enR < 0.3 && myR > 0.3) || (ai.mode === 'chase' && !target && now - ai.seenAt < 2500 && myR > 0.3)) ai.mode = 'chase'; // 적이 거의 죽었으면 놓치지 않고 추격 (잠깐 시야에서 사라져도 계속 쫓음)
+      else if ((target && enR < ai.profile.chaseEnemyHp && myR > 0.25) || (ai.mode === 'chase' && !target && now - ai.seenAt < 3500 && myR > 0.25)) ai.mode = 'chase'; // 적이 거의 죽었으면 놓치지 않고 추격 (잠깐 시야에서 사라져도 계속 쫓음)
       else ai.mode = 'fight';
       break;
     case 'flee':
-      if (myR >= 0.62) setAiMode(match, p, ai, 'fight', now);
+      if (myR >= ai.profile.fleeReturnHp) setAiMode(match, p, ai, 'fight', now);
       else if (cornered) setAiMode(match, p, ai, 'desperate', now);
       // (덤불에 숨는 'hide' 모드로는 넘어가지 않음: 체력이 회복될 때까지 계속 이동하며 공격을 피함)
       break;
@@ -12003,7 +12118,7 @@ function runAiBot(match, botId, ai, dt, now) {
       setAiMode(match, p, ai, 'flee', now, fromX, fromY);
       break;
     case 'desperate':
-      if (myR >= 0.62) setAiMode(match, p, ai, 'fight', now);
+      if (myR >= ai.profile.fleeReturnHp) setAiMode(match, p, ai, 'fight', now);
       else if (now >= ai.modeUntil) setAiMode(match, p, ai, myR < fleeAt && losing ? 'flee' : 'fight', now, fromX, fromY);
       break;
     default:
@@ -12076,14 +12191,14 @@ function runAiBot(match, botId, ai, dt, now) {
     } else {
       // fight: 사거리의 중간 거리를 유지하며 좌우로 움직임. 체력이 앞서면 더 바짝, 뒤지면 더 멀리서 싸움
       const edge = Math.max(-1, Math.min(1, myR - (enR === null ? myR : enR)));
-      const bandScale = (1 - 0.25 * edge) * ((match.gameMode === 'gemgrab' && (p.gems || 0) >= GEM_AI_RICH) ? 1.35 : 1); // 보석을 많이 들고 있으면 적과 더 멀리서 싸움
-      const near = Math.max(60, range * 0.4 * bandScale);
-      const far = Math.max(90, range * 0.75 * bandScale);
+      const bandScale = (1 - 0.1 * edge) * ((match.gameMode === 'gemgrab' && (p.gems || 0) >= GEM_AI_RICH) ? 1.35 : 1); // 보석을 많이 들고 있으면 적과 더 멀리서 싸움
+      const near = Math.max(50, range * ai.profile.fightNear * bandScale);
+      const far = Math.max(80, range * ai.profile.fightFar * bandScale);
 
       // 페인트: 가끔 물러나는 척해서 상대를 끌어들인 뒤 다시 공격
       if (now >= ai.nextFeintAt) {
-        if (dist < range * 1.1 && myR > 0.5 && Math.random() < 0.5) ai.feintUntil = now + 700 + Math.random() * 600;
-        ai.nextFeintAt = now + 5000 + Math.random() * 4000;
+        if (dist < range * 1.1 && myR > 0.5 && Math.random() < ai.profile.feintChance) ai.feintUntil = now + 400 + Math.random() * 400;
+        ai.nextFeintAt = now + 8000 + Math.random() * 6000;
       }
       const ep = aiEdgePush(p);
       if (!losClear && dist > 90) {
@@ -12091,7 +12206,7 @@ function runAiBot(match, botId, ai, dt, now) {
         moveX = ux * 0.9 + sx * 0.7; moveY = uy * 0.9 + sy * 0.7;
       } else if (now < ai.feintUntil) {
         moveX = -ux * 0.9 + sx * 0.3; moveY = -uy * 0.9 + sy * 0.3;
-      } else if (p.ammo <= 0 && dist < range * 1.15) {
+      } else if (p.ammo <= 0 && dist < range * 0.7 && myR < 0.5) { // [공격적] 탄창이 비어도 체력이 넉넉하면 물러나지 않고 계속 압박
         // 탄창이 비었으면 재장전될 때까지 거리를 벌리며 피함 (사람처럼 탄창을 관리)
         moveX = -ux * 0.7 + sx * 0.6 + ep.ex * 1.2; moveY = -uy * 0.7 + sy * 0.6 + ep.ey * 1.2;
       } else if (outranged && myR >= 0.3) {
@@ -12122,7 +12237,7 @@ function runAiBot(match, botId, ai, dt, now) {
     const ad = Math.hypot(ax, ay) || 1;
     moveX = ax / ad + ex * 1.5; moveY = ay / ad + ey * 1.5;
     aimAngle = Math.atan2(ai.lastSeen.y - p.y, ai.lastSeen.x - p.x); // 적이 있던 쪽을 바라봄
-  } else if (mode !== 'flee' && mode !== 'hide' && ai.lastSeen && now - ai.seenAt < 4000) {
+  } else if (mode !== 'flee' && mode !== 'hide' && ai.lastSeen && now - ai.seenAt < ai.profile.huntRememberMs) {
     // 놓친 적의 마지막 위치로 이동
     const dx = ai.lastSeen.x - p.x, dy = ai.lastSeen.y - p.y;
     const d = Math.hypot(dx, dy);
@@ -12132,7 +12247,11 @@ function runAiBot(match, botId, ai, dt, now) {
     if (now >= ai.wanderUntil || Math.hypot(ai.wanderX - p.x, ai.wanderY - p.y) < 40) {
       ai.wanderX = PLAYER_RADIUS + Math.random() * (ARENA_WIDTH - PLAYER_RADIUS * 2);
       ai.wanderY = PLAYER_RADIUS + Math.random() * (ARENA_HEIGHT - PLAYER_RADIUS * 2);
-      ai.wanderUntil = now + 2500;
+      if (Math.random() < 0.7) { // [공격적] 적이 안 보여도 가만히 돌아다니지 않고, 대체로 맵 중앙~적 진영(A팀=아래쪽, B팀=위쪽) 쪽으로 전진해서 적을 찾음
+        const lo = p.team === 'A' ? 0.4 : 0.1, hi = p.team === 'A' ? 0.9 : 0.6;
+        ai.wanderY = ARENA_HEIGHT * (lo + Math.random() * (hi - lo));
+      }
+      ai.wanderUntil = now + 1800;
     }
     const dx = ai.wanderX - p.x, dy = ai.wanderY - p.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -12286,7 +12405,7 @@ function runAiBot(match, botId, ai, dt, now) {
       } else {
         h.shoot();
       }
-      ai.nextShotAt = now + (p.ammo <= 1 ? 900 + Math.random() * 700 : 350 + Math.random() * 550) * rateScale * ai.profile.shotDelayScale; // 탄창이 1발 이하로 남으면 아껴서 쏨
+      ai.nextShotAt = now + (p.ammo <= 1 ? 600 + Math.random() * 450 : 280 + Math.random() * 380) * rateScale * ai.profile.shotDelayScale; // 탄창이 1발 이하로 남으면 조금 아껴서 쏨 ([공격적] 기존 900~1600 / 350~900)
     }
   } else if (p.chargeStartAt && (!target || mode === 'flee')) {
     h.chargeCancel();
@@ -12294,13 +12413,13 @@ function runAiBot(match, botId, ai, dt, now) {
 
   // ===== 5) 궁극기 / 가젯 (0.25초마다 판단) =====
   if (now < ai.nextAbilityAt) return;
-  ai.nextAbilityAt = now + 250;
+  ai.nextAbilityAt = now + ai.profile.abilityIntervalMs;
 
   const offensiveOK = mode === 'fight' || mode === 'chase' || mode === 'desperate' || (mode === 'hide' && target && dist < 230);
 
   // 하이퍼 차지: 게이지가 가득 찼고 적과 싸울 만한 거리에 있으면 발동 (궁극기보다 먼저 켜서 강화된 궁극기를 씀)
   if (p.hasHyper && p.hyper && p.hyperCharge >= 100 && !(p.hyperUntil && now < p.hyperUntil)) {
-    if (offensiveOK && target && dist < range * 1.4 && Math.random() < 0.8) h.hyper();
+    if (offensiveOK && target && dist < range * 1.8 && Math.random() < 0.95) h.hyper();
   }
 
   if (p.ultimateCharge >= 100) {
@@ -12328,7 +12447,7 @@ function runAiBot(match, botId, ai, dt, now) {
     } else if (ult.type === 'dash' || ult.type === 'burst' || ult.type === 'pushDash') use = !!target && dist < ur * (mode === 'chase' ? 1.0 : 0.9) && (losClear || !!ult.pierceWalls);
     else use = !!target && dist < Math.min(ur, 350) && (losClear || !!ult.pierceWalls);
     const finisher = !!target && enR !== null && enR < 0.4; // 적이 거의 죽었으면 마무리로 바로 사용
-    if (use && Math.random() < (finisher ? 1 : 0.85) * ai.profile.abilityChance) h.ultimate(arg);
+    if (use && Math.random() < (finisher ? 1 : ai.profile.ultChance) * ai.profile.abilityChance) h.ultimate(arg);
   }
 
   const g = p.gadget;
@@ -12374,7 +12493,7 @@ function runAiBot(match, botId, ai, dt, now) {
         h.playerUpdate({ x: p.x, y: p.y, angle: Math.atan2(moveY, moveX) }); // 돌진은 바라보는 방향으로 나가므로, 도망 방향을 보고 사용
       }
     } else use = !!target && dist < 400;
-    if (use && Math.random() < 0.7 * ai.profile.abilityChance) h.gadget(g.type === 'leap' ? { distance: dist } : undefined); // 점프 가젯은 적에게 정확히 착지하도록 적까지의 거리를 보냄
+    if (use && Math.random() < ai.profile.gadgetChance * ai.profile.abilityChance) h.gadget(g.type === 'leap' ? { distance: dist } : undefined); // 점프 가젯은 적에게 정확히 착지하도록 적까지의 거리를 보냄
   }
 }
 
@@ -12645,7 +12764,7 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  players: new Set(["ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
   bullets: new Set(["isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
@@ -12756,10 +12875,11 @@ function netTopValue(match, now, key) {
     case 'round': return match.roundsActive ? { n: match.round, max: KNOCKOUT_ROUNDS_MAX, toWin: KNOCKOUT_ROUNDS_TO_WIN, A: match.roundWins.A, B: match.roundWins.B } : undefined;
     case 'bossLives': return match.boss ? match.bossLives : undefined;
     case 'gemHold': return gemHoldView(match, now);
+    case 'poison': return match.poisonOn && !match.over && !match.roundEnding ? { at: match.startsAt + POISON_START_MS, speed: POISON_SPEED, max: POISON_MAX_INSET } : undefined; // 독구름이 나타나는 서버 시각 + 속도 (클라이언트가 서버 시계로 위치를 직접 계산)
     default: return undefined;
   }
 }
-const NET_TOP_KEYS = ['gameMode', 'lockMs', 'round', 'bossLives', 'gemHold'];
+const NET_TOP_KEYS = ['gameMode', 'lockMs', 'round', 'bossLives', 'gemHold', 'poison'];
 
 // 한 명의 플레이어에게 이번 틱의 변경분을 보낸다.
 function sendDeltaState(match, pid, socket, now, slimCache) {
@@ -12821,6 +12941,7 @@ function gameLoop() {
 
     if (match.aiBots) updateAiBots(match, dt, now); // AI 연습 대결의 봇 행동
     updateMatch(match, dt, now);
+    if (match.poisonOn && !match.over) updatePoison(match, dt, now); // 녹아우 2:2: 라운드 시작 3분 뒤부터 독구름
     if (match.boss) updateBoss(match, dt, now); // 보스전: 보스 행동 패턴
     checkGates(match); // 문지기 모드: 문이 부서졌는지 확인
     updateGemGrab(match, now); // 쨍그랩 모드: 보석 생성/획득/승리 판정
@@ -12847,6 +12968,7 @@ function gameLoop() {
         chickens: match.chickens,
         bossLives: match.boss ? match.bossLives : undefined,
         gemHold: gemHoldView(match, now), // 쨍그랩: 팀별 승리까지 남은 유지 시간(ms)
+        poison: netTopValue(match, now, 'poison'), // 녹아우 2:2 독구름
       });
     }
   }
