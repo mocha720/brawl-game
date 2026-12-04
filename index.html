@@ -1895,7 +1895,7 @@ const CHARACTER_ROLES = {
   byeongitong: 'tank', uphal: 'tank', baechu: 'tank',
   bobae: 'controller', geunsuni: 'controller', chacha: 'controller',
   ekhe: 'thrower', nai: 'thrower',
-  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin',
+  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller',
 };
 
 // ===== 캐릭터 정의 (선택 화면 표시용 - 실제 능력치는 서버가 검증/적용) =====
@@ -2121,6 +2121,15 @@ const CHARACTERS = [
     basic: { name: '파닥 돌진', damage: 2000, desc: '[패시브] 물 위를 걸어서 건널 수 있음. 일반 땅에서는 바라보는 방향으로 약 180px를 돌진해 지나간 모든 적에게 2,000 피해, 물이나 덤불 속에서 쓰면 조준한 거리만큼(최대 180px, 돌진 거리와 같음) 점프해서 착지한 곳 반경 85px 안의 모든 적에게 2,000 피해 (점프 중에는 피해를 받지 않음). 재장전은 탄창 1개당 3.5초 (물이나 덤불 위에서는 4초), 화면의 탄창 게이지로 얼마나 찼는지 볼 수 있음' },
     ultimate: { name: '물속 숨기', desc: '조준 불필요, 4초 동안 적에게 보이지 않는 은신 상태가 됨. 은신 중 첫 기본공격은 맞힌 적의 현재 체력의 25%만큼 추가 피해를 줌 (은신이 끝나면 사라짐)' },
     gadget: { name: '분노의 파닥', desc: '조준 불필요, 4초 동안 이동속도가 20%, 재장전 속도가 25% 빨라지고 몸 주변에 붉은 기운이 나옴 (15초마다 사용 가능)' },
+  },
+  {
+    id: 'danghwang',
+    name: '당황',
+    color: '#ff9fc6',
+    maxHp: 5000,
+    basic: { name: '당 투척', damage: 2000, desc: '[컨트롤러] "당"으로 시작해요 (체력 5000). 바라보는 방향으로 덩어리를 던져 2000 피해를 줘요. 내 몸이 "황"일 때는 사거리 300에 600 피해 총알을 3연사해요 (체력 5000).' },
+    ultimate: { name: '짝꿍 소환', desc: '조준 불필요, AI가 조종하는 짝꿍을 불러 같이 싸워요. 내가 당이면 황이, 황이면 당이 나와요. 이미 짝꿍이 있으면 쓸 수 없어요. 짝꿍이 쓰러지는 건 사망이 아니지만, 내가 쓰러지면 짝꿍이 살아 있어도 사망이에요.' },
+    gadget: { name: '육체 교환', desc: '조준 불필요, 즉시 나와 짝꿍의 위치와 몸이 바뀌어서 이제 반대쪽으로 플레이해요. 사용하면 당과 황 모두 체력 1500 회복 (당과 황이 둘 다 있을 때만 사용 가능, 15초마다 사용 가능)' },
   },
 ];
 let selectedCharacterId = CHARACTERS[0].id;
@@ -5383,7 +5392,7 @@ function spectateCandidates() { // 지금 관전할 수 있는(살아 있고 위
   const ps = (latestState && latestState.players) || {};
   for (const pid in ps) {
     const p = ps[pid];
-    if (pid === myId || p.team !== myTeam || !p.alive || typeof p.x !== 'number') continue;
+    if (pid === myId || p.team !== myTeam || !p.alive || p.isCompanion || typeof p.x !== 'number') continue;
     out.push(pid);
   }
   return out.sort();
@@ -5989,7 +5998,7 @@ function activateUltimateControl() {
   if (!me || !me.alive) return;
   if (me.ultimateCharge < 100) return;
 
-  if (me.ultimate && me.ultimate.type === 'lightning') {
+  if (me.ultimate && (me.ultimate.type === 'lightning' || me.ultimate.type === 'summonPartner')) {
     socket.emit('ultimate');
     ultimateArmed = false;
     SFX.ultimate();
@@ -9252,7 +9261,7 @@ function drawPlayer(p, isMe) {
   }
 
   const skinLook = p.skin && SKIN_LOOKS[p.skin] ? SKIN_LOOKS[p.skin] : null; // 장착한 스킨의 외형 (없으면 기본 모습)
-  const bodyCol = (skinLook && skinLook.body) || p.color || '#3498db';
+  const bodyCol = (skinLook && skinLook.body) || (p.characterId === 'danghwang' ? (p.form === 'hwang' ? '#f2c230' : '#ff9fc6') : null) || p.color || '#3498db';
   const R3 = PLAYER_RADIUS;
   // 입체감: 아래쪽 받침(원기둥 느낌) -> 구 모양 몸통(왼쪽 위 빛) 순서로 그림
   ctx.beginPath();
@@ -9281,6 +9290,7 @@ function drawPlayer(p, isMe) {
 
 
   if (p.characterId === 'dol' && !skinLook) drawStoneBody(R3, isMe); // 미지의 돌: 바위 몸통
+  if (p.characterId === 'danghwang') drawDanghwangBody(R3, p); // 당황: 당(분홍, 당황한 얼굴) / 황(노랑, 고글)
 
   // 스킨 외형: upright 스킨은 조준 방향과 상관없이 똑바로 선 모습 (닌자: 머리띠/복면/눈)
   if (skinLook && skinLook.draw && skinLook.upright) skinLook.draw(PLAYER_RADIUS, p);
@@ -12382,6 +12392,45 @@ function drawStoneBullet(b) {
   ctx.restore();
 }
 // 미지의 돌의 몸통: 울퉁불퉁한 회색 바위 + 금 + '?' 표시 (스킨이 없을 때)
+// 당황: 몸 위에 얼굴/표식을 그림 (조준 방향과 상관없이 똑바로 선 모습). form: 'dang' = 당, 'hwang' = 황
+function drawDanghwangBody(R, p) {
+  const t = performance.now() / 1000;
+  const hw = p.form === 'hwang';
+  ctx.save();
+  ctx.lineCap = 'round';
+  if (!hw) {
+    // 당: 눈이 동그랗고 입이 떨리는 당황한 얼굴 + 땀방울
+    ctx.fillStyle = '#fff';
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * R * 0.32, -R * 0.15, R * 0.2, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#222';
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * R * 0.32, -R * 0.12, R * 0.08, 0, Math.PI * 2); ctx.fill(); }
+    ctx.strokeStyle = '#222'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= 6; i++) { const x = -R * 0.3 + (R * 0.6 * i) / 6; const y = R * 0.28 + Math.sin(t * 20 + i * 1.7) * R * 0.04 * (i % 2 ? 1 : -1); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(120,200,255,0.95)';
+    const dy = ((t * 0.9) % 1) * R * 0.5;
+    ctx.beginPath(); ctx.ellipse(R * 0.68, -R * 0.45 + dy, R * 0.1, R * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // 황: 고글 + 날카로운 눈
+    ctx.fillStyle = '#3a2f12';
+    ctx.fillRect(-R * 0.62, -R * 0.3, R * 1.24, R * 0.28);
+    ctx.fillStyle = '#9be7ff';
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * R * 0.3, -R * 0.16, R * 0.17, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * R * 0.3 - R * 0.05, -R * 0.21, R * 0.05, 0, Math.PI * 2); ctx.fill(); }
+    ctx.strokeStyle = '#3a2f12'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(-R * 0.22, R * 0.3); ctx.lineTo(R * 0.22, R * 0.3); ctx.stroke();
+  }
+  // 어느 쪽 몸인지 글자 표시
+  ctx.font = 'bold ' + Math.round(R * 0.62) + 'px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+  ctx.strokeText(hw ? '황' : '당', 0, R * 0.62);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(hw ? '황' : '당', 0, R * 0.62);
+  ctx.restore();
+}
 function drawStoneBody(R, isMe) {
   ctx.save();
   const pts = 9;
@@ -13749,6 +13798,42 @@ function drawBulletShape(b) {
     ctx.moveTo(sx, -sr * 1.4); ctx.lineTo(sx + sr * 0.25, -sr * 0.25); ctx.lineTo(sx + sr * 1.4, 0); ctx.lineTo(sx + sr * 0.25, sr * 0.25);
     ctx.lineTo(sx, sr * 1.4); ctx.lineTo(sx - sr * 0.25, sr * 0.25); ctx.lineTo(sx - sr * 1.4, 0); ctx.lineTo(sx - sr * 0.25, -sr * 0.25);
     ctx.closePath(); ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  if (b.visual === 'dangThrow') {
+    // 당의 투척: 반짝이는 분홍 설탕 덩어리가 빙글빙글 돌며 날아감
+    const spin = performance.now() / 120;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(spin);
+    const r = b.radius * 1.25;
+    const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.45, '#ffb6d3'); g.addColorStop(1, '#e0629a');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) { const a = (Math.PI * 2 * i) / 6; const rr = r * (i % 2 ? 0.88 : 1); ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (b.visual === 'hwangBullet') {
+    // 황의 총알: 노란 빛줄기 + 밝은 탄두
+    const ang = Math.atan2(b.vy || 0, b.vx || 1);
+    const L = b.radius * 3.4;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(ang);
+    const tg = ctx.createLinearGradient(-L * 3, 0, 0, 0);
+    tg.addColorStop(0, 'rgba(255, 215, 60, 0)');
+    tg.addColorStop(1, 'rgba(255, 225, 90, 0.75)');
+    ctx.strokeStyle = tg; ctx.lineWidth = b.radius * 1.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-L * 3, 0); ctx.lineTo(0, 0); ctx.stroke();
+    ctx.fillStyle = '#fff6c2';
+    ctx.beginPath(); ctx.ellipse(0, 0, L * 0.6, b.radius * 0.8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
     return;
   }
@@ -15350,6 +15435,17 @@ function drawEffect(e) {
       const a = (i / 14) * Math.PI * 2 + 0.17;
       const d = rr * (0.8 + 0.25 * ((i * 7) % 5) / 5);
       ctx.beginPath(); ctx.arc(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d - 14 * prog * (1 - prog) * 4, 3.2 * (1 - prog) + 0.8, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  } else if (e.type === 'bodySwap') {
+    // 육체 교환: 분홍/노랑 고리가 퍼지며 반짝임
+    const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.5)));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 1 - prog;
+    for (const [col, k] of [['rgba(255,150,200,1)', 1], ['rgba(255,220,80,1)', 0.7]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = 5 * (1 - prog) + 1;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.radius * (0.3 + 0.9 * prog) * k, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.restore();
   } else if (e.type === 'hyperActivate') {
@@ -17431,7 +17527,7 @@ function drawAimRangeIndicator() {
 
 function updateScoreboard() {
   const list = document.getElementById('scoreList');
-  const playersArr = Object.values(latestState.players || {});
+  const playersArr = Object.values(latestState.players || {}).filter((p) => !p.isCompanion); // 당황의 AI 짝꿍은 점수판에 안 나옴
 
   if (matchMode === '2v2' || matchMode === '3v3') {
     const sumScore = (arr) => arr.reduce((s, p) => s + p.score, 0);
