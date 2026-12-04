@@ -1702,6 +1702,46 @@ const CHARACTERS = {
       reloadMultiplier: 1.25, // 재장전 속도 배율 (1.25 = 25% 빨라짐)
     },
   },
+  // 당황: 컨트롤러. '당'(투척 공격)으로 시작하고, 궁극기로 AI가 조종하는 '황'(3연사)을 불러 같이 싸움. 가젯으로 당/황이 서로 몸을 바꿈.
+  // 플레이어(진짜 사람)가 죽으면 황이 살아 있어도 사망 판정 (황이 사라짐). 황이 쓰러지는 건 사망이 아님
+  danghwang: {
+    id: 'danghwang',
+    name: '당황',
+    moveSpeedTier: 'normal',
+    maxHp: 5000, // 1레벨 기준 (당/황 공통)
+    basic: {
+      name: '당 투척',
+      damage: 2000,        // 1레벨 기준
+      speed: 480,
+      radius: 12,
+      lifetime: 0.875,     // 사거리 ≈ 420px
+      visual: 'dangThrow', // 던지는 덩어리
+      showAmmoGauge: true,
+    },
+    // '황'의 기본공격 (황이 플레이어/AI의 몸에 들어가 있을 때 사용)
+    hwang: {
+      name: '황 3연사',
+      type: 'burstShot',   // 한 번 누르면 bulletCount발을 짧은 간격으로 연달아 발사 (조준 방향 고정)
+      bulletCount: 3,
+      interval: 0.09,
+      damage: 600,         // 총알 1개당 (1레벨 기준)
+      speed: 700,
+      radius: 6,
+      lifetime: 0.4286,    // 사거리 = speed * lifetime ≈ 300px
+      visual: 'hwangBullet',
+      showAmmoGauge: true,
+    },
+    ultimate: {
+      name: '짝꿍 소환',
+      type: 'summonPartner', // 즉시 발동: 이미 같이 싸우는 짝꿍이 없을 때만 사용 가능. 지금 내 몸이 당이면 황을, 황이면 당을 AI로 소환
+    },
+    gadget: {
+      name: '육체 교환',
+      type: 'bodySwap',    // 즉시 발동: 당과 황의 위치/몸이 서로 바뀌어 이제 내가 반대쪽으로 플레이. 둘 다 있을 때만 사용 가능
+      instant: true,
+      healAmount: 1500,    // 사용하면 당과 황 모두 이만큼 회복
+    },
+  },
 };
 
 // ===== 캐릭터 설명(캐릭터 선택 화면용) 자동 생성 =====
@@ -2082,6 +2122,7 @@ function getLeveledCharacter(id, level) {
       ultimate: scaleDamageDeep(base.ultimate, t.atk),
       gadget: base.gadget ? scaleDamageDeep(base.gadget, t.atk) : base.gadget,
     };
+    if (base.hwang) c.hwang = scaleDamageDeep(base.hwang, t.atk);
     leveledCharacterCache.set(cacheKey, c);
   }
   return c;
@@ -2395,6 +2436,12 @@ function buildCharacterInfo(levels) {
         gadget: c.gadget ? describeGadget(c.gadget) : null,
         hyper: c.hyper ? describeHyper(c.hyper) : null, // 하이퍼 차지가 있는 캐릭터만 (미남)
       };
+      if (c.hwang) { // 당황: 자동 설명 대신 직접 만든 설명 (레벨 수치 반영)
+        const h = c.hwang;
+        info.basic = { name: c.basic.name, damage: c.basic.damage, desc: `[컨트롤러] "당"으로 시작 (체력 ${fmtNum(c.maxHp)}). 바라보는 방향으로 덩어리를 던져 ${fmtNum(c.basic.damage)} 피해 (사거리 ${rangeOf(c.basic)}). 내 몸이 "황"일 때는 사거리 ${rangeOf(h)}에 ${fmtNum(h.damage)} 피해 총알 ${h.bulletCount}연사 (체력 ${fmtNum(c.maxHp)}).` };
+        info.ultimate = { name: c.ultimate.name, desc: '조준 불필요, AI가 조종하는 짝꿍을 불러 같이 싸움. 내가 당이면 황이, 황이면 당이 나옴. 이미 짝꿍이 있으면 사용 불가. 짝꿍이 쓰러지는 건 사망이 아니지만, 내가 쓰러지면 짝꿍이 살아 있어도 사망 판정.' };
+        info.gadget = { name: c.gadget.name, desc: `조준 불필요, 즉시 나와 짝꿍의 위치와 몸이 바뀌어 이제 반대쪽으로 플레이. 사용하면 당과 황 모두 체력 ${fmtNum(c.gadget.healAmount)} 회복 (당과 황이 둘 다 있을 때만 사용 가능, ${GADGET_COOLDOWN_SEC}초마다 사용 가능)` };
+      }
       characterInfoCache.set(cacheKey, info);
     }
     out[id] = info;
@@ -2537,6 +2584,7 @@ const CHARACTER_PRICES = {
   jinjeong: 300,
   jungan: 300,
   minmulgogi: 300,
+  danghwang: 300,
 };
 CHARACTER_PRICES[DEFAULT_CHARACTER_ID] = 0; // 기본 캐릭터는 항상 무료 (사용 가능한 캐릭터가 하나도 없는 상황 방지)
 function priceOf(id) {
@@ -3002,6 +3050,17 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-04-danghwang',
+    date: '2026-12-04',
+    tag: 'new',
+    title: '새 캐릭터 "당황"이 나왔어요',
+    items: [
+      '컨트롤러 당황은 체력 5000의 "당"(2000 피해 투척)으로 시작해요. 궁극기를 쓰면 AI가 조종하는 "황"(사거리 300, 600 피해 3연사, 체력 5000)이 나와 같이 싸워요.',
+      '가젯 "육체 교환": 당과 황의 위치와 몸이 바뀌고, 내가 황으로 플레이해요. 사용하면 둘 다 체력 1500 회복. 당과 황이 둘 다 있을 때만 쓸 수 있어요.',
+      '당황 본인(플레이어)이 쓰러지면 황이 살아 있어도 사망이에요. 황이 쓰러지는 건 사망이 아니에요.',
+    ],
+  },
   {
     id: '2026-12-03-ai-aggressive',
     date: '2026-12-03',
@@ -7196,6 +7255,11 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     characterId: character.id,
     characterName: character.name,
     basic: character.basic,
+    form: character.hwang ? 'dang' : null, // 당황: 지금 이 몸이 'dang'(당) 인지 'hwang'(황) 인지
+    dangSpec: character.hwang ? character.basic : null,
+    hwangSpec: character.hwang || null,
+    isCompanion: false, // 당황: 궁극기로 소환된 AI 짝꿍이면 true
+    ownerId: null,
     ultimate: rollRandomUltimate(character.ultimate), // 차차처럼 궁극기가 랜덤인 캐릭터는 4개 중 지금 뽑힌 궁극기 (클라이언트도 이 값을 그대로 씀)
     ultimateRandom: !!(character.ultimate && character.ultimate.type === 'randomUlt'), // true 면 궁극기 버튼 밑에 지금 뽑힌 궁극기 이름을 보여줌
     ultimateChargePerHit: character.ultimateChargePerHit || ULTIMATE_CHARGE_PER_HIT, // 캐릭터별로 다르게 설정 가능 (예: 슈는 펠릿이 많아 더 낮게)
@@ -7452,6 +7516,7 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
   if (target.airborneTimeLeft > 0) return; // 하늘에 떠 있는 동안(시스템 궁극기)에도 모든 피해 무시 (착지 피해는 airborneTimeLeft를 0으로 만든 뒤 적용)
   if (target.invincibleUntil && Date.now() < target.invincibleUntil) return; // 무적 상태(슈의 가젯)면 피해/궁극기 충전 모두 무시
 
+  { const sh0 = match.players[shooterId]; if (sh0 && sh0.isCompanion && sh0.ownerId && match.players[sh0.ownerId]) shooterId = sh0.ownerId; } // 당황의 AI 짝꿍이 낸 피해/킬은 주인(사람)의 것
   const shooter = match.players[shooterId];
   damage = exact ? Math.round(damage) : Math.round(damage * getDamageMultiplier(shooter) * gearChainMult(shooter, chain) * getDamageTakenMultiplier(target)); // 공격력 증가(보배 가젯/하이퍼 차지) + 받는 피해 감소(하이퍼 차지) 효과 적용
 
@@ -7511,6 +7576,8 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
       }, RESPAWN_DELAY);
       return;
     }
+    if (target.isCompanion) { killBossMinion(match, target); return; } // 당황의 짝꿍: 쓰러져도 사망 판정/점수 없음
+    if (target.characterId === 'danghwang') removeCompanions(match, target.id); // 당황 본인이 죽으면 짝꿍도 함께 사라짐
     if (target.minion) { killBossMinion(match, target); return; } // 보신이 소환한 AI: 목숨/리스폰/점수 없이 쓰러지면 사라짐
     if (match.boss) { // 보스전: 죽을 때마다 목숨이 하나 줄고, 다 쓰면 패배 (남아 있으면 아래 일반 부활 처리로 3초 뒤 부활)
       target.lives = (target.lives || 0) - 1;
@@ -7629,7 +7696,7 @@ function respawnPlayer(m, respawned, invincibleMs) {
 function checkRoundEnd(match, killerTeam) { // 누가 죽을 때마다 호출: 한 팀이 전멸했으면 그 라운드를 끝낸다
   if (match.over || !match.roundsActive || match.roundEnding) return;
   const alive = { A: 0, B: 0 };
-  for (const pid in match.players) { const pl = match.players[pid]; if (pl.alive) alive[pl.team] += 1; }
+  for (const pid in match.players) { const pl = match.players[pid]; if (pl.alive && !pl.isCompanion) alive[pl.team] += 1; }
   if (alive.A > 0 && alive.B > 0) return;
   // 양 팀이 동시에 전멸했으면(드문 경우) 마지막으로 킬을 올린 쪽이 라운드 승리
   const winnerTeam = alive.A > 0 ? 'A' : alive.B > 0 ? 'B' : (killerTeam || (Math.random() < 0.5 ? 'A' : 'B'));
@@ -9624,6 +9691,23 @@ function registerGameplayHandlers(socket) {
       }, windupMs);
     } else if (p.basic.type === 'melee' || p.basic.type === 'quake') {
       performMeleeAttack(match, p, p.basic, false);
+    } else if (p.basic.type === 'burstShot') {
+      // 황의 3연사: 발사 순간의 조준 방향으로 bulletCount발을 짧은 간격으로 연달아 발사 (첫 발은 즉시)
+      const fireAngle = p.angle;
+      const shooterId = p.id;
+      const burstSpec = p.basic;
+      p.stabUntil = now + (burstSpec.bulletCount - 1) * burstSpec.interval * 1000 + 60; // 연사 중에는 재장전 정지 (모카 찌르기와 같은 처리)
+      for (let i = 0; i < burstSpec.bulletCount; i++) {
+        const fire = () => {
+          const m = matches[match.id];
+          if (!m || m.over) return;
+          const shooter = m.players[shooterId];
+          if (!shooter || !shooter.alive || (shooter.stunnedUntil && Date.now() < shooter.stunnedUntil)) return;
+          spawnProjectiles(m, shooter, burstSpec, false, fireAngle);
+        };
+        if (i === 0) fire();
+        else setTimeout(fire, i * burstSpec.interval * 1000);
+      }
     } else if (p.basic.type === 'multiStab') {
       // 모카의 양손 찌르기: 발사 순간의 조준 방향으로 짧은 간격으로 stabCount번 연달아 찌른다 (첫 번째는 즉시)
       const stabAngle = p.angle;
@@ -9794,14 +9878,18 @@ function registerGameplayHandlers(socket) {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
-    if (!p || !p.alive) return;
+    if (!p || !p.alive || p.isCompanion) return; // 당황의 AI 짝꿍은 가젯을 쓸 수 없음 (플레이어만 사용)
     if (p.dashing || p.knockbackTimeLeft > 0 || (p.stunnedUntil && Date.now() < p.stunnedUntil)) return;
     if (!p.gadget || p.gadgetCooldownLeft > 0) return;
     if (p.gadget.ammoCost > 0 && p.ammo < p.gadget.ammoCost) return; // 탄창이 모자라면 가젯 사용 불가 (성스럽다의 저격 사격)
 
     const gadget = p.gadget;
 
-    if (gadget.type === 'burst') {
+    if (gadget.type === 'bodySwap') {
+      const mate = p.isCompanion ? null : findCompanion(match, p.id);
+      if (!mate) return; // 당과 황이 둘 다 있을 때만 사용 가능
+      swapBodies(match, p, mate, (gadget.healAmount || 0) * (p.gearHealMult || 1));
+    } else if (gadget.type === 'burst') {
       // 발사 순간의 조준 방향으로 총알을 짧은 간격으로 연달아 발사 (첫 발은 즉시)
       const fireAngle = p.angle;
       const shooterId = p.id;
@@ -10076,11 +10164,18 @@ function registerGameplayHandlers(socket) {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
-    if (!p || !p.alive) return;
+    if (!p || !p.alive || p.isCompanion) return; // 당황의 AI 짝꿍은 궁극기를 쓸 수 없음 (플레이어만 사용)
     if (p.dashing || p.knockbackTimeLeft > 0 || (p.stunnedUntil && Date.now() < p.stunnedUntil)) return; // 이미 돌진 중이거나 기절 상태면 재발동 불가
     if (p.ultimateCharge < 100) return;
 
     const ult = p.ultimate;
+
+    if (ult.type === 'summonPartner') {
+      if (p.isCompanion || findCompanion(match, p.id)) return; // 이미 짝꿍이 있으면 사용 불가 (게이지 유지)
+      spawnCompanion(match, p);
+      p.ultimateCharge = 0;
+      return;
+    }
 
     if (ult.type === 'lightning') {
       // 자신 주변에 고정된 간격으로 원형 배치된 위치에 번개를 여러 발 떨어뜨림 (조준 불필요)
@@ -11820,6 +11915,11 @@ function aiUltRange(u) {
 
 function updateAiBots(match, dt, now) {
   for (const botId in match.aiBots) {
+    const cp = match.players[botId];
+    if (cp && cp.isCompanion && cp.alive) { // 주인이 나갔거나 죽었으면 짝꿍도 사라짐
+      const ow = match.players[cp.ownerId];
+      if (!ow || !ow.alive) { removeCompanions(match, cp.ownerId); continue; }
+    }
     try {
       runAiBot(match, botId, match.aiBots[botId], dt, now);
     } catch (e) {
@@ -12454,7 +12554,8 @@ function runAiBot(match, botId, ai, dt, now) {
   if (g && !(p.gadgetCooldownLeft > 0)) {
     let use = false;
     const escaping = mode === 'flee' || mode === 'desperate';
-    if (g.type === 'heal') use = myR < 0.6;
+    if (g.type === 'bodySwap') use = !p.isCompanion && myR < 0.55 && !!findCompanion(match, p.id); // 당황: 체력이 깎였을 때 짝꿍과 몸을 바꿔 회복
+    else if (g.type === 'heal') use = myR < 0.6;
     else if (g.type === 'reloadAmmo') use = p.ammo === 0;
     else if (g.type === 'reloadBoost') use = !!target && p.ammo <= 1;
     else if (g.type === 'ultCharge') use = !!target && p.ultimateCharge < 60;
@@ -12672,6 +12773,55 @@ function bossFireBone(match, boss, spec, angle) { // 커다란 뼈다귀 1개 �
     life: b.lifetime, damage: b.damage, radius: b.radius,
     isUltimate: true, visual: 'bone', pierceWalls: false,
   });
+}
+
+// ===== 당황: 짝꿍(AI) 소환/제거/육체 교환 =====
+function findCompanion(match, ownerId) {
+  for (const id in match.players) { const c = match.players[id]; if (c.isCompanion && c.ownerId === ownerId && c.alive) return c; }
+  return null;
+}
+function removeCompanions(match, ownerId) {
+  for (const id in match.players) {
+    const c = match.players[id];
+    if (c.isCompanion && c.ownerId === ownerId && c.alive) { c.alive = false; c.hp = 0; killBossMinion(match, c); }
+  }
+}
+function setDanghwangForm(pl, form) {
+  pl.form = form;
+  pl.basic = form === 'hwang' ? pl.hwangSpec : pl.dangSpec;
+}
+function spawnCompanion(match, owner) {
+  const form = owner.form === 'hwang' ? 'dang' : 'hwang'; // 내가 당이면 황을, 황이면 당을 소환
+  aiBotCounter += 1;
+  const botId = `ai_${aiBotCounter}`;
+  const botSocket = createBotSocket(botId);
+  const ang = (owner.angle || 0) + Math.PI / 2;
+  const dist = PLAYER_RADIUS * 2 + 24;
+  const sp = findFreeSpot(match.walls, owner.x + Math.cos(ang) * dist, owner.y + Math.sin(ang) * dist, PLAYER_RADIUS);
+  const pl = buildPlayer(botId, `${owner.name}의 ${form === 'hwang' ? '황' : '당'}`, 'danghwang', owner.team, sp, owner.level, null, false, null);
+  pl.isBot = true;
+  pl.isCompanion = true;
+  pl.ownerId = owner.id;
+  pl.spawnSlot = 0;
+  pl.ultimateCharge = 0;
+  setDanghwangForm(pl, form);
+  match.players[botId] = pl;
+  socketToMatch[botId] = match.id;
+  registerGameplayHandlers(botSocket);
+  match.aiBots = match.aiBots || {};
+  match.aiBots[botId] = createAiState(botSocket, 'hard');
+  effectIdCounter += 1;
+  match.effects.push({ id: effectIdCounter, type: 'bossSlam', x: sp.x, y: sp.y, radius: 70, life: 0.5, maxLife: 0.5 });
+  return pl;
+}
+function swapBodies(match, a, b, healAmount) { // 위치/몸(형태·체력·탄창)을 서로 맞바꾸고, 둘 다 회복
+  for (const k of ['x', 'y', 'angle', 'hp', 'form', 'basic', 'ammo', 'ammoRegenElapsed']) { const t = a[k]; a[k] = b[k]; b[k] = t; }
+  for (const q of [a, b]) {
+    q.hp = Math.min(q.maxHp, q.hp + healAmount);
+    q.knockbackTimeLeft = 0;
+    effectIdCounter += 1;
+    match.effects.push({ id: effectIdCounter, type: 'bodySwap', x: q.x, y: q.y, radius: PLAYER_RADIUS * 2.4, life: 0.5, maxLife: 0.5 });
+  }
 }
 
 function spawnBossMinion(match, boss, spec, human) { // 사람 플레이어와 같은 캐릭터의 AI를 보스 옆에 소환 (체력/공격력 statScale 배)
