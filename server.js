@@ -2326,6 +2326,10 @@ const BUFFY_CATALOG = [
   { id: 'uphal_basic', charId: 'uphal', kind: 'basic', desc: '기본공격(망치 지진)의 선딜이 체력이 가득 찼을 때 기준 1.5초에서 1.25초로 짧아짐 (체력이 적을수록 비례해서 더 짧아지는 건 그대로)', effect: { basicWindupSec: 1.25 } },
   { id: 'uphal_gadget', charId: 'uphal', kind: 'gadget', desc: '가젯(방어막)을 사용하면 즉시 3초 동안 받는 피해가 10% 감소하는 임시 보호막을 얻음', effect: { gadgetShieldTakenMult: 0.9, gadgetShieldSec: 3 } },
   { id: 'uphal_hyper', charId: 'uphal', kind: 'hyper', desc: '하이퍼 차지 발동 중 1초마다 체력 300 회복', effect: { hyperRegenAmount: 300, hyperRegenIntervalSec: 1 } },
+  // 시스템
+  { id: 'system_basic', charId: 'system', kind: 'basic', desc: '기본공격(시스템 콤보) 1번·2번 탄창이 2초에 1개씩 재장전됨 (3번째 탄창까지 모두 쓰면 기존처럼 4초 뒤 한꺼번에 재장전)', effect: { comboPartialReloadSec: 2 } },
+  { id: 'system_gadget', charId: 'system', kind: 'gadget', desc: '가젯(점프 강타)으로 적을 맞히면 즉시 궁극기 게이지 25% 충전', effect: { gadgetUltCharge: 25 } },
+  { id: 'system_hyper', charId: 'system', kind: 'hyper', desc: '하이퍼 차지 발동 중 궁극기(거대 소용돌이)가 탄퍼짐 각도 100도로 3개 발사됨', effect: { hyperUltPellets: 3, hyperUltSpreadDegrees: 100 } },
   { id: 'mocha_hyper', charId: 'mocha', kind: 'hyper', desc: '하이퍼 차지 발동 중 재장전 속도 25% 증가', effect: { hyperReloadMult: 1.25 } },
 ].map((b) => ({ ...b, name: BUFFY_KIND_NAMES[b.kind] }));
 function buffyById(id) { return BUFFY_CATALOG.find((b) => b.id === id) || null; }
@@ -2406,6 +2410,9 @@ function gearBonusOf(u, charId) {
     if (e.hyperKillReload) total.buffyHyperKillReload = true; // 버피(하이퍼차지, 꽈리): 하이퍼 차지 발동 중 적을 처치하면 탄창 전부 재장전
     if (e.gadgetChargeTimeSec) total.buffyGadgetChargeSec = e.gadgetChargeTimeSec; // 버피(가젯, 보배): 보조배터리 충전의 무방비(충전) 시간(초)
     if (e.basicWindupSec) total.buffyBasicWindupSec = e.basicWindupSec; // 버피(기본공격, 업할): 체력이 가득 찼을 때의 선딜(초)
+    if (e.comboPartialReloadSec) total.buffyPartialReloadSec = e.comboPartialReloadSec; // 버피(기본공격, 시스템): 1·2번 탄창은 이 시간(초)마다 1개씩 재장전
+    if (e.gadgetUltCharge) total.buffyGadgetUltCharge = (total.buffyGadgetUltCharge || 0) + e.gadgetUltCharge; // 버피(가젯, 시스템): 가젯으로 적을 맞히면 궁극기 게이지 충전(%)
+    if (e.hyperUltPellets) { total.buffyHyperUltPellets = e.hyperUltPellets; total.buffyHyperUltSpreadDegrees = e.hyperUltSpreadDegrees || 0; } // 버피(하이퍼차지, 시스템): 하이퍼 중 궁극기 발사 수/탄퍼짐 각도
     if (e.hyperReloadMult) total.buffyHyperReloadMult *= e.hyperReloadMult; // 버피(하이퍼차지, 모카): 발동 중 자신의 재장전 속도 배율
   }
   return total;
@@ -3050,6 +3057,17 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-08-system-buffy',
+    date: '2026-12-08',
+    tag: 'new',
+    title: '시스템 버피가 추가됐어요',
+    items: [
+      '기본공격 버피: 1번·2번 탄창이 2초에 1개씩 재장전돼요. 3번째 탄창까지 모두 쓰면 4초 뒤 한꺼번에 재장전돼요.',
+      '가젯 버피: 가젯(점프 강타)으로 적을 맞히면 즉시 궁극기 게이지가 25% 충전돼요.',
+      '하이퍼차지 버피: 하이퍼 차지 발동 중 궁극기(거대 소용돌이)가 탄퍼짐 각도 100도로 3개 발사돼요.',
+    ],
+  },
   {
     id: '2026-12-04-danghwang',
     date: '2026-12-04',
@@ -7182,6 +7200,11 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     buffyBasicSlowMult: (gear && gear.buffyBasicSlowMult) || 1,                     // 버피(기본공격, 진우Park): 맞은 적의 이동속도 배율 (1 = 효과 없음)
     buffyBasicSlowSec: (gear && gear.buffyBasicSlowSec) || 0,                       // 버피(기본공격, 진우Park): 그 지속시간(초)
     buffyUltHitCharge: (gear && gear.buffyUltHitCharge) || 0,                       // 버피(하이퍼차지, 진우Park): 궁극기가 적에게 맞으면 즉시 충전되는 궁극기 게이지(%)
+    buffyPartialReloadSec: (gear && gear.buffyPartialReloadSec) || 0,               // 버피(기본공격, 시스템): 1·2번 탄창 재장전 시간(초). 0 = 효과 없음
+    buffyGadgetUltCharge: (gear && gear.buffyGadgetUltCharge) || 0,                 // 버피(가젯, 시스템): 가젯이 적을 맞히면 즉시 충전되는 궁극기 게이지(%)
+    buffyHyperUltPellets: (gear && gear.buffyHyperUltPellets) || 0,                 // 버피(하이퍼차지, 시스템): 하이퍼 중 궁극기 발사 수
+    buffyHyperUltSpreadDegrees: (gear && gear.buffyHyperUltSpreadDegrees) || 0,     // 버피(하이퍼차지, 시스템): 그 탄퍼짐 각도
+    reloadMode: 'all',                                                             // 시스템 버피: 지금 재장전 방식 ('part' = 한 발씩, 'all' = 한꺼번에)
     leapIsUlt: false,                                                              // 지금 진행 중인 점프가 궁극기인지 (착지 때 궁극기 전용 효과를 구분)
     buffyBasicHeal: (gear && gear.buffyBasicHeal) || 0,                             // 버피(기본공격, 엑헤): 기본공격을 쓸 때마다 즉시 회복하는 체력
     buffyPushSpeedMult: (gear && gear.buffyPushSpeedMult) || 1,                     // 버피(가젯, 엑헤): 적을 밀쳐낸 뒤 이동속도 배율
@@ -8128,9 +8151,10 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle) {
   const skinPoolVisual = poolSkinKey ? skinVisual(p, poolSkinKey) : null;
   let poolVisual = skinPoolVisual && skinPoolVisual !== poolSkinKey ? skinPoolVisual : spec.poolVisual;
   if (poolVisual && !poolSkinKey) poolVisual = skinVisual(p, poolVisual); // 엑헤 독 마법사 스킨: 흰자(eggWhite) 대신 독 장판
-  const pelletCount = spec.pelletCount || 1;
+  const hyperUltPelletsOn = isUltimate && p.buffyHyperUltPellets > 0 && p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil; // 버피(하이퍼차지, 시스템): 하이퍼 중 궁극기가 여러 개 퍼져서 발사
+  const pelletCount = hyperUltPelletsOn ? p.buffyHyperUltPellets : (spec.pelletCount || 1);
   const buffySpreadOn = !isUltimate && p.gadget !== spec && p.buffyHyperSpreadDegrees > 0 && p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil; // 버피(하이퍼차지): 발동 중 기본공격 탄퍼짐 각도 변경
-  const spreadRad = (((buffySpreadOn ? p.buffyHyperSpreadDegrees : spec.spreadDegrees) || 0) * Math.PI) / 180;
+  const spreadRad = (((hyperUltPelletsOn ? p.buffyHyperUltSpreadDegrees : buffySpreadOn ? p.buffyHyperSpreadDegrees : spec.spreadDegrees) || 0) * Math.PI) / 180;
   const halfSpread = spreadRad / 2;
   // 버피(기본공격): 이번에 나간 총알을 모두 맞혔는지 세기 위해 발사마다 번호를 붙임 (총알이 2개 이상인 기본공격만)
   let buffyShotId = 0;
@@ -10781,6 +10805,8 @@ function updateMatch(match, dt, now) {
     }
     // 버피(하이퍼차지, 진우Park): 궁극기가 적에게 맞으면 즉시 궁극기 게이지 충전 (최대치를 넘지 않음)
     if (landedHit && p.leapIsUlt && p.buffyUltHitCharge > 0 && p.alive) p.ultimateCharge = Math.min(p.ultMaxCharge || 100, (p.ultimateCharge || 0) + p.buffyUltHitCharge);
+    // 버피(가젯, 시스템): 가젯(점프 강타)으로 적을 맞히면 즉시 궁극기 게이지 충전
+    if (landedHit && !p.leapIsUlt && p.buffyGadgetUltCharge > 0 && p.alive) p.ultimateCharge = Math.min(p.ultMaxCharge || 100, (p.ultimateCharge || 0) + p.buffyGadgetUltCharge);
     if (match.over) break;
 
     // 적 터렛/닭도 착지 범위 안에 있으면 피해를 입는다
@@ -11724,7 +11750,12 @@ function updateMatch(match, dt, now) {
     const regenDt = reloadPaused ? 0 : dt;
     if (p.reloadAllAtOnce) {
       // 시스템: 탄창을 전부 쓴 뒤에야 재장전이 시작되고, 시간이 다 차면 한꺼번에 가득 참 (중간에는 한 발씩 차지 않음)
-      if (p.ammo <= 0) {
+      const partMode = p.buffyPartialReloadSec > 0 && p.ammo > 0 && p.ammo < p.maxAmmo ? 'part' : 'all'; // 버피(기본공격, 시스템): 탄창이 남아 있는 동안은 한 발씩 재장전
+      if (p.reloadMode !== partMode) { p.reloadMode = partMode; p.ammoRegenElapsed = 0; }
+      if (partMode === 'part') {
+        p.ammoRegenElapsed += regenDt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p);
+        if (p.ammoRegenElapsed >= p.buffyPartialReloadSec) { p.ammo = Math.min(p.maxAmmo, p.ammo + 1); p.ammoRegenElapsed = 0; }
+      } else if (p.ammo <= 0) {
         p.ammoRegenElapsed += regenDt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p);
         if (p.ammoRegenElapsed >= (p.ammoRegenSeconds || AMMO_REGEN_SECONDS)) {
           p.ammo = p.maxAmmo;
@@ -11747,7 +11778,7 @@ function updateMatch(match, dt, now) {
     }
 
     // 탄창 게이지용(모든 캐릭터): 채워지는 중인 탄창의 진행도 (소수 둘째 자리까지만 보내 불필요한 갱신을 줄임)
-    p.ammoRegenProgress = p.ammo < p.maxAmmo ? Math.round(Math.min(1, p.ammoRegenElapsed / (p.ammoRegenSeconds || AMMO_REGEN_SECONDS)) * 100) / 100 : 0;
+    p.ammoRegenProgress = p.ammo < p.maxAmmo ? Math.round(Math.min(1, p.ammoRegenElapsed / ((p.reloadAllAtOnce && p.reloadMode === 'part' ? p.buffyPartialReloadSec : 0) || p.ammoRegenSeconds || AMMO_REGEN_SECONDS)) * 100) / 100 : 0;
 
     // 일정 시간 피격당하지 않으면 체력이 서서히 회복
     if (p.hp < p.maxHp && now - p.lastDamageAt >= HP_REGEN_DELAY_MS) {
