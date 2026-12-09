@@ -2547,6 +2547,7 @@ function normalizeCode(raw) {
 // 보석(gems): 코인과 별개의 재화. 이벤트(gems 항목)로 받고, 지금은 기어 상점 리셋에 쓴다. 이벤트 한 개에 coins 와 gems 를 함께 줄 수 있다.
 const GEM_SHOP_RESET_COST = 5; // 기어 상점 리셋 비용(보석)
 const EVENTS = [
+  { id: 'gift_all_20261209', enabled: true, name: '대방출 선물 이벤트', coins: 50000, gems: 100, bling: 15000, desc: '모든 유저에게 🪙 코인 50,000개 + ✨ 블링 15,000개 + 💎 보석 100개를 선물로 드려요! 계정마다 한 번씩, 새로 가입한 분도 받을 수 있어요.', endsAt: null },
   { id: 'bling_20000', enabled: false, name: '2만 블링 선물', coins: 0, gems: 0, bling: 20000, desc: '모든 유저에게 ✨ 블링 20,000개를 선물로 드려요! 버피 상점에서 버피를 10번 뽑을 수 있어요.', endsAt: null },
   { id: 'coin_10000', enabled: false, name: '1만 코인 대방출', coins: 10000, gems: 0, desc: '모든 유저에게 10,000코인을 무료로 드려요!', endsAt: null },
   { id: 'gem_100', enabled: false, name: '보석 대방출', coins: 0, gems: 100, desc: '모든 유저에게 보석 100개를 무료로 드려요! 보석 5개로 기어 상점을 리셋할 수 있어요.', endsAt: null },
@@ -3074,6 +3075,10 @@ function trophyRoadView(u) {
 // 트로피가 0인 계정은 랭킹 목록에 올리지 않는다 (내 순위는 0이어도 계산해서 보여줌).
 const RANKING_LIMIT = 50;          // 랭킹 화면에 보여줄 최대 인원
 const RANKING_CACHE_MS = 10 * 1000; // 상위 목록 캐시 시간 (요청이 몰려도 DB 조회를 줄이기 위함)
+// 캐릭터별 랭킹: 그 캐릭터의 트로피만으로 순위를 매긴다. charId 가 없으면(null) 전체 트로피 총합
+function trophyScore(u, charId) {
+  return charId ? ((u.trophies && u.trophies[charId]) || 0) : trophyTotal(u);
+}
 function trophyTotal(u) {
   let sum = 0;
   for (const id in CHARACTERS) sum += (u.trophies && u.trophies[id]) || 0; // 삭제된 캐릭터의 옛 트로피는 합산하지 않음
@@ -3088,7 +3093,7 @@ function withRanks(rows) {
     return { ...r, rank };
   });
 }
-let rankingCache = { at: 0, top: null };
+let rankingCache = {}; // 범위별 캐시: { 'all' 또는 캐릭터 id: { at, top } }
 
 // ===== 일일 미션 =====
 // 미션은 매일 0시(한국 시간)에 진행도와 보상 수령 기록이 초기화된다.
@@ -3173,6 +3178,16 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-09-gift-event',
+    date: '2026-12-09',
+    tag: 'new',
+    title: '🎁 대방출 선물 이벤트!',
+    items: [
+      '메인 화면의 이벤트 카드에서 🪙 코인 50,000개 + ✨ 블링 15,000개 + 💎 보석 100개를 한 번에 받을 수 있어요.',
+      '계정마다 한 번씩 받을 수 있고, 새로 가입한 분도 받을 수 있어요.',
+    ],
+  },
   {
     id: '2026-12-09-jjabrol-pass',
     date: '2026-12-09',
@@ -4916,19 +4931,19 @@ function createFileDb() {
       return { ok: true, user: cloneUser(u) };
     },
     // 트로피 총합 상위 목록 (총합 0 제외)
-    async getRankingTop(limit) {
+    async getRankingTop(limit, charId = null) {
       const rows = Object.values(users)
-        .map((u) => ({ key: u.key, name: u.name, total: trophyTotal(u), wins: u.wins || 0 }))
+        .map((u) => ({ key: u.key, name: u.name, total: trophyScore(u, charId), wins: u.wins || 0 }))
         .filter((r) => r.total > 0)
         .sort((a, b) => b.total - a.total || b.wins - a.wins || String(a.name).localeCompare(String(b.name)));
       return withRanks(rows.slice(0, limit));
     },
     // 내 순위 = 나보다 총합이 높은 사람 수 + 1
-    async getRankOf(key) {
+    async getRankOf(key, charId = null) {
       const u = users[key];
       if (!u) return null;
-      const total = trophyTotal(u);
-      const higher = Object.values(users).filter((o) => trophyTotal(o) > total).length;
+      const total = trophyScore(u, charId);
+      const higher = Object.values(users).filter((o) => trophyScore(o, charId) > total).length;
       return { name: u.name, total, rank: higher + 1, players: Object.keys(users).length };
     },
     async deleteUser(key) {
@@ -5396,6 +5411,9 @@ function createMongoDb(uri) {
       }
     },
     // 트로피 총합 계산식 (현재 존재하는 캐릭터의 트로피만 합산)
+    _scoreExpr(charId) { // 캐릭터별 랭킹이면 그 캐릭터의 트로피, 아니면 전체 총합 (charId 는 서버가 CHARACTERS 에 있는 값만 넘김)
+      return charId && CHARACTERS[charId] && /^\w+$/.test(charId) ? { $ifNull: ['$trophies.' + charId, 0] } : this._totalExpr(); // 평범한 경로 방식이라 MongoDB 버전과 상관없이 동작
+    },
     _totalExpr() {
       const ids = Object.keys(CHARACTERS);
       return {
@@ -5408,23 +5426,23 @@ function createMongoDb(uri) {
         },
       };
     },
-    async getRankingTop(limit) {
+    async getRankingTop(limit, charId = null) {
       const rows = await col.aggregate([
-        { $project: { _id: 0, key: 1, name: 1, wins: { $ifNull: ['$wins', 0] }, total: this._totalExpr() } },
+        { $project: { _id: 0, key: 1, name: 1, wins: { $ifNull: ['$wins', 0] }, total: this._scoreExpr(charId) } },
         { $match: { total: { $gt: 0 } } },
         { $sort: { total: -1, wins: -1, name: 1 } },
         { $limit: limit },
       ]).toArray();
       return withRanks(rows);
     },
-    async getRankOf(key) {
+    async getRankOf(key, charId = null) {
       const mine = await col.aggregate([
         { $match: { key } },
-        { $project: { _id: 0, name: 1, total: this._totalExpr() } },
+        { $project: { _id: 0, name: 1, total: this._scoreExpr(charId) } },
       ]).toArray();
       if (!mine.length) return null;
       const higher = await col.aggregate([
-        { $project: { total: this._totalExpr() } },
+        { $project: { total: this._scoreExpr(charId) } },
         { $match: { total: { $gt: mine[0].total } } },
         { $count: 'n' },
       ]).toArray();
@@ -5729,7 +5747,7 @@ function registerAuthHandlers(socket) {
       }
 
       rateBuckets.delete(`loginFail:${key}`);
-      rankingCache = { at: 0, top: null }; // 랭킹에 바뀐 아이디가 바로 반영되도록 캐시 비우기
+      rankingCache = {}; // 랭킹에 바뀐 아이디가 바로 반영되도록 캐시 비우기
       presenceCache = { at: 0, rows: null, total: 0 }; // 유저 현황에도 바뀐 아이디가 바로 보이도록
       // 아이디(키)가 바뀌었으면 이 소켓의 로그인 정보와 접속 중 목록도 새 키로 옮긴다
       if (changes.newKey) {
@@ -5777,7 +5795,7 @@ function registerAuthHandlers(socket) {
       if (!deleted) return ack({ ok: false, message: '계정을 삭제하지 못했습니다.' });
 
       rateBuckets.delete(`loginFail:${key}`);
-      rankingCache = { at: 0, top: null }; // 삭제된 계정이 랭킹에 남지 않도록 캐시 비우기
+      rankingCache = {}; // 삭제된 계정이 랭킹에 남지 않도록 캐시 비우기
       presenceCache = { at: 0, rows: null, total: 0 }; // 삭제된 계정이 유저 현황에 남지 않도록
       releaseAccount(socket); // 로그인 상태 해제 (이 뒤로는 모든 요청이 '로그인 필요'로 거절됨)
       console.log(`[계정] 삭제됨: ${key}`);
@@ -5815,17 +5833,22 @@ function registerAuthHandlers(socket) {
       const key = socket.data.userKey;
       if (!key) return ack({ ok: false, message: '로그인이 필요합니다.' });
       const now = Date.now();
-      if (now - lastRankingAt < 1500) return ack({ ok: false, message: '잠시 후 다시 시도해주세요.' });
+      if (now - lastRankingAt < 600) return ack({ ok: false, message: '잠시 후 다시 시도해주세요.' });
       lastRankingAt = now;
 
-      if (!rankingCache.top || now - rankingCache.at > RANKING_CACHE_MS) {
-        rankingCache = { at: now, top: await db.getRankingTop(RANKING_LIMIT) };
+      // 캐릭터별 랭킹: characterId 가 CHARACTERS 에 있는 값이면 그 캐릭터의 트로피 기준, 아니면 전체 트로피 총합
+      const reqChar = data && typeof data.characterId === 'string' && Object.prototype.hasOwnProperty.call(CHARACTERS, data.characterId) ? data.characterId : null;
+      const scope = reqChar || 'all';
+      const cached = rankingCache[scope];
+      if (!cached || !cached.top || now - cached.at > RANKING_CACHE_MS) {
+        rankingCache[scope] = { at: now, top: await db.getRankingTop(RANKING_LIMIT, reqChar) };
       }
-      const me = await db.getRankOf(key);
+      const me = await db.getRankOf(key, reqChar);
       ack({
         ok: true,
+        characterId: reqChar,
         // 다른 사람의 계정 키는 내보내지 않고, 내 항목만 isMe로 표시한다
-        top: rankingCache.top.map((r) => ({ rank: r.rank, name: r.name, total: r.total, wins: r.wins, isMe: r.key === key })),
+        top: rankingCache[scope].top.map((r) => ({ rank: r.rank, name: r.name, total: r.total, wins: r.wins, isMe: r.key === key })),
         me: me ? { rank: me.rank, total: me.total, name: me.name } : null,
         players: me ? me.players : 0,
       });
