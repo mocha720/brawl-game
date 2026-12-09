@@ -46,8 +46,26 @@ app.use(express.static(path.join(__dirname), {
 }));
 
 // ===== 게임 설정값 =====
-const ARENA_WIDTH = 770;    // 맵 크기 30% 추가 축소 (1100 → 770)
-const ARENA_HEIGHT = 700;   // 맵 크기 30% 추가 축소 (1000 → 700)
+const DEFAULT_ARENA_W = 770;   // 맵 크기 30% 추가 축소 (1100 → 770)
+const DEFAULT_ARENA_H = 700;   // 맵 크기 30% 추가 축소 (1000 → 700)
+// 맵 크기는 보통 위 기본값이지만, 쏘우다운처럼 큰 맵을 쓰는 매치는 그 매치를 처리하는 동안만 이 값이 바뀐다 (useArena).
+// 서버는 한 번에 한 매치씩 동기적으로 처리하므로 매치 처리 구간마다 맞춰 주고 끝나면 기본값으로 되돌리면 된다.
+let ARENA_WIDTH = DEFAULT_ARENA_W;
+let ARENA_HEIGHT = DEFAULT_ARENA_H;
+function useArena(match) {
+  ARENA_WIDTH = (match && match.arenaW) || DEFAULT_ARENA_W;
+  ARENA_HEIGHT = (match && match.arenaH) || DEFAULT_ARENA_H;
+}
+// 큰 맵 매치 안에서 예약한 setTimeout 이 나중에 실행될 때도 그 매치의 맵 크기를 쓰도록, 예약하는 순간의 맵 크기를 기억했다가 실행할 때 맞춰 준다.
+const _nativeSetTimeout = global.setTimeout;
+const setTimeout = (fn, ms, ...args) => {
+  if (typeof fn !== 'function' || (ARENA_WIDTH === DEFAULT_ARENA_W && ARENA_HEIGHT === DEFAULT_ARENA_H)) return _nativeSetTimeout(fn, ms, ...args);
+  const aw = ARENA_WIDTH, ah = ARENA_HEIGHT;
+  return _nativeSetTimeout(() => {
+    ARENA_WIDTH = aw; ARENA_HEIGHT = ah;
+    try { fn(...args); } finally { ARENA_WIDTH = DEFAULT_ARENA_W; ARENA_HEIGHT = DEFAULT_ARENA_H; }
+  }, ms);
+};
 const PLAYER_RADIUS = 20;
 const HYPER_CHARGE_BONUS = 1.15; // 모든 캐릭터의 하이퍼 차지 게이지 충전량 배율 (1.15 = 15% 증가). 각 캐릭터의 hyper.chargeMultiplier 에 곱해짐
 const RESPAWN_DELAY = 3000;     // ms
@@ -69,6 +87,8 @@ const MODES = {
   // trophyLoss: 패배할 때 그 매치에서 쓴 캐릭터가 잃는 트로피 (0 아래로는 내려가지 않음)
   '1v1': { size: 2, teamSize: 1, winScore: 5, coinReward: 45, trophyReward: 15, trophyLoss: 5 },
   '2v2': { size: 4, teamSize: 2, winScore: 8, coinReward: 60, trophyReward: 12, trophyLoss: 4 },
+  // 쏘우다운: 5명이 모이면 시작하는 개인전 (모두 서로 다른 팀). 트로피는 순위로 정산 (SHOWDOWN_TROPHIES)
+  showdown: { size: 5, teamSize: 1, winScore: 0, coinReward: 0, trophyReward: 0, trophyLoss: 0 },
   // 사람과 하는 3:3은 폐지됨 (예전 클라이언트가 '3v3' 을 보내도 findMatch 에서 거절함)
 };
 // ===== 게임 종류(규칙) =====
@@ -2476,11 +2496,56 @@ function normalizeCode(raw) {
 // 보석(gems): 코인과 별개의 재화. 이벤트(gems 항목)로 받고, 지금은 기어 상점 리셋에 쓴다. 이벤트 한 개에 coins 와 gems 를 함께 줄 수 있다.
 const GEM_SHOP_RESET_COST = 5; // 기어 상점 리셋 비용(보석)
 const EVENTS = [
-  { id: 'bling_20000', enabled: true, name: '2만 블링 선물', coins: 0, gems: 0, bling: 20000, desc: '모든 유저에게 ✨ 블링 20,000개를 선물로 드려요! 버피 상점에서 버피를 10번 뽑을 수 있어요.', endsAt: null },
-  { id: 'coin_10000', enabled: true, name: '1만 코인 대방출', coins: 10000, gems: 0, desc: '모든 유저에게 10,000코인을 무료로 드려요!', endsAt: null },
-  { id: 'gem_100', enabled: true, name: '보석 대방출', coins: 0, gems: 100, desc: '모든 유저에게 보석 100개를 무료로 드려요! 보석 5개로 기어 상점을 리셋할 수 있어요.', endsAt: null },
+  { id: 'bling_20000', enabled: false, name: '2만 블링 선물', coins: 0, gems: 0, bling: 20000, desc: '모든 유저에게 ✨ 블링 20,000개를 선물로 드려요! 버피 상점에서 버피를 10번 뽑을 수 있어요.', endsAt: null },
+  { id: 'coin_10000', enabled: false, name: '1만 코인 대방출', coins: 10000, gems: 0, desc: '모든 유저에게 10,000코인을 무료로 드려요!', endsAt: null },
+  { id: 'gem_100', enabled: false, name: '보석 대방출', coins: 0, gems: 100, desc: '모든 유저에게 보석 100개를 무료로 드려요! 보석 5개로 기어 상점을 리셋할 수 있어요.', endsAt: null },
   { id: 'anggimochi', enabled: false, name: '앙기모찌', coins: 2000, desc: '모든 유저에게 2,000코인을 무료로 드려요!', endsAt: null },
 ];
+// ===== 🎫 짭브롤 패스 이벤트 =====
+// 사람과 하는 모든 모드(1:1, 2:2, 경쟁전, 쏘우다운 등)에서 '사람'을 처치한 킬이 누적되고, 킬 20개마다 1단계씩 오른다.
+// AI전 / 훈련장 / 보스전 / AI 짝꿍·소환수 킬은 세지 않는다. 20단계 보상을 받으면 칭호 '앙기모찌'가 지급된다.
+// 끝내려면 enabled 를 false 로 바꾸고 재배포 (이미 쌓인 킬/받은 보상/칭호는 그대로 남음).
+const TITLES = { anggimochi: { id: 'anggimochi', name: '앙기모찌' } };
+const PASS = {
+  id: 'jjabrol_pass_2026', enabled: true, name: '짭브롤 패스', killsPerLevel: 20,
+  rewards: [ // 블링 위주 + 코인/보석. 5·10·15·20단계는 큰 보상
+    { bling: 2000, coins: 300 }, { bling: 3000, gems: 5 }, { bling: 3000, coins: 500 }, { bling: 4000, gems: 10 },
+    { bling: 5000, coins: 1000, gems: 10 }, { bling: 4000, coins: 600 }, { bling: 5000, gems: 10 }, { bling: 5000, coins: 800 },
+    { bling: 6000, gems: 15 }, { bling: 10000, coins: 2000, gems: 30 }, { bling: 6000, coins: 1000 }, { bling: 6000, gems: 15 },
+    { bling: 7000, coins: 1200 }, { bling: 7000, gems: 20 }, { bling: 12000, coins: 3000, gems: 40 }, { bling: 8000, coins: 1500 },
+    { bling: 8000, gems: 25 }, { bling: 9000, coins: 2000 }, { bling: 10000, gems: 30 }, { bling: 20000, coins: 5000, gems: 100, title: 'anggimochi' },
+  ],
+};
+function passClaimCode(level) { return `PASS:${PASS.id}:${level}`; }
+function passView(u) {
+  if (!PASS.enabled) return null;
+  const maxLevel = PASS.rewards.length;
+  const kills = Math.max(0, u.passKills || 0);
+  const level = Math.min(maxLevel, Math.floor(kills / PASS.killsPerLevel));
+  const claimedList = u.redeemed || [];
+  return {
+    id: PASS.id, name: PASS.name, killsPerLevel: PASS.killsPerLevel, kills, level, maxLevel,
+    rewards: PASS.rewards.map((r, i) => ({ level: i + 1, coins: r.coins || 0, gems: r.gems || 0, bling: r.bling || 0, title: r.title ? (TITLES[r.title] || {}).name || null : null, claimed: claimedList.includes(passClaimCode(i + 1)) })),
+  };
+}
+function titlesView(u) {
+  return { owned: (u.titles || []).filter((id) => TITLES[id]).map((id) => ({ id, name: TITLES[id].name })), equipped: { ...(u.equippedTitles || {}) } };
+}
+function titleNameOfSocket(sock, charId) {
+  const d = sock && sock.data;
+  const id = d && d.equippedTitles && d.equippedTitles[charId];
+  return id && TITLES[id] ? TITLES[id].name : null;
+}
+function creditPassKill(match, shooter, target) { // 사람이 사람을 처치했을 때만 패스 킬 +1
+  if (!PASS.enabled || !shooter || !target || shooter.id === target.id) return;
+  if (match.ai || match.training || match.boss) return;
+  if (shooter.isBot || target.isBot || shooter.isCompanion || shooter.minion || target.isDummy) return;
+  if (shooter.team === target.team && match.gameMode !== 'showdown') return;
+  const key = match.accounts && match.accounts[shooter.id];
+  if (!key || !(match.accounts && match.accounts[target.id])) return;
+  db.addPassKills(key, 1).catch((e) => console.error('패스 킬 저장 실패', key, e));
+}
+
 function eventClaimCode(ev) { return `EVENT:${ev.id}`; } // 받은 기록은 쿠폰 사용 기록(redeemed)에 함께 저장 (유저가 코드창에 직접 입력해서 받을 수는 없음)
 function activeEvents() {
   const now = Date.now();
@@ -2530,7 +2595,7 @@ function dailyDrawView(u) {
 // 성공 횟수 n 에 따른 코인: 0번=0, 1번=1, 2번=11, 3번=111, ... 6번=111111 (1이 n개 이어진 숫자)
 // 이벤트를 끝내려면: enabled 를 false 로 바꾸거나 endsAt 에 종료 시각(예: new Date('2026-11-12T23:59:59+09:00').getTime())을 넣고 재배포.
 // 다시 처음부터 열고 싶으면 id 를 바꾸지 말고 코드 키(PEPERO_DB_FIELD)를 바꾸면 모두 다시 11번을 얻는다.
-const PEPERO_EVENT = { id: 'pepero_day_2026', enabled: true, endsAt: null };
+const PEPERO_EVENT = { id: 'pepero_day_2026', enabled: false, endsAt: null }; // 2026-12-09 짭브롤 패스 시작과 함께 종료
 const PEPERO_DRAWS = 11;      // 계정당 뽑기 기회
 const PEPERO_STEPS = 6;       // 1번 뽑을 때 강화 도전 횟수
 const PEPERO_CHANCE_PCT = 50; // 강화 1번 성공 확률(%)
@@ -3057,6 +3122,26 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-09-jjabrol-pass',
+    date: '2026-12-09',
+    tag: 'new',
+    title: '🎫 짭브롤 패스 이벤트 시작!',
+    items: ['기존 이벤트는 모두 종료되었어요.', '사람과 하는 모든 모드에서 적을 처치하면 킬이 누적돼요. 킬 20개마다 1단계, 총 20단계!', '블링 · 코인 · 보석 보상이 가득! 20단계를 마치면 칭호 「앙기모찌」를 얻어요.', '칭호는 메인 화면의 칭호 설정에서 캐릭터마다 장착할 수 있고, 대결 시작 화면에서 닉네임 밑에 표시돼요.'],
+  },
+  {
+    id: '2026-12-09-showdown',
+    date: '2026-12-09',
+    tag: 'new',
+    title: '새 모드 "쏘우다운"이 나왔어요',
+    items: [
+      '5명이 모이면 시작하는 개인전이에요. 맵은 기존 맵의 가로·세로 4배이고, 카메라가 내 캐릭터를 따라다녀요.',
+      '맵 곳곳의 상자(체력 6000)를 부수면 에너지 드링크가 나와요. 마실 때마다 체력과 공격력이 10%씩 늘어나요. 쓰러지면 가진 드링크의 절반을 떨궈요.',
+      '마지막까지 살아남은 1등은 트로피 +40, 2등 +15, 3등 +5, 4등 -10, 5등 -25. 쓰러지면 바로 내 순위와 결과가 나와요.',
+      'AI 쏘우다운으로 AI 4명과도 할 수 있어요 (1등을 하면 AI전 보상).',
+      '시작하고 3분이 지나면 맵 가장자리에서 독구름이 서서히 중앙으로 모여와요. 독구름에 닿으면 1초에 최대 체력의 20% 피해를 받아요.',
+    ],
+  },
   {
     id: '2026-12-08-system-buffy',
     date: '2026-12-08',
@@ -4360,6 +4445,7 @@ function publicProfile(u) {
   return { username: u.name, coins: u.coins, gems: u.gems || 0, bling: u.bling || 0, gemResetCost: GEM_SHOP_RESET_COST, wins: u.wins || 0, losses: u.losses || 0, unlocked: effectiveUnlocked(u), prices: allPrices(),
     skinCatalog: skinCatalogPublic(), skins: ownedSkinsOf(u), equippedSkins, hypers: ownedHypersOf(u), gears: ownedGearsOf(u), gearShop: gearShopView(u), gearCatalog: GEAR_CATALOG.map((g) => ({ id: g.id, name: g.name, rarity: g.rarity, desc: g.desc, excludeChars: Object.keys(CHARACTERS).filter((cid) => !gearAllowedOn(g.id, cid)) })), gearRarities: Object.values(GEAR_RARITIES), gearMax: GEAR_MAX_PER_CHARACTER, gearSellRatio: GEAR_SELL_RATIO, hyperPrice: HYPER_PRICE, hyperRequiredLevel: HYPER_REQUIRED_LEVEL, buffies: ownedBuffiesOf(u), buffyCatalog: buffyCatalogPublic(), buffyPrice: BUFFY_PRICE, trophyRoad: trophyRoadView(u), trophyRoadPlus: trophyRoadPlusView(u), rankedRoad: rankedRoadView(u), trophies, streaks, missions: missionsView(u), repeatMissions: repeatMissionsView(u), ranks: TROPHY_RANKS, characters: buildCharacterInfo(levels), levels, levelTable: LEVEL_TABLE_PUBLIC, maxLevel: MAX_CHARACTER_LEVEL, isAdmin: u.key === ADMIN_KEY, announcements: allAnnouncements(), dailyDraw: dailyDrawView(u), pepero: peperoView(u), boss: bossView(u),
     aiBonusEvent: halloweenBonusView(),
+    pass: passView(u), titles: titlesView(u),
     gemExchange: GEM_EXCHANGE,
     rankedEligibility: rankedEligibility(u),
     duoEligibility: duoEligibility(u), // 2:2 참가 조건(캐릭터 8개 이상) 충족 여부와 현재 보유 수 - 클라이언트가 안내에 사용
@@ -4375,7 +4461,7 @@ const USERS_FILE = process.env.USERS_FILE || path.join(os.tmpdir(), 'brawl-users
 const ANNOUNCE_FILE = process.env.ANNOUNCE_FILE || path.join(os.tmpdir(), 'brawl-announcements.json'); // 개발자 모드로 올린 공지 (MongoDB를 쓰면 DB에 저장됨)
 
 function cloneUser(u) {
-  return u ? { ...u, unlocked: [...(u.unlocked || [])], skins: [...(u.skins || [])], hypers: [...(u.hypers || [])], buffies: [...(u.buffies || [])], gears: (u.gears || []).map((g) => ({ ...g })), gearShop: [...(u.gearShop || [])], equippedSkins: { ...(u.equippedSkins || {}) }, trophies: { ...(u.trophies || {}) }, streaks: { ...(u.streaks || {}) }, levels: { ...(u.levels || {}) }, redeemed: [...(u.redeemed || [])], missions: u.missions ? { day: u.missions.day, progress: { ...(u.missions.progress || {}) }, claimed: [...(u.missions.claimed || [])] } : undefined, repeatMissions: u.repeatMissions ? JSON.parse(JSON.stringify(u.repeatMissions)) : undefined, dailyDraw: u.dailyDraw ? { ...u.dailyDraw } : undefined } : null;
+  return u ? { ...u, unlocked: [...(u.unlocked || [])], skins: [...(u.skins || [])], hypers: [...(u.hypers || [])], buffies: [...(u.buffies || [])], gears: (u.gears || []).map((g) => ({ ...g })), gearShop: [...(u.gearShop || [])], equippedSkins: { ...(u.equippedSkins || {}) }, trophies: { ...(u.trophies || {}) }, streaks: { ...(u.streaks || {}) }, levels: { ...(u.levels || {}) }, redeemed: [...(u.redeemed || [])], titles: [...(u.titles || [])], equippedTitles: { ...(u.equippedTitles || {}) }, missions: u.missions ? { day: u.missions.day, progress: { ...(u.missions.progress || {}) }, claimed: [...(u.missions.claimed || [])] } : undefined, repeatMissions: u.repeatMissions ? JSON.parse(JSON.stringify(u.repeatMissions)) : undefined, dailyDraw: u.dailyDraw ? { ...u.dailyDraw } : undefined } : null;
 }
 
 function createFileDb() {
@@ -4627,6 +4713,31 @@ function createFileDb() {
       if ((u.bling || 0) < price) return { ok: false, reason: 'bling', user: cloneUser(u) };
       u.bling -= price;
       u.buffies.push(buffyId);
+      scheduleSave();
+      return { ok: true, user: cloneUser(u) };
+    },
+    async addPassKills(key, n) {
+      const u = users[key];
+      if (!u) return null;
+      u.passKills = (u.passKills || 0) + n;
+      scheduleSave();
+      return cloneUser(u);
+    },
+    async grantTitle(key, titleId) {
+      const u = users[key];
+      if (!u) return null;
+      u.titles = u.titles || [];
+      if (!u.titles.includes(titleId)) u.titles.push(titleId);
+      scheduleSave();
+      return cloneUser(u);
+    },
+    // 칭호 장착/해제 (캐릭터별). 보유한 칭호만 장착 가능
+    async setTitle(key, charId, titleId) {
+      const u = users[key];
+      if (!u) return { ok: false, reason: 'noUser' };
+      if (titleId && !(u.titles || []).includes(titleId)) return { ok: false, reason: 'notOwned', user: cloneUser(u) };
+      u.equippedTitles = u.equippedTitles || {};
+      if (titleId) u.equippedTitles[charId] = titleId; else delete u.equippedTitles[charId];
       scheduleSave();
       return { ok: true, user: cloneUser(u) };
     },
@@ -5080,6 +5191,20 @@ function createMongoDb(uri) {
     async addBling(key, bling) {
       return col.findOneAndUpdate({ key }, { $inc: { bling } }, { returnDocument: 'after', projection });
     },
+    async addPassKills(key, n) {
+      return col.findOneAndUpdate({ key }, { $inc: { passKills: n } }, { returnDocument: 'after', projection });
+    },
+    async grantTitle(key, titleId) {
+      return col.findOneAndUpdate({ key }, { $addToSet: { titles: titleId } }, { returnDocument: 'after', projection });
+    },
+    async setTitle(key, charId, titleId) {
+      const user = await col.findOne({ key }, { projection });
+      if (!user) return { ok: false, reason: 'noUser' };
+      if (titleId && !(user.titles || []).includes(titleId)) return { ok: false, reason: 'notOwned', user };
+      const path = `equippedTitles.${charId}`; // charId 는 서버가 검증한 캐릭터 id만 들어옴
+      const updated = await col.findOneAndUpdate({ key }, titleId ? { $set: { [path]: titleId } } : { $unset: { [path]: '' } }, { returnDocument: 'after', projection });
+      return { ok: true, user: updated };
+    },
     async addCoins(key, coins) {
       return col.findOneAndUpdate({ key }, { $inc: { coins } }, { returnDocument: 'after', projection });
     },
@@ -5359,6 +5484,7 @@ function registerAuthHandlers(socket) {
     socket.data.userKey = user.key;
     socket.data.displayName = user.name;
     socket.data.unlocked = new Set(effectiveUnlocked(user));
+    socket.data.equippedTitles = { ...(user.equippedTitles || {}) };
     onlineUsers.set(user.key, socket.id);
     db.touchLastSeen(user.key).catch((e) => console.error('마지막 접속 시각 저장 실패', e));
   }
@@ -5824,6 +5950,60 @@ function registerAuthHandlers(socket) {
     }
   });
 
+  // 🎫 짭브롤 패스: 도달한 단계의 보상 받기 (서버가 킬 수/단계/중복 수령을 모두 판단)
+  socket.on('claimPass', async (data, ack) => {
+    if (typeof ack !== 'function') return;
+    try {
+      const key = socket.data.userKey;
+      if (!key) return ack({ ok: false, message: '로그인이 필요합니다.' });
+      if (!PASS.enabled) return ack({ ok: false, message: '진행 중인 패스가 아닙니다.' });
+      if (isRateLimited('redeemFail', key)) return ack({ ok: false, message: '시도 횟수가 너무 많습니다. 잠시 후 다시 시도해주세요.' });
+      const level = Number(data && data.level);
+      if (!Number.isInteger(level) || level < 1 || level > PASS.rewards.length) return ack({ ok: false, message: '존재하지 않는 단계입니다.' });
+      const cur = await db.findUser(key);
+      if (!cur) return ack({ ok: false, message: '계정을 찾을 수 없습니다.' });
+      const view = passView(cur);
+      if (view.level < level) { hitRate('redeemFail', key); return ack({ ok: false, message: `아직 ${level}단계에 도달하지 못했어요. (킬 ${view.kills}/${level * PASS.killsPerLevel})`, profile: publicProfile(cur) }); }
+      const rw = PASS.rewards[level - 1];
+      const r = await db.redeemCode(key, passClaimCode(level), rw.coins || 0, rw.gems || 0, rw.bling || 0);
+      let user = r.user;
+      if ((r.ok || r.reason === 'used') && rw.title) user = (await db.grantTitle(key, rw.title)) || user; // 칭호 지급은 여러 번 불려도 한 번만 들어감
+      if (r.ok) {
+        const text = [rw.bling ? `블링 ${rw.bling.toLocaleString()}개` : '', rw.coins ? `${rw.coins.toLocaleString()}코인` : '', rw.gems ? `보석 ${rw.gems.toLocaleString()}개` : '', rw.title ? `칭호 '${TITLES[rw.title].name}'` : ''].filter(Boolean).join(' + ');
+        console.log(`[짭브롤 패스] ${socket.data.displayName} 님 ${level}단계 보상 수령: ${text}`);
+        return ack({ ok: true, message: `🎫 ${level}단계 보상! ${text}를 받았습니다!`, profile: publicProfile(user) });
+      }
+      ack({ ok: false, message: r.reason === 'used' ? '이미 받은 보상입니다.' : '보상을 받지 못했습니다.', profile: user ? publicProfile(user) : undefined });
+    } catch (e) {
+      console.error('claimPass 오류', e);
+      ack({ ok: false, message: '서버 오류가 발생했습니다.' });
+    }
+  });
+
+  // 🏷️ 칭호 설정: 캐릭터마다 보유한 칭호 하나를 장착하거나(titleId) 해제(null)한다. 매치 중에는 바꿀 수 없음
+  socket.on('setTitle', async (data, ack) => {
+    if (typeof ack !== 'function') return;
+    try {
+      const key = socket.data.userKey;
+      if (!key) return ack({ ok: false, message: '로그인이 필요합니다.' });
+      if (socketToMatch[socket.id]) return ack({ ok: false, message: '매치 중에는 바꿀 수 없습니다.' });
+      const charId = data && data.characterId;
+      if (typeof charId !== 'string' || !CHARACTERS[charId]) return ack({ ok: false, message: '존재하지 않는 캐릭터입니다.' });
+      let titleId = null;
+      if (data && data.titleId != null) {
+        if (typeof data.titleId !== 'string' || !TITLES[data.titleId]) return ack({ ok: false, message: '존재하지 않는 칭호입니다.' });
+        titleId = data.titleId;
+      }
+      const r = await db.setTitle(key, charId, titleId);
+      if (!r.ok) return ack({ ok: false, message: r.reason === 'notOwned' ? '아직 얻지 못한 칭호예요.' : '칭호를 바꾸지 못했습니다.', profile: r.user ? publicProfile(r.user) : undefined });
+      socket.data.equippedTitles = { ...(r.user.equippedTitles || {}) };
+      ack({ ok: true, message: titleId ? `'${TITLES[titleId].name}' 칭호를 장착했어요!` : '칭호를 해제했어요.', profile: publicProfile(r.user) });
+    } catch (e) {
+      console.error('setTitle 오류', e);
+      ack({ ok: false, message: '서버 오류가 발생했습니다.' });
+    }
+  });
+
   socket.on('unlockCharacter', async (data, ack) => {
     if (typeof ack !== 'function') return;
     try {
@@ -6182,7 +6362,7 @@ function registerAuthHandlers(socket) {
 // AI 연습 대결 정산: 사람이 점수로 이겼을 때만 난이도별 코인 + 고정 트로피(쓴 캐릭터)를 지급한다.
 // 전적(승/패)과 연승, 미션은 기록하지 않으므로 AI 승리는 연승을 올리지도 끊지도 않는다. 졌을 때는 트로피가 깎이지 않는다.
 async function settleAiMatch(match, winnerTeam, reason) {
-  if (reason !== 'scoreLimit' && reason !== 'gateDestroyed' && reason !== 'gemsCollected' && reason !== 'roundsWon') return; // 모드와 상관없이 정상적으로 승부가 난 경우에만 보상
+  if (reason !== 'scoreLimit' && reason !== 'gateDestroyed' && reason !== 'gemsCollected' && reason !== 'roundsWon' && reason !== 'showdownWon') return; // 모드와 상관없이 정상적으로 승부가 난 경우에만 보상
   const diff = aiDifficultyOf(match.aiDifficulty);
   for (const pid in match.players) {
     const p = match.players[pid];
@@ -7375,6 +7555,7 @@ function getDamageMultiplier(p) {
   const now = Date.now();
   let mult = 1;
   if (p.powerScale) mult *= p.powerScale; // 보신이 소환한 AI: 공격력 50%
+  if (p.drinks > 0) mult *= 1 + SHOWDOWN_DRINK_BONUS * p.drinks; // 쏘우다운: 에너지 드링크 1개당 공격력 +10%
   if (p.damageBoostUntil && now >= p.damageBoostFrom && now < p.damageBoostUntil) mult *= p.damageBoostMultiplier || 1;
   if (p.hyperUntil && now < p.hyperUntil && p.hyper) mult *= p.hyper.damageMultiplier || 1; // 하이퍼 차지: 공격력 강화
   if (p.gearLowHpDamageBonus > 0 && p.hp <= p.maxHp * GEAR_LOW_HP_RATIO) mult *= 1 + p.gearLowHpDamageBonus; // 기어: 체력이 50% 이하일 때 공격력 강화
@@ -7602,6 +7783,8 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
     if (target.isCompanion) { killBossMinion(match, target); return; } // 당황의 짝꿍: 쓰러져도 사망 판정/점수 없음
     if (target.characterId === 'danghwang') removeCompanions(match, target.id); // 당황 본인이 죽으면 짝꿍도 함께 사라짐
     if (target.minion) { killBossMinion(match, target); return; } // 보신이 소환한 AI: 목숨/리스폰/점수 없이 쓰러지면 사라짐
+    creditPassKill(match, shooter, target); // 🎫 짭브롤 패스: 사람 vs 사람 킬만 누적
+    if (match.gameMode === 'showdown') { onShowdownDeath(match, target, shooter); return; } // 쏘우다운: 부활 없음. 순위 확정 + 드링크 절반 떨굼
     if (match.boss) { // 보스전: 죽을 때마다 목숨이 하나 줄고, 다 쓰면 패배 (남아 있으면 아래 일반 부활 처리로 3초 뒤 부활)
       target.lives = (target.lives || 0) - 1;
       match.bossLives = Math.max(0, target.lives);
@@ -7729,7 +7912,7 @@ function checkRoundEnd(match, killerTeam) { // 누가 죽을 때마다 호출: �
 function poisonInset(match, now) {
   if (!match.poisonOn || match.over || match.roundEnding) return 0;
   const t = (now - (match.startsAt + POISON_START_MS)) / 1000;
-  return t <= 0 ? 0 : Math.min(POISON_MAX_INSET, t * POISON_SPEED);
+  return t <= 0 ? 0 : Math.min(match.poisonMaxInset || POISON_MAX_INSET, t * POISON_SPEED);
 }
 function updatePoison(match, dt, now) { // 독구름에 몸이 닿아 있는 플레이어에게 피해 (공격력/피해감소 배율은 무시하는 고정 피해, 보호막은 평소처럼 먼저 소모)
   const inset = poisonInset(match, now);
@@ -8750,7 +8933,277 @@ function tryMatchmaking(mode) {
   }
 }
 
+
+// ===== 🥤 쏘우다운 (5인 개인전) =====
+// 5명이 모두 서로 다른 팀(A~E)인 개인전. 맵은 기존 맵의 가로/세로 4배. 맵 곳곳의 상자(체력 6000)를 부수면 에너지 드링크가 나오고,
+// 드링크 1개를 마실 때마다 체력/공격력이 10%씩 늘어난다. 쓰러지면 부활하지 못하고, 가지고 있던 드링크의 절반을 떨군다.
+// 마지막까지 살아남은 사람이 1등. 순위별 트로피: 1등 +40 / 2등 +15 / 3등 +5 / 4등 -10 / 5등 -25
+const SHOWDOWN_ARENA_W = DEFAULT_ARENA_W * 4;
+const SHOWDOWN_ARENA_H = DEFAULT_ARENA_H * 4;
+const SHOWDOWN_BOX_HP = 6000;          // 상자 체력
+const SHOWDOWN_BOX_RADIUS = 30;        // 상자 크기(피격 반경)
+const SHOWDOWN_BOXES_PER_TILE = 2;     // 기존 맵 1장 크기 구역마다 놓는 상자 수 (4x4 구역 = 상자 32개)
+const SHOWDOWN_DRINK_BONUS = 0.1;      // 드링크 1개당 체력/공격력 증가율 (0.1 = 10%)
+const SHOWDOWN_DRINK_RADIUS = 14;      // 드링크 크기
+const SHOWDOWN_DRINK_PICKUP_EXTRA = 8; // 줍는 범위 여유(px)
+const SHOWDOWN_TROPHIES = [40, 15, 5, -10, -25]; // 1~5등 트로피
+const SHOWDOWN_TEAMS = ['A', 'B', 'C', 'D', 'E']; // 개인전이라 한 명당 팀 하나
+const SHOWDOWN_TILE_LAYOUTS = ['temple', 'crossroads', 'pillars', 'bunkers', 'lanes', 'ring']; // 큰 맵을 이어 붙일 때 쓰는 기존 맵 (물 지형 맵은 길이 막힐 수 있어 제외)
+let drinkIdCounter = 0;
+
+// 기존 맵을 4x4로 이어 붙여 큰 맵을 만든다 (구역마다 맵을 무작위로 골라 좌우/상하로 뒤집기도 해서 매번 다른 모양)
+function buildShowdownMap() {
+  const W = DEFAULT_ARENA_W, H = DEFAULT_ARENA_H;
+  const pool = MAP_LAYOUTS.filter((m) => SHOWDOWN_TILE_LAYOUTS.includes(m.id));
+  const walls = [];
+  const bushes = [];
+  for (let ty = 0; ty < 4; ty++) {
+    for (let tx = 0; tx < 4; tx++) {
+      const lay = pool[Math.floor(Math.random() * pool.length)];
+      const fx = Math.random() < 0.5;
+      const fy = Math.random() < 0.5;
+      const place = (r) => ({ ...r, x: tx * W + (fx ? W - r.x - r.width : r.x), y: ty * H + (fy ? H - r.y - r.height : r.y) });
+      for (const w of lay.walls) walls.push(place(w));
+      for (const b of lay.bushes) bushes.push(place(b));
+    }
+  }
+  return { id: 'showdown', name: '쏘우다운 맵', walls, bushes };
+}
+
+// 시작 위치 5곳: 네 모서리 + 한가운데 (무작위로 섞어서 배정)
+function showdownSpawnPoints(walls) {
+  const W = SHOWDOWN_ARENA_W, H = SHOWDOWN_ARENA_H;
+  const pts = [{ x: W * 0.1, y: H * 0.1 }, { x: W * 0.9, y: H * 0.1 }, { x: W * 0.1, y: H * 0.9 }, { x: W * 0.9, y: H * 0.9 }, { x: W * 0.5, y: H * 0.5 }].map((q) => findFreeSpot(walls, q.x, q.y, PLAYER_RADIUS + 10));
+  for (let i = pts.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pts[i], pts[j]] = [pts[j], pts[i]]; }
+  return pts;
+}
+
+// 상자: 문(isGate)처럼 터렛 목록에 들어가는 '맞기만 하는 물체'라서 모든 공격이 그대로 통한다
+function placeShowdownBoxes(match, spawns) {
+  const W = DEFAULT_ARENA_W, H = DEFAULT_ARENA_H;
+  const R = SHOWDOWN_BOX_RADIUS;
+  for (let ty = 0; ty < 4; ty++) {
+    for (let tx = 0; tx < 4; tx++) {
+      for (let i = 0; i < SHOWDOWN_BOXES_PER_TILE; i++) {
+        for (let tries = 0; tries < 60; tries++) {
+          const x = tx * W + 90 + Math.random() * (W - 180);
+          const y = ty * H + 90 + Math.random() * (H - 180);
+          if (collidesWithWalls(match.walls, x, y, R + PLAYER_RADIUS + 8)) continue;
+          if (spawns.some((sp) => Math.hypot(sp.x - x, sp.y - y) < 260)) continue;
+          if (match.boxes.some((b) => Math.hypot(b.x - x, b.y - y) < 170)) continue;
+          turretIdCounter += 1;
+          const box = {
+            id: turretIdCounter, ownerId: null, team: 'BOX', x, y, hp: SHOWDOWN_BOX_HP, maxHp: SHOWDOWN_BOX_HP, radius: R,
+            isBox: true, range: 0, fireInterval: 9999, fireCooldown: 9999, damage: 0, bulletSpeed: 0, bulletRadius: 0, bulletLifetime: 0, visual: 'box',
+          };
+          match.turrets.push(box);
+          match.boxes.push(box);
+          break;
+        }
+      }
+    }
+  }
+}
+
+function addDrink(match, x, y, fx, fy, delayMs) {
+  drinkIdCounter += 1;
+  match.drinks.push({ id: drinkIdCounter, x, y, fx, fy, pickableAt: Date.now() + delayMs });
+  match.drinksDirty = true;
+}
+
+// 쓰러진 플레이어 주변에 드링크 n개를 흩뿌린다
+function dropDrinks(match, p, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = 25 + Math.random() * 55;
+    let x = Math.max(20, Math.min(match.arenaW - 20, p.x + Math.cos(a) * d));
+    let y = Math.max(20, Math.min(match.arenaH - 20, p.y + Math.sin(a) * d));
+    if (collidesWithWalls(match.walls, x, y, SHOWDOWN_DRINK_RADIUS)) { x = p.x; y = p.y; }
+    addDrink(match, x, y, p.x, p.y, 600);
+  }
+}
+
+// 드링크를 마심: 기본 최대 체력(baseMaxHp) 기준으로 10%씩 늘어나고, 늘어난 만큼 체력도 바로 채워진다 (공격력은 getDamageMultiplier 가 계산)
+function applyDrink(match, p) {
+  p.drinks = (p.drinks || 0) + 1;
+  const base = p.baseMaxHp || p.maxHp;
+  const newMax = Math.round(base * (1 + SHOWDOWN_DRINK_BONUS * p.drinks));
+  const gain = Math.max(0, newMax - p.maxHp);
+  p.maxHp = newMax;
+  p.hp = Math.min(p.maxHp, p.hp + gain);
+  effectIdCounter += 1;
+  match.effects.push({ id: effectIdCounter, type: 'drinkGet', x: p.x, y: p.y, radius: PLAYER_RADIUS * 2, life: 0.5, maxLife: 0.5 });
+}
+
+// 매 틱: 부서진 상자에서 드링크 생성 + 드링크 줍기
+function updateShowdown(match, now) {
+  if (match.over || match.gameMode !== 'showdown') return;
+  if (now < match.startsAt) return;
+  for (const b of match.boxes) {
+    if (b.broken || b.hp > 0) continue;
+    b.broken = true;
+    addDrink(match, b.x, b.y, b.x, b.y, 250);
+    effectIdCounter += 1;
+    match.effects.push({ id: effectIdCounter, type: 'boxBreak', x: b.x, y: b.y, radius: b.radius * 1.8, life: 0.5, maxLife: 0.5 });
+  }
+  for (const pid in match.players) {
+    const p = match.players[pid];
+    if (!p.alive || p.isCompanion || p.minion || p.leaping || p.airborneTimeLeft > 0) continue;
+    for (let i = match.drinks.length - 1; i >= 0; i--) {
+      const g = match.drinks[i];
+      if (now < g.pickableAt) continue;
+      if (Math.hypot(g.x - p.x, g.y - p.y) > PLAYER_RADIUS + SHOWDOWN_DRINK_RADIUS + SHOWDOWN_DRINK_PICKUP_EXTRA) continue;
+      match.drinks.splice(i, 1);
+      match.drinksDirty = true;
+      applyDrink(match, p);
+    }
+  }
+}
+
+// 드링크 목록이 바뀐 틱에만 방 전체에 보낸다
+function flushDrinks(match) {
+  if (match.gameMode !== 'showdown' || !match.drinksDirty) return;
+  match.drinksDirty = false;
+  io.to(match.id).emit('drinks', { list: match.drinks.map((g) => [g.id, g.x, g.y, g.fx, g.fy]) });
+}
+
+function showdownHumansActive(match) {
+  return Object.values(match.players).filter((pl) => !pl.isBot && !pl.showdownDone).length;
+}
+
+// 한 명의 순위가 정해졌을 때: 그 사람에게만 결과를 보내고(매치에서 내보냄) 트로피를 정산한다
+function finalizeShowdownPlayer(match, p, rank) {
+  if (p.isBot || p.showdownDone) return;
+  p.showdownDone = true;
+  const trophyDelta = SHOWDOWN_TROPHIES[rank - 1] || 0;
+  const diff = match.ai ? aiDifficultyOf(match.aiDifficulty) : null;
+  const payload = {
+    reason: 'showdownEnd', showdown: true, rank, total: Object.values(match.players).filter((q) => !q.isCompanion && !q.minion).length,
+    winnerTeam: rank === 1 ? p.team : null, teamScore: match.teamScore, kills: p.score || 0, trophyDelta: match.ai ? 0 : trophyDelta,
+    coinReward: match.ai && rank === 1 ? diff.coinReward : 0, ai: !!match.ai, aiDifficultyName: diff ? diff.name : undefined, aiTrophyReward: match.ai && rank === 1 ? diff.trophyReward : 0,
+  };
+  const s = io.sockets.sockets.get(p.id);
+  if (s) { s.emit('matchOver', payload); s.leave(match.id); }
+  delete socketToMatch[p.id];
+  if (match.ai) { if (rank === 1) settleAiMatch(match, p.team, 'showdownWon'); } else settleShowdownPlayer(match, p, rank, trophyDelta);
+}
+
+async function settleShowdownPlayer(match, p, rank, trophyDelta) {
+  const key = match.accounts[p.id];
+  if (!key) return;
+  try {
+    let previousStreak = 0;
+    if (rank === 1) {
+      const before = await db.findUser(key);
+      previousStreak = (before && before.streaks && before.streaks[p.characterId]) || 0;
+    }
+    const won = rank === 1;
+    const newStreak = won ? previousStreak + 1 : (rank >= 4 ? 0 : null); // 1등: 연승 +1 / 4~5등: 연승 0 / 2~3등: 연승 유지
+    await db.addMissionProgress(key, missionDay(), missionIncrements(won, match.mode, p.score || 0));
+    await db.addRepeatProgress(key, repeatIncrements(won, match.mode, p.score || 0));
+    const user = await db.addResult(key, 0, won, p.characterId, trophyDelta, newStreak);
+    const s = io.sockets.sockets.get(p.id);
+    if (s && user) {
+      s.data.unlocked = new Set(effectiveUnlocked(user));
+      s.emit('profileUpdate', { ...publicProfile(user), lastResult: { characterId: p.characterId, won, streak: newStreak != null ? newStreak : ((user.streaks && user.streaks[p.characterId]) || 0), streakBonus: 0 } });
+    }
+  } catch (e) {
+    console.error('쏘우다운 결과 저장 실패', key, e);
+  }
+}
+
+// 누군가 쓰러졌을 때(또는 나갔을 때): 드링크 절반을 떨구고, 순위를 정하고, 한 명만 남으면 끝낸다
+function onShowdownDeath(match, target, shooter) {
+  if (match.over || target.showdownRanked) return;
+  target.showdownRanked = true;
+  if (shooter && shooter.id !== target.id) shooter.score = (shooter.score || 0) + 1;
+  const n = Math.floor((target.drinks || 0) / 2); // 가지고 있던 드링크의 절반 (홀수면 내림)
+  if (n > 0) dropDrinks(match, target, n);
+  target.drinks = 0;
+  const alive = Object.values(match.players).filter((pl) => pl.alive && !pl.isCompanion && !pl.minion);
+  const rank = alive.length + 1; // 지금 쓰러진 사람을 포함해 남아 있던 인원 = 순위
+  target.rank = rank;
+  finalizeShowdownPlayer(match, target, rank);
+  if (alive.length <= 1) {
+    if (alive[0]) { alive[0].rank = 1; finalizeShowdownPlayer(match, alive[0], 1); }
+    match.over = true;
+    setTimeout(() => endMatch(match.id), MATCH_CLEANUP_DELAY_MS);
+  } else if (showdownHumansActive(match) === 0) { // 사람이 모두 끝났으면(AI끼리 남음) 매치를 정리
+    match.over = true;
+    setTimeout(() => endMatch(match.id), MATCH_CLEANUP_DELAY_MS);
+  }
+}
+
+function startShowdownMatch(entries, opts = {}) {
+  matchIdCounter += 1;
+  const matchId = `match_${matchIdCounter}`;
+  entries.forEach((e) => { e.socket.join(matchId); socketToMatch[e.socket.id] = matchId; });
+  const map = buildShowdownMap();
+  const teamScore = {};
+  SHOWDOWN_TEAMS.forEach((t) => { teamScore[t] = 0; });
+  const match = {
+    id: matchId, mode: 'showdown', mapId: map.id, walls: map.walls, bushes: map.bushes,
+    arenaW: SHOWDOWN_ARENA_W, arenaH: SHOWDOWN_ARENA_H,
+    players: {}, bullets: [], effects: [], waterPools: [], blackHoles: [], turrets: [], bombs: [], chickens: [],
+    teamScore, winScore: 0, over: false, gameMode: 'showdown',
+    gates: null, gems: null, gemNextAt: 0, gemsDirty: false, gemHoldStart: null,
+    votes: {}, mapVotes: {}, voteOpen: false, voteTimer: null,
+    startsAt: Date.now() + MATCH_COUNTDOWN_MS,
+    accounts: {}, settled: true, // 일반 정산은 쓰지 않음 (순위별 정산은 finalizeShowdownPlayer)
+    boxes: [], drinks: [], drinksDirty: true,
+    // 독구름: 녹아우 2:2 와 같은 규칙 (시작 3분 뒤 맵 가장자리에서 중앙으로). 큰 맵 기준으로 마지막 안전 구역 크기를 계산
+    poisonOn: true,
+    poisonMaxInset: Math.min((SHOWDOWN_ARENA_W - POISON_MIN_SAFE_W) / 2, (SHOWDOWN_ARENA_H - POISON_MIN_SAFE_H) / 2),
+  };
+  if (opts.ai) {
+    match.aiDifficulty = aiDifficultyOf(opts.aiDifficulty).id;
+    match.ai = true;
+    match.aiBots = {};
+  }
+  matches[matchId] = match;
+
+  useArena(match); // 큰 맵 기준으로 스폰/상자 위치를 계산
+  try {
+    const spawns = showdownSpawnPoints(match.walls);
+    entries.forEach((e, idx) => {
+      const pl = buildPlayer(e.socket.id, e.name, e.characterId, SHOWDOWN_TEAMS[idx], spawns[idx], e.level, e.skin, e.hyper, e.gear);
+      pl.spawnSlot = idx;
+      pl.drinks = 0;
+      pl.baseMaxHp = pl.maxHp;
+      match.players[e.socket.id] = pl;
+      match.accounts[e.socket.id] = e.userKey;
+      if (e.isBot) {
+        pl.isBot = true;
+        registerGameplayHandlers(e.socket);
+        match.aiBots[e.socket.id] = createAiState(e.socket, match.aiDifficulty);
+      }
+    });
+    placeShowdownBoxes(match, spawns);
+  } finally {
+    useArena(null);
+  }
+
+  const roster = entries.map((e) => {
+    const pl = match.players[e.socket.id];
+    return { id: pl.id, name: pl.name, team: pl.team, characterId: pl.characterId, characterName: pl.characterName, trophies: e.trophies || 0, level: pl.level, device: e.socket.data.device || 'desktop', ai: !!e.isBot, title: e.isBot ? null : titleNameOfSocket(e.socket, pl.characterId) };
+  });
+  entries.forEach((e) => {
+    const self = match.players[e.socket.id];
+    e.socket.emit('matchFound', {
+      id: e.socket.id, mode: 'showdown', team: self.team,
+      arena: { width: match.arenaW, height: match.arenaH },
+      playerRadius: PLAYER_RADIUS, mapId: map.id, mapName: map.name, walls: match.walls, bushes: map.bushes, winScore: 0,
+      teammateNames: [], opponentNames: roster.filter((r) => r.id !== self.id).map((r) => r.name), roster,
+      boss: null, lives: 0, ai: !!opts.ai, training: false, ranked: false,
+      aiDifficulty: opts.ai ? aiDifficultyOf(opts.aiDifficulty) : null,
+      gameMode: 'showdown', vote: null, startsInMs: MATCH_COUNTDOWN_MS, showdown: true,
+    });
+  });
+  io.to(matchId).emit('modeVoteResult', { gameMode: 'showdown', gameModeName: '쏘우다운', mapId: map.id, mapName: map.name, walls: match.walls, bushes: map.bushes, startsInMs: MATCH_COUNTDOWN_MS, winScore: 0, rounds: null, preset: true, counts: {}, tie: false, mapCounts: {}, mapTie: false });
+}
+
 function startMatch(mode, entries, opts = {}) {
+  if (mode === 'showdown') return startShowdownMatch(entries, opts);
   const cfg = MODES[mode];
   matchIdCounter += 1;
   const matchId = `match_${matchIdCounter}`;
@@ -8854,7 +9307,7 @@ function startMatch(mode, entries, opts = {}) {
   // 대결 화면용 참가자 목록: 닉네임, 팀, 캐릭터, 그 캐릭터의 트로피
   const roster = entries.map((e) => {
     const pl = match.players[e.socket.id];
-    return { id: pl.id, name: pl.name, team: pl.team, characterId: pl.characterId, characterName: pl.characterName, trophies: e.trophies || 0, level: pl.level, device: e.socket.data.device || 'desktop', ai: !!e.isBot };
+    return { id: pl.id, name: pl.name, team: pl.team, characterId: pl.characterId, characterName: pl.characterName, trophies: e.trophies || 0, level: pl.level, device: e.socket.data.device || 'desktop', ai: !!e.isBot, title: e.isBot ? null : titleNameOfSocket(e.socket, pl.characterId) };
   });
 
   if (opts.boss) roster.push({ id: 'boss', name: opts.boss.name, team: 'B', characterId: 'boss', characterName: opts.boss.name, trophies: 0, level: 1, device: 'desktop', ai: true, boss: true });
@@ -9335,7 +9788,7 @@ io.on('connection', (socket) => {
       return;
     }
     const userKey = socket.data.userKey;
-    const aiMode = data && data.mode === '2v2' ? '2v2' : '1v1'; // AI 2:2: 내 편 AI 1명 + 상대 AI 2명 (그 밖의 값은 모두 1:1)
+    const aiMode = data && data.mode === '2v2' ? '2v2' : data && data.mode === 'showdown' ? 'showdown' : '1v1'; // AI 쏘우다운: 나 + AI 4명 개인전 / AI 2:2: 내 편 AI 1명 + 상대 AI 2명 (그 밖의 값은 모두 1:1)
     const difficulty = aiDifficultyOf().id; // 난이도 구분 없음: 항상 AI전(강한 AI). 옛 클라이언트가 어떤 값을 보내도 무시
     let level = 1;
     let trophies = 0; // 대결 화면에 보여주기만 함 (AI 대결에서 이기면 난이도별 고정 트로피를 받지만, 이 값은 시작 시점의 트로피)
@@ -9512,6 +9965,16 @@ io.on('connection', (socket) => {
       return;
     }
 
+    if (match.gameMode === 'showdown') { // 쏘우다운: 나간 사람은 쓰러진 것으로 처리하고 나머지는 계속 진행 (매치를 끝내지 않음)
+      delete socketToMatch[socket.id];
+      const lv = match.players[socket.id];
+      if (!match.over && lv && lv.alive && !lv.showdownDone) {
+        lv.left = true; lv.hp = 0; lv.alive = false;
+        useArena(match);
+        try { onShowdownDeath(match, lv, null); } finally { useArena(null); }
+      }
+      return;
+    }
     if (!match.over) {
       const leaver = match.players[socket.id];
       const winnerTeam = leaver && leaver.team === 'A' ? 'B' : 'A';
@@ -9526,8 +9989,16 @@ io.on('connection', (socket) => {
 // 이동/공격/충전/가젯/궁극기 입력 핸들러 등록. 사람의 소켓뿐 아니라 AI 봇의 가짜 소켓에도 똑같이 등록되므로,
 // 봇은 사람과 완전히 같은 검증(쿨다운/탄약/기절/카운트다운 등)을 거친다. 이 함수 안에서는 socket.on / socket.id 만 사용한다.
 function registerGameplayHandlers(socket) {
+  // 이 소켓이 보내는 입력을 처리하는 동안은 그 매치의 맵 크기를 쓰도록 감싼다 (큰 맵 쏘우다운 때문). 이전 값을 저장했다가 복원하므로 봇 처리(게임 루프 안)에서도 안전함
+  const sockOn = (ev, fn) => socket.on(ev, (...args) => {
+    const m = matches[socketToMatch[socket.id]];
+    if (!m || !m.arenaW) return fn(...args);
+    const pw = ARENA_WIDTH, ph = ARENA_HEIGHT;
+    useArena(m);
+    try { return fn(...args); } finally { ARENA_WIDTH = pw; ARENA_HEIGHT = ph; }
+  });
   // 게임 종류 투표: 매칭 직후 투표 시간 동안만 유효. 한 사람당 한 표 (다시 누르면 변경)
-  socket.on('voteMode', (data) => {
+  sockOn('voteMode', (data) => {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || !match.voteOpen || !match.players[socket.id]) return;
     const mode = data && data.mode;
@@ -9537,7 +10008,7 @@ function registerGameplayHandlers(socket) {
     resolveVoteIfAllVoted(match); // 모두 (모드 + 맵) 투표했으면 바로 결정
   });
   // 맵 투표: 게임 종류 투표와 같은 시간 동안만 유효. 한 사람당 한 표 (다시 누르면 변경)
-  socket.on('voteMap', (data) => {
+  sockOn('voteMap', (data) => {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || !match.voteOpen || !match.players[socket.id]) return;
     const mapId = data && data.mapId;
@@ -9547,7 +10018,7 @@ function registerGameplayHandlers(socket) {
     resolveVoteIfAllVoted(match);
   });
   // 클라이언트가 매 프레임 자신의 위치/각도를 전송
-  socket.on('playerUpdate', (data) => {
+  sockOn('playerUpdate', (data) => {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
@@ -9605,7 +10076,7 @@ function registerGameplayHandlers(socket) {
   });
 
   // 기본 공격 발사 요청
-  socket.on('shoot', (data) => {
+  sockOn('shoot', (data) => {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
@@ -9852,7 +10323,7 @@ function registerGameplayHandlers(socket) {
     return !p.alive || p.dashing || p.leaping || p.airborneTimeLeft > 0 || p.knockbackTimeLeft > 0 || (p.stunnedUntil && now < p.stunnedUntil);
   }
 
-  socket.on('chargeStart', () => {
+  sockOn('chargeStart', () => {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
@@ -9866,7 +10337,7 @@ function registerGameplayHandlers(socket) {
     p.chargeRatio = 0;
   });
 
-  socket.on('chargeRelease', (data) => {
+  sockOn('chargeRelease', (data) => {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over) return;
     const p = match.players[socket.id];
@@ -9888,7 +10359,7 @@ function registerGameplayHandlers(socket) {
   });
 
   // 충전 취소(창 포커스를 잃었을 때 등): 발사하지 않고 충전만 끝냄
-  socket.on('chargeCancel', () => {
+  sockOn('chargeCancel', () => {
     const match = matches[socketToMatch[socket.id]];
     if (!match) return;
     const p = match.players[socket.id];
@@ -9898,7 +10369,7 @@ function registerGameplayHandlers(socket) {
   });
 
   // 가젯 사용 요청 (재사용 대기시간이 끝났을 때만 발동, 탄약/궁극기 게이지는 소모하지 않음)
-  socket.on('gadget', (data) => {
+  sockOn('gadget', (data) => {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
@@ -10165,7 +10636,7 @@ function registerGameplayHandlers(socket) {
   });
 
   // 하이퍼 차지 발동 요청 (하이퍼 차지를 획득했고 게이지가 100%일 때만 발동. 이미 발동 중이면 무시)
-  socket.on('hyper', () => {
+  sockOn('hyper', () => {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
@@ -10184,7 +10655,7 @@ function registerGameplayHandlers(socket) {
   });
 
   // 궁극기 발사 요청 (게이지가 100%일 때만 발동)
-  socket.on('ultimate', (data) => {
+  sockOn('ultimate', (data) => {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
@@ -11008,7 +11479,7 @@ function updateMatch(match, dt, now) {
   // 터렛(성스럽다 궁극기) AI: 사거리 안에서 가장 가까운 적을 자동으로 조준해 주기적으로 총알을 발사
   for (const turret of match.turrets) {
     if (match.over) break;
-    if (turret.isGate) continue; // 문지기 모드의 문은 공격하지 않음 (맞기만 함)
+    if (turret.isGate || turret.isBox) continue; // 문지기 모드의 문/쏘우다운 상자는 공격하지 않음 (맞기만 함)
     // 주인이 하이퍼 차지 발동 중이면 (성스럽다) 이 터렛의 사거리가 늘어나고 연사속도가 빨라짐 - 발동 전에 설치한 터렛도 발동 중에는 똑같이 적용
     const turretOwner = match.players[turret.ownerId];
     const turretHyper = turretOwner && turretOwner.hasHyper && turretOwner.hyper && turretOwner.hyperUntil && Date.now() < turretOwner.hyperUntil ? turretOwner.hyper : null;
@@ -11984,6 +12455,25 @@ function setAiMode(match, p, ai, mode, now, fromX, fromY) {
 }
 
 // AI 봇이 주울 보석을 고른다 (쨍그랩). 가까운 보석이 좋지만, 적이 먼저 가져갈 보석/적 바로 옆의 보석은 피하고, 여러 개가 모여 있는 곳은 선호한다
+// 쏘우다운 AI 목표: 900px 안의 에너지 드링크를 먼저, 없으면 가장 가까운 상자
+function aiPickShowdownGoal(match, p) {
+  const now = Date.now();
+  let best = null, bestD = Infinity;
+  for (const g of match.drinks) {
+    if (now < g.pickableAt) continue;
+    const d = Math.hypot(g.x - p.x, g.y - p.y);
+    if (d < bestD) { bestD = d; best = { x: g.x, y: g.y, kind: 'drink' }; }
+  }
+  if (best && bestD < 900) return best;
+  let bb = null, bd = Infinity;
+  for (const b of match.boxes) {
+    if (b.broken || b.hp <= 0) continue;
+    const d = Math.hypot(b.x - p.x, b.y - p.y);
+    if (d < bd) { bd = d; bb = b; }
+  }
+  if (bb) return { x: bb.x, y: bb.y, kind: 'box' };
+  return best;
+}
 function aiPickGem(match, p, target) {
   const now = Date.now();
   let best = null;
@@ -12378,7 +12868,11 @@ function runAiBot(match, botId, ai, dt, now) {
     if (now >= ai.wanderUntil || Math.hypot(ai.wanderX - p.x, ai.wanderY - p.y) < 40) {
       ai.wanderX = PLAYER_RADIUS + Math.random() * (ARENA_WIDTH - PLAYER_RADIUS * 2);
       ai.wanderY = PLAYER_RADIUS + Math.random() * (ARENA_HEIGHT - PLAYER_RADIUS * 2);
-      if (Math.random() < 0.7) { // [공격적] 적이 안 보여도 가만히 돌아다니지 않고, 대체로 맵 중앙~적 진영(A팀=아래쪽, B팀=위쪽) 쪽으로 전진해서 적을 찾음
+      if (match.gameMode === 'showdown') { // 쏘우다운은 맵이 커서 무작정 돌아다니면 서로 못 만나므로, 살아 있는 다른 참가자 쪽으로 이동
+        const foes = Object.values(match.players).filter((q) => q.alive && q.id !== p.id && q.team !== p.team && !q.isCompanion && !q.minion);
+        if (foes.length && Math.random() < 0.85) { const f = foes[Math.floor(Math.random() * foes.length)]; ai.wanderX = f.x; ai.wanderY = f.y; }
+      }
+      if (match.gameMode !== 'showdown' && Math.random() < 0.7) { // [공격적] 적이 안 보여도 가만히 돌아다니지 않고, 대체로 맵 중앙~적 진영(A팀=아래쪽, B팀=위쪽) 쪽으로 전진해서 적을 찾음
         const lo = p.team === 'A' ? 0.4 : 0.1, hi = p.team === 'A' ? 0.9 : 0.6;
         ai.wanderY = ARENA_HEIGHT * (lo + Math.random() * (hi - lo));
       }
@@ -12460,6 +12954,28 @@ function runAiBot(match, botId, ai, dt, now) {
       const sd = Math.hypot(spot.x - p.x, spot.y - p.y) || 1;
       if (sd > 28) { objX = (spot.x - p.x) / sd; objY = (spot.y - p.y) / sd; aimAngle = Math.atan2(spot.y - p.y, spot.x - p.x); }
       wObj = 1;
+    }
+  } else if (match.gameMode === 'showdown' && objectiveOK) {
+    // 쏘우다운: 가까운 에너지 드링크를 줍고, 없으면 가장 가까운 상자를 부순다 (적과 싸우는 중에도 목표 쪽으로 나아감)
+    const goal = aiPickShowdownGoal(match, p);
+    if (goal) {
+      const gd = Math.hypot(goal.x - p.x, goal.y - p.y) || 1;
+      const toX = (goal.x - p.x) / gd, toY = (goal.y - p.y) / gd;
+      if (goal.kind === 'drink') {
+        objX = toX; objY = toY;
+        wObj = gd < 90 ? (target && dist < 60 ? 0.8 : 1) : objWeight(0.9);
+        if (mode === 'chase') wObj *= 0.4;
+        if (!target) aimAngle = Math.atan2(goal.y - p.y, goal.x - p.x);
+      } else {
+        gateDist = gd;
+        if (gd > range * 0.8) { objX = toX; objY = toY; }
+        else { objX = -toY * ai.strafeDir * 0.5; objY = toX * ai.strafeDir * 0.5; } // 사거리 안이면 살짝 좌우로 움직이며 때림
+        wObj = objWeight(0.9);
+        if (mode === 'chase') wObj *= 0.4;
+        if (gd <= range * 0.95) gateAtk = goal;
+        const enemyInRange = !!(target && dist <= range * 1.02 + 10);
+        if (!enemyInRange) { aimAngle = Math.atan2(goal.y - p.y, goal.x - p.x); aimDist = gd; }
+      }
     }
   }
   if (wObj > 0) {
@@ -12641,7 +13157,7 @@ function randomAiGear(charId) {
 
 function startAiMatch(socket, characterId, userKey, level, trophies, skin, hyper, difficulty, gear, aiMode) {
   const diff = aiDifficultyOf(difficulty);
-  const mode = aiMode === '2v2' ? '2v2' : '1v1';
+  const mode = aiMode === '2v2' ? '2v2' : aiMode === 'showdown' ? 'showdown' : '1v1';
   const ids = Object.keys(CHARACTERS);
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; } // 섞어서 AI끼리 캐릭터가 겹치지 않게 뽑음
   const makeBot = (botCharId) => {
@@ -12652,7 +13168,9 @@ function startAiMatch(socket, characterId, userKey, level, trophies, skin, hyper
   const me = { socket, name: socket.data.displayName, characterId, userKey, trophies: trophies || 0, level, skin: skin || null, hyper: !!hyper, gear: gear || null };
   // startMatch 는 앞쪽 teamSize 명을 A팀(나와 같은 편), 나머지를 B팀으로 배정한다
   // 1:1 → [나, 적AI] / 2:2 → [나, 내 편 AI, 적AI, 적AI]
-  const entries = mode === '2v2'
+  const entries = mode === 'showdown'
+    ? [me, makeBot(ids[0]), makeBot(ids[1]), makeBot(ids[2]), makeBot(ids[3])]
+    : mode === '2v2'
     ? [me, makeBot(ids[0]), makeBot(ids[1]), makeBot(ids[2])]
     : [me, makeBot(ids[0])];
   startMatch(mode, entries, { ai: true, aiDifficulty: diff.id });
@@ -13056,7 +13574,7 @@ function netTopValue(match, now, key) {
     case 'round': return match.roundsActive ? { n: match.round, max: KNOCKOUT_ROUNDS_MAX, toWin: KNOCKOUT_ROUNDS_TO_WIN, A: match.roundWins.A, B: match.roundWins.B } : undefined;
     case 'bossLives': return match.boss ? match.bossLives : undefined;
     case 'gemHold': return gemHoldView(match, now);
-    case 'poison': return match.poisonOn && !match.over && !match.roundEnding ? { at: match.startsAt + POISON_START_MS, speed: POISON_SPEED, max: POISON_MAX_INSET } : undefined; // 독구름이 나타나는 서버 시각 + 속도 (클라이언트가 서버 시계로 위치를 직접 계산)
+    case 'poison': return match.poisonOn && !match.over && !match.roundEnding ? { at: match.startsAt + POISON_START_MS, speed: POISON_SPEED, max: match.poisonMaxInset || POISON_MAX_INSET } : undefined; // 독구름이 나타나는 서버 시각 + 속도 (클라이언트가 서버 시계로 위치를 직접 계산)
     default: return undefined;
   }
 }
@@ -13111,6 +13629,9 @@ function sendDeltaState(match, pid, socket, now, slimCache) {
 // (덤불/은신 은닉을 위해 방 전체 브로드캐스트 대신 플레이어별로 필터링해서 개별 전송한다.
 // Socket.io는 각 소켓을 자신의 id와 같은 이름의 방에 기본으로 넣어주므로 io.to(pid)로 특정 플레이어에게만 보낼 수 있다.)
 function gameLoop() {
+  try { gameLoopInner(); } finally { useArena(null); } // 큰 맵 매치를 처리하느라 바뀐 맵 크기를 항상 기본값으로 되돌림
+}
+function gameLoopInner() {
   const dt = TICK_MS / 1000;
   const now = Date.now();
   netTick += 1;
@@ -13119,6 +13640,7 @@ function gameLoop() {
   for (const matchId in matches) {
     const match = matches[matchId];
     if (match.over) continue;
+    useArena(match);
 
     if (match.aiBots) updateAiBots(match, dt, now); // AI 연습 대결의 봇 행동
     updateMatch(match, dt, now);
@@ -13127,13 +13649,14 @@ function gameLoop() {
     checkGates(match); // 문지기 모드: 문이 부서졌는지 확인
     updateGemGrab(match, now); // 쨍그랩 모드: 보석 생성/획득/승리 판정
     if (!match.over) flushGems(match);
+    if (match.gameMode === 'showdown') { updateShowdown(match, now); flushDrinks(match); } // 쏘우다운: 상자 파괴/드링크 줍기
 
     if (!sendNow) continue; // STATE_SEND_EVERY 가 2 이상이면 일부 틱은 계산만 하고 전송은 건너뜀
 
     const slimCache = new Map(); // 이번 틱에 같은 개체를 여러 명에게 보낼 때 한 번만 가공하기 위한 캐시
     for (const pid in match.players) {
       const sock = io.sockets.sockets.get(pid);
-      if (!sock) continue; // AI 봇 / 훈련장 허수아비 / 보스가 소환한 AI 는 받을 사람이 없으므로 계산도 하지 않음
+      if (!sock || match.players[pid].showdownDone) continue; // (순위가 정해져 나간 사람 포함) AI 봇 / 훈련장 허수아비 / 보스가 소환한 AI 는 받을 사람이 없으므로 계산도 하지 않음
       if (sock.data && sock.data.netDelta) { sendDeltaState(match, pid, sock, now, slimCache); continue; }
       sock.emit('state', { // 구버전 클라이언트용 (예전 방식 그대로)
         serverNow: now, // 클라이언트가 서버 시계와의 차이를 보정할 수 있게
