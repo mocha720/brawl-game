@@ -544,6 +544,7 @@ const CHARACTERS = {
       radius: 6,
       lifetime: 1.5,   // 초
       visual: 'rifleBullet', // 실제 총알 모양 (탄두 + 황동 탄피 + 궤적)
+      ammoRegenSeconds: 2.5, // [밸런스] 재장전 시간: 탄창 1개당 2.5초 (기본 1.8초보다 느림)
     },
     ultimate: {
       name: '피에로 발사',
@@ -591,6 +592,7 @@ const CHARACTERS = {
       radius: 12,
       lifetime: 2.57,  // 탄속이 느려진 만큼 늘려서 사거리는 기존과 동일하게 유지 (360 x 2.57 ≈ 925)
       visual: 'orb',
+      ammoRegenSeconds: 2.3, // [밸런스] 재장전 시간: 탄창 1개당 2.3초 (기본 1.8초보다 느림)
     },
     ultimate: {
       name: '벼락지기',
@@ -2085,10 +2087,14 @@ function describeGadget(g) {
 // hp: 체력 배율 / atk: 공격력 배율 (기본공격·궁극기·가젯·물웅덩이·폭탄 등 모든 대미지에 적용) / cost: 이 레벨로 올리는 데 드는 코인
 // 밸런스 기준: 11레벨 = 체력 +35%, 공격력 +30%. (1레벨 상대로 맞붙으면 약 1.75배 유리 -> 실력으로 뒤집을 수 있는 수준)
 // 레벨 1->11 강화 총비용은 2,720코인 (1:1 승리 보상 45코인 기준 약 60승). 수치를 바꾸고 싶으면 이 표만 고치면 된다.
-const MAX_CHARACTER_LEVEL = 11;
+const MAX_CHARACTER_LEVEL = 13;
+// 12레벨: 기어 장착 칸 +1 / 13레벨: 스타파워(캐릭터 전용 슈퍼파워) 구매 가능. 12~13레벨은 능력치 배율은 11레벨과 같고, 위 해금 효과만 추가된다.
+const GEAR_EXTRA_SLOT_LEVEL = 12;
+const STAR_POWER_REQUIRED_LEVEL = 13;
+const STAR_POWER_PRICE = 2000; // 스타파워 1개 가격 (코인)
 // 하이퍼 차지(추가 스킬): 최고 레벨을 찍은 캐릭터가 코인으로 획득. hyper 스펙이 있는 캐릭터에만 존재한다. (현재는 미남, 지기, 슈, 변기통, 시스템, 엑헤, 모카, 원효대사, 보배, 성스럽다, 여똥이, 진정, 배추, 업할, 진우Park, 똥파리, 중간 등)
 const HYPER_PRICE = 1000;
-const HYPER_REQUIRED_LEVEL = MAX_CHARACTER_LEVEL;
+const HYPER_REQUIRED_LEVEL = 11; // 하이퍼 차지는 기존처럼 11레벨 달성 시 구매 가능 (최대 레벨이 13이 되어도 그대로)
 const LEVEL_TABLE = [
   null, // 0번 칸은 사용하지 않음 (레벨은 1부터)
   { hp: 1.000, atk: 1.00, cost: 0 },
@@ -2102,6 +2108,8 @@ const LEVEL_TABLE = [
   { hp: 1.280, atk: 1.24, cost: 420 },
   { hp: 1.315, atk: 1.27, cost: 540 },
   { hp: 1.350, atk: 1.30, cost: 700 },
+  { hp: 1.350, atk: 1.30, cost: 900 },   // 12레벨: 능력치는 11레벨과 같음, 기어 칸 +1
+  { hp: 1.350, atk: 1.30, cost: 1200 },  // 13레벨: 능력치는 11레벨과 같음, 스타파워 구매 가능
 ];
 const LEVEL_TABLE_PUBLIC = LEVEL_TABLE.slice(1).map((t, i) => ({ level: i + 1, hp: t.hp, atk: t.atk, cost: t.cost }));
 const DAMAGE_KEYS = new Set(['damage', 'sideDamage', 'minDamage', 'maxDamage', 'directDamage', 'poolDamage', 'poolFirstDamage', 'tickDamage', 'explodeDamage', 'landDamage', 'allyHeal', 'centerDamage', 'wallSlamDamage', 'tearDamage']); // 공격력 배율을 적용할 수치 이름 (allyHeal: 진정의 기본공격 아군 회복량)
@@ -2199,6 +2207,8 @@ function hasHyper(u, charId) {
 // 기어 상점(유저마다 4칸)에서 코인으로 구매해 보유 기어가 되고, 원하는 캐릭터에 장착해서 능력치를 올린다. 한 캐릭터에 최대 GEAR_MAX_PER_CHARACTER개까지 장착.
 // 상점 칸을 하나 사면 그 칸은 다른 기어(등급 확률에 따라 무작위)로 바뀐다. 구매한 기어는 장착 캐릭터를 자유롭게 옮기거나 해제할 수 있다.
 const GEAR_MAX_PER_CHARACTER = 3;
+// 이 캐릭터에 장착할 수 있는 기어 수: 기본 3개, 캐릭터가 12레벨 이상이면 4개
+function gearMaxFor(u, charId) { return GEAR_MAX_PER_CHARACTER + (levelOf(u, charId) >= GEAR_EXTRA_SLOT_LEVEL ? 1 : 0); }
 const GEAR_SHOP_SIZE = 4;
 const GEAR_SELL_RATIO = 0.5; // 보유 기어를 팔 때 돌려받는 비율 (구매 가격의 50%)
 // 등급: 가격 / 상점 칸에 나올 확률 가중치 (카탈로그에 기어가 있는 등급끼리만 비교)
@@ -2249,7 +2259,7 @@ const GEAR_CATALOG = [
   { id: 'assassin', name: '암살자', rarity: 'mythic', desc: '궁극기를 사용하면 1.5초 동안 은신', effect: { ultStealthSec: 1.5 } },
   { id: 'full_hp_guard', name: '만땅 방어', rarity: 'mythic', desc: '체력이 가득 차 있을 때 받는 피해량 50% 감소', effect: { fullHpDamageReduction: 0.5 } },
   { id: 'hyper_extend', name: '하이퍼 연장', rarity: 'mythic', desc: '하이퍼 차지 지속시간이 2초 증가', effect: { hyperDurationBonusSec: 2 } },
-  { id: 'big_mag', name: '큰 탄창', rarity: 'epic', desc: '탄창이 4개가 되지만 이동속도가 10% 감소 (탄창이 3개로 고정인 시스템에는 장착 불가)', effect: { maxAmmoBonus: 1, moveSpeedMult: 0.9 } },
+  { id: 'big_mag', name: '속도기어', rarity: 'epic', desc: '이동속도 10% 증가', effect: { moveSpeedMult: 1.1 } }, // id 는 예전 '큰 탄창' 그대로 둠 (이미 가진 유저의 기어가 사라지지 않게)
   { id: 'lifesteal', name: '흡수', rarity: 'mythic', desc: '적에게 준 피해의 25%를 체력으로 회복 (원효대사·여똥이·엑헤의 지속 피해로는 회복하지 않음)', effect: { lifesteal: 0.25 } },
 ];
 function gearById(id) { return GEAR_CATALOG.find((g) => g.id === id) || null; }
@@ -2258,7 +2268,7 @@ function fixedAmmoCharacter(charId) {
   const ch = CHARACTERS[charId];
   return !!(ch && (ch.id === 'system' || (ch.basic && (ch.basic.combo || ch.basic.maxAmmo != null))));
 }
-// 이 기어를 이 캐릭터에 장착할 수 있는지 ('큰 탄창'은 탄창 수가 고정인 캐릭터에 장착 불가)
+// 이 기어를 이 캐릭터에 장착할 수 있는지 (탄창 수를 늘리는 기어(maxAmmoBonus)가 생기면 탄창 수가 고정인 캐릭터에는 막는다. 지금 카탈로그에는 해당 기어가 없음)
 function gearAllowedOn(gearId, charId) {
   const g = gearById(gearId);
   if (g && g.effect && g.effect.maxAmmoBonus && fixedAmmoCharacter(charId)) return false;
@@ -2281,6 +2291,32 @@ function newGearShopSlots() { return Array.from({ length: GEAR_SHOP_SIZE }, () =
 function ownedGearsOf(u) {
   return ((u && u.gears) || []).filter((g) => g && typeof g.uid === 'string' && gearById(g.gearId)).map((g) => ({ uid: g.uid, gearId: g.gearId, charId: g.charId && CHARACTERS[g.charId] ? g.charId : null }));
 }
+// ===== 스타파워 =====
+// 캐릭터 전용 슈퍼파워. 캐릭터를 13레벨까지 키운 뒤 스타파워 상점에서 코인(STAR_POWER_PRICE)으로 구매하고,
+// 구매한 것 중 하나를 골라 캐릭터에 장착한다 (한 캐릭터에 동시에 1개만 장착). effect 값은 gearBonusOf 에서 기어/버피와 같은 방식으로 합산된다.
+//  maxAmmoBonus: 탄창 수 증가 / moveSpeedMult: 이동속도 배율(곱셈)
+const STAR_POWER_CATALOG = [
+  { id: 'minam_star1', charId: 'minam', slot: 1, name: '대용량 탄창', desc: '기본공격 탄창이 1개 늘어남 (3개 → 4개)', effect: { maxAmmoBonus: 1 } },
+  { id: 'minam_star2', charId: 'minam', slot: 2, name: '날쌘 발걸음', desc: '이동속도 15% 증가', effect: { moveSpeedMult: 1.15 } },
+];
+function starPowerById(id) { return STAR_POWER_CATALOG.find((x) => x.id === id) || null; }
+function ownedStarPowersOf(u) { // 보유한 스타파워 id 목록 (카탈로그에 없는 값/중복은 무시)
+  return [...new Set(((u && Array.isArray(u.starPowers)) ? u.starPowers : []).filter((id) => typeof id === 'string' && starPowerById(id)))];
+}
+function equippedStarPowerOf(u, charId) { // 이 캐릭터에 장착 중인 스타파워 id (보유하고 있고 그 캐릭터의 것일 때만 인정)
+  const id = u && u.equippedStarPowers && u.equippedStarPowers[charId];
+  const sp = id ? starPowerById(id) : null;
+  return sp && sp.charId === charId && ownedStarPowersOf(u).includes(sp.id) ? sp.id : null;
+}
+function equippedStarPowersMapOf(u) {
+  const out = {};
+  for (const id in CHARACTERS) { const sp = equippedStarPowerOf(u, id); if (sp) out[id] = sp; }
+  return out;
+}
+function starPowerCatalogPublic() {
+  return STAR_POWER_CATALOG.map((x) => ({ id: x.id, charId: x.charId, charName: CHARACTERS[x.charId] ? CHARACTERS[x.charId].name : x.charId, slot: x.slot, name: x.name, desc: x.desc }));
+}
+
 // ===== 버피 =====
 // 캐릭터 전용 강화 아이템. 버피 상점에서 블링(✨)으로 무작위로 뽑고, 가지고만 있으면 그 캐릭터에 자동으로 적용된다.
 // 종류: basic(기본공격 버피) / gadget(가젯 버피) / hyper(하이퍼차지 버피). 캐릭터마다 종류별로 하나씩 있고, 같은 버피는 중복해서 뽑히지 않는다.
@@ -2365,7 +2401,7 @@ function gearBonusOf(u, charId) {
   // reloadSpeed: 재장전 속도 증가율(덧셈) / fullHpTakenMult: 체력이 가득 찰 때 받는 피해 배율(곱셈, 1 = 효과 없음) / lowHpDamageBonus: 체력 50% 이하일 때 공격력 증가율(덧셈) / fullAmmoRangeBonus: 탄창이 가득(3개)일 때 사거리 증가율(덧셈)
   const total = { reloadSpeed: 0, fullHpTakenMult: 1, lowHpDamageBonus: 0, fullAmmoRangeBonus: 0, healBonus: 0, startShield: 0, ultChargeBonus: 0, projectileSpeedBonus: 0, lowHpSpeedBonus: 0, chainDamageBonus: 0, damageTakenUltCharge: 0, gadgetCooldownSec: 0, bandageHeal: 0, ultStealthSec: 0, lifesteal: 0, hyperDurationBonusSec: 0, maxAmmoBonus: 0, moveSpeedMult: 1, buffyBasicRadiusMult: 1, buffyGadgetSlowMult: 1, buffyGadgetSlowSec: 0, buffyHyperUltRadiusMult: 1, buffyBasicSpeedMult: 1, buffyBasicSpeedSec: 0, buffyGadgetShieldMult: 1, buffyGadgetShieldSec: 0, buffyBasicPoolLifeBonus: 0, buffyGadgetReloadMult: 1, buffyGadgetReloadSec: 0, buffyHyperUltSpeedMult: 1, buffyAllHitSpeedMult: 1, buffyAllHitSpeedSec: 0, buffyAuraSlowMult: 1, buffyAuraRadius: 0, buffyHyperSpreadDegrees: 0, buffyHitSpeedMult: 1, buffyHitSpeedSec: 0, buffyHyperTakenMult: 1, buffyBounceDamageMult: 1, buffyGadgetPierce: false, buffyHyperProjRadiusMult: 1, buffyBasicProjSpeedMult: 1, buffyShieldOnKnock: false, buffyHyperRegenAmount: 0, buffyHyperRegenInterval: 0.5, buffyBasicSelfHeal: 0, buffyGadgetTeamRegenAmount: 0, buffyGadgetTeamRegenInterval: 0.5, buffyGadgetTeamRegenSec: 0, buffyHyperTeamReloadMult: 1, buffyHyperReloadMult: 1, buffyBasicWindupSec: 0, buffyGadgetChargeSec: 0, buffyDashGuardMult: 1, buffyDashGuardSec: 0, buffyGadgetSpeedMult: 1, buffyGadgetSpeedSec: 0, buffyHyperKillReload: false, buffyBasicHeal: 0, buffyPushSpeedMult: 1, buffyPushSpeedSec: 0, buffyHyperMaxChickens: 1, buffyBasicSlowMult: 1, buffyBasicSlowSec: 0, buffyUltHitCharge: 0, buffyDelayGuardMult: 1, buffyBasicRangeMult: 1, buffyAuraReloadMult: 1, buffyAuraDuringGuard: false, buffyHyperWallPass: false };
   const seenGearIds = new Set(); // 같은 기어는 한 캐릭터에 한 번만 효과 적용 (이전 데이터의 중복 장착 대비)
-  for (const g of ownedGearsOf(u).filter((x) => x.charId === charId).filter((x) => !seenGearIds.has(x.gearId) && seenGearIds.add(x.gearId)).slice(0, GEAR_MAX_PER_CHARACTER)) {
+  for (const g of ownedGearsOf(u).filter((x) => x.charId === charId).filter((x) => !seenGearIds.has(x.gearId) && seenGearIds.add(x.gearId)).slice(0, gearMaxFor(u, charId))) {
     if (!gearAllowedOn(g.gearId, charId)) continue; // 장착할 수 없는 캐릭터에 (잘못) 붙어 있어도 효과는 적용하지 않음
     const eff = gearById(g.gearId).effect || {};
     total.maxAmmoBonus += eff.maxAmmoBonus || 0;
@@ -2434,6 +2470,13 @@ function gearBonusOf(u, charId) {
     if (e.gadgetUltCharge) total.buffyGadgetUltCharge = (total.buffyGadgetUltCharge || 0) + e.gadgetUltCharge; // 버피(가젯, 시스템): 가젯으로 적을 맞히면 궁극기 게이지 충전(%)
     if (e.hyperUltPellets) { total.buffyHyperUltPellets = e.hyperUltPellets; total.buffyHyperUltSpreadDegrees = e.hyperUltSpreadDegrees || 0; } // 버피(하이퍼차지, 시스템): 하이퍼 중 궁극기 발사 수/탄퍼짐 각도
     if (e.hyperReloadMult) total.buffyHyperReloadMult *= e.hyperReloadMult; // 버피(하이퍼차지, 모카): 발동 중 자신의 재장전 속도 배율
+  }
+  // 스타파워: 이 캐릭터에 장착한 스타파워의 효과 (탄창 수는 기어 '큰 탄창'과 같은 값에 더해져 플레이어 생성 시 반영, 이동속도는 기어 이동속도 배율에 곱해짐)
+  const spId = equippedStarPowerOf(u, charId);
+  if (spId) {
+    const se = starPowerById(spId).effect || {};
+    if (se.maxAmmoBonus) total.maxAmmoBonus += se.maxAmmoBonus;
+    if (se.moveSpeedMult) total.moveSpeedMult *= se.moveSpeedMult;
   }
   return total;
 }
@@ -4440,10 +4483,12 @@ function publicProfile(u) {
   for (const id in CHARACTERS) streaks[id] = (u.streaks && u.streaks[id]) || 0;
   const levels = {};
   for (const id in CHARACTERS) levels[id] = levelOf(u, id);
+  const gearMaxByChar = {};
+  for (const id in CHARACTERS) gearMaxByChar[id] = gearMaxFor(u, id);
   const equippedSkins = {};
   for (const id in CHARACTERS) { const sk = equippedSkinOf(u, id); if (sk) equippedSkins[id] = sk; }
   return { username: u.name, coins: u.coins, gems: u.gems || 0, bling: u.bling || 0, gemResetCost: GEM_SHOP_RESET_COST, wins: u.wins || 0, losses: u.losses || 0, unlocked: effectiveUnlocked(u), prices: allPrices(),
-    skinCatalog: skinCatalogPublic(), skins: ownedSkinsOf(u), equippedSkins, hypers: ownedHypersOf(u), gears: ownedGearsOf(u), gearShop: gearShopView(u), gearCatalog: GEAR_CATALOG.map((g) => ({ id: g.id, name: g.name, rarity: g.rarity, desc: g.desc, excludeChars: Object.keys(CHARACTERS).filter((cid) => !gearAllowedOn(g.id, cid)) })), gearRarities: Object.values(GEAR_RARITIES), gearMax: GEAR_MAX_PER_CHARACTER, gearSellRatio: GEAR_SELL_RATIO, hyperPrice: HYPER_PRICE, hyperRequiredLevel: HYPER_REQUIRED_LEVEL, buffies: ownedBuffiesOf(u), buffyCatalog: buffyCatalogPublic(), buffyPrice: BUFFY_PRICE, trophyRoad: trophyRoadView(u), trophyRoadPlus: trophyRoadPlusView(u), rankedRoad: rankedRoadView(u), trophies, streaks, missions: missionsView(u), repeatMissions: repeatMissionsView(u), ranks: TROPHY_RANKS, characters: buildCharacterInfo(levels), levels, levelTable: LEVEL_TABLE_PUBLIC, maxLevel: MAX_CHARACTER_LEVEL, isAdmin: u.key === ADMIN_KEY, announcements: allAnnouncements(), dailyDraw: dailyDrawView(u), pepero: peperoView(u), boss: bossView(u),
+    skinCatalog: skinCatalogPublic(), skins: ownedSkinsOf(u), equippedSkins, hypers: ownedHypersOf(u), gears: ownedGearsOf(u), gearShop: gearShopView(u), gearCatalog: GEAR_CATALOG.map((g) => ({ id: g.id, name: g.name, rarity: g.rarity, desc: g.desc, excludeChars: Object.keys(CHARACTERS).filter((cid) => !gearAllowedOn(g.id, cid)) })), gearRarities: Object.values(GEAR_RARITIES), gearMax: GEAR_MAX_PER_CHARACTER, gearMaxByChar, gearExtraSlotLevel: GEAR_EXTRA_SLOT_LEVEL, starPowers: ownedStarPowersOf(u), equippedStarPowers: equippedStarPowersMapOf(u), starPowerCatalog: starPowerCatalogPublic(), starPowerPrice: STAR_POWER_PRICE, starPowerRequiredLevel: STAR_POWER_REQUIRED_LEVEL, gearSellRatio: GEAR_SELL_RATIO, hyperPrice: HYPER_PRICE, hyperRequiredLevel: HYPER_REQUIRED_LEVEL, buffies: ownedBuffiesOf(u), buffyCatalog: buffyCatalogPublic(), buffyPrice: BUFFY_PRICE, trophyRoad: trophyRoadView(u), trophyRoadPlus: trophyRoadPlusView(u), rankedRoad: rankedRoadView(u), trophies, streaks, missions: missionsView(u), repeatMissions: repeatMissionsView(u), ranks: TROPHY_RANKS, characters: buildCharacterInfo(levels), levels, levelTable: LEVEL_TABLE_PUBLIC, maxLevel: MAX_CHARACTER_LEVEL, isAdmin: u.key === ADMIN_KEY, announcements: allAnnouncements(), dailyDraw: dailyDrawView(u), pepero: peperoView(u), boss: bossView(u),
     aiBonusEvent: halloweenBonusView(),
     pass: passView(u), titles: titlesView(u),
     gemExchange: GEM_EXCHANGE,
@@ -4461,7 +4506,7 @@ const USERS_FILE = process.env.USERS_FILE || path.join(os.tmpdir(), 'brawl-users
 const ANNOUNCE_FILE = process.env.ANNOUNCE_FILE || path.join(os.tmpdir(), 'brawl-announcements.json'); // 개발자 모드로 올린 공지 (MongoDB를 쓰면 DB에 저장됨)
 
 function cloneUser(u) {
-  return u ? { ...u, unlocked: [...(u.unlocked || [])], skins: [...(u.skins || [])], hypers: [...(u.hypers || [])], buffies: [...(u.buffies || [])], gears: (u.gears || []).map((g) => ({ ...g })), gearShop: [...(u.gearShop || [])], equippedSkins: { ...(u.equippedSkins || {}) }, trophies: { ...(u.trophies || {}) }, streaks: { ...(u.streaks || {}) }, levels: { ...(u.levels || {}) }, redeemed: [...(u.redeemed || [])], titles: [...(u.titles || [])], equippedTitles: { ...(u.equippedTitles || {}) }, missions: u.missions ? { day: u.missions.day, progress: { ...(u.missions.progress || {}) }, claimed: [...(u.missions.claimed || [])] } : undefined, repeatMissions: u.repeatMissions ? JSON.parse(JSON.stringify(u.repeatMissions)) : undefined, dailyDraw: u.dailyDraw ? { ...u.dailyDraw } : undefined } : null;
+  return u ? { ...u, unlocked: [...(u.unlocked || [])], skins: [...(u.skins || [])], hypers: [...(u.hypers || [])], buffies: [...(u.buffies || [])], starPowers: [...(u.starPowers || [])], equippedStarPowers: { ...(u.equippedStarPowers || {}) }, gears: (u.gears || []).map((g) => ({ ...g })), gearShop: [...(u.gearShop || [])], equippedSkins: { ...(u.equippedSkins || {}) }, trophies: { ...(u.trophies || {}) }, streaks: { ...(u.streaks || {}) }, levels: { ...(u.levels || {}) }, redeemed: [...(u.redeemed || [])], titles: [...(u.titles || [])], equippedTitles: { ...(u.equippedTitles || {}) }, missions: u.missions ? { day: u.missions.day, progress: { ...(u.missions.progress || {}) }, claimed: [...(u.missions.claimed || [])] } : undefined, repeatMissions: u.repeatMissions ? JSON.parse(JSON.stringify(u.repeatMissions)) : undefined, dailyDraw: u.dailyDraw ? { ...u.dailyDraw } : undefined } : null;
 }
 
 function createFileDb() {
@@ -4594,6 +4639,29 @@ function createFileDb() {
       if (charId && (u.gears || []).some((x) => x.charId === charId && x.uid !== uid && x.gearId === g.gearId)) return { ok: false, reason: 'duplicate', user: cloneUser(u) };
       if (charId && (u.gears || []).filter((x) => x.charId === charId && x.uid !== uid).length >= max) return { ok: false, reason: 'full', user: cloneUser(u) };
       g.charId = charId || null;
+      scheduleSave();
+      return { ok: true, user: cloneUser(u) };
+    },
+    // 스타파워 구매: 캐릭터가 requiredLevel 이상이고 코인이 충분할 때만 (이미 가진 스타파워는 실패)
+    async buyStarPower(key, spId, charId, price, requiredLevel) {
+      const u = users[key];
+      if (!u) return { ok: false, reason: 'noUser' };
+      u.starPowers = u.starPowers || [];
+      if (u.starPowers.includes(spId)) return { ok: false, reason: 'already', user: cloneUser(u) };
+      if (levelOf(u, charId) < requiredLevel) return { ok: false, reason: 'level', user: cloneUser(u) };
+      if (u.coins < price) return { ok: false, reason: 'coins', user: cloneUser(u) };
+      u.coins -= price;
+      u.starPowers.push(spId);
+      scheduleSave();
+      return { ok: true, user: cloneUser(u) };
+    },
+    // 스타파워 장착/해제: spId 가 null 이면 해제. 보유한 스타파워만 장착 가능
+    async equipStarPower(key, charId, spId) {
+      const u = users[key];
+      if (!u) return { ok: false, reason: 'noUser' };
+      if (spId && !(u.starPowers || []).includes(spId)) return { ok: false, reason: 'notOwned', user: cloneUser(u) };
+      u.equippedStarPowers = u.equippedStarPowers || {};
+      if (spId) u.equippedStarPowers[charId] = spId; else delete u.equippedStarPowers[charId];
       scheduleSave();
       return { ok: true, user: cloneUser(u) };
     },
@@ -5057,6 +5125,32 @@ function createMongoDb(uri) {
       );
       if (!updated) return { ok: false, reason: 'locked', user: (await col.findOne({ key }, { projection })) || user };
       return { ok: true, user: updated };
+    },
+    // 스타파워 구매: 코인 차감 + 보유 목록 추가를 한 번의 원자적 연산으로 (중복 클릭/동시 요청에도 한 번만 구매됨)
+    async buyStarPower(key, spId, charId, price, requiredLevel) {
+      const levelPath = `levels.${charId}`; // charId 는 서버가 검증한 캐릭터 id만 들어옴
+      const updated = await col.findOneAndUpdate(
+        { key, coins: { $gte: price }, starPowers: { $ne: spId }, [levelPath]: { $gte: requiredLevel } },
+        { $inc: { coins: -price }, $push: { starPowers: spId } },
+        { returnDocument: 'after', projection }
+      );
+      if (updated) return { ok: true, user: updated };
+      const user = await col.findOne({ key }, { projection });
+      if (!user) return { ok: false, reason: 'noUser' };
+      if ((user.starPowers || []).includes(spId)) return { ok: false, reason: 'already', user };
+      if (levelOf(user, charId) < requiredLevel) return { ok: false, reason: 'level', user };
+      return { ok: false, reason: 'coins', user };
+    },
+    // 스타파워 장착/해제: spId 가 null 이면 해제. 보유한 스타파워만 장착 가능
+    async equipStarPower(key, charId, spId) {
+      const path = `equippedStarPowers.${charId}`;
+      const filter = spId ? { key, starPowers: spId } : { key };
+      const update = spId ? { $set: { [path]: spId } } : { $unset: { [path]: '' } };
+      const updated = await col.findOneAndUpdate(filter, update, { returnDocument: 'after', projection });
+      if (updated) return { ok: true, user: updated };
+      const user = await col.findOne({ key }, { projection });
+      if (!user) return { ok: false, reason: 'noUser' };
+      return { ok: false, reason: 'notOwned', user };
     },
     async buyHyper(key, charId, price, requiredLevel) {
       const levelPath = `levels.${charId}`;
@@ -6121,6 +6215,62 @@ function registerAuthHandlers(socket) {
     }
   });
 
+  // 스타파워 구매: 캐릭터 13레벨 + 2000코인. 조건/가격은 항상 서버 기준. 처음 산 스타파워는 자동으로 장착된다.
+  socket.on('buyStarPower', async (data, ack) => {
+    if (typeof ack !== 'function') return;
+    try {
+      const key = socket.data.userKey;
+      if (!key) return ack({ ok: false, message: '로그인이 필요합니다.' });
+      if (socketToMatch[socket.id] || isQueued(socket.id)) return ack({ ok: false, message: '매치 중이거나 대기 중에는 구매할 수 없습니다.' });
+      const sp = starPowerById(data && data.starPowerId);
+      if (!sp || !CHARACTERS[sp.charId]) return ack({ ok: false, message: '존재하지 않는 스타파워입니다.' });
+      if (!socket.data.unlocked.has(sp.charId)) return ack({ ok: false, message: '먼저 캐릭터를 잠금해제해야 합니다.' });
+
+      const r = await db.buyStarPower(key, sp.id, sp.charId, STAR_POWER_PRICE, STAR_POWER_REQUIRED_LEVEL);
+      if (r.ok) {
+        let user = r.user;
+        if (!equippedStarPowerOf(user, sp.charId)) { // 이 캐릭터에 장착 중인 스타파워가 없으면 방금 산 것을 바로 장착
+          const e = await db.equipStarPower(key, sp.charId, sp.id);
+          if (e.ok) user = e.user;
+        }
+        return ack({ ok: true, message: `${CHARACTERS[sp.charId].name}의 스타파워 '${sp.name}'을(를) 획득했어요!`, profile: publicProfile(user) });
+      }
+      const message = r.reason === 'coins' ? `코인이 부족합니다. (필요: 🪙 ${STAR_POWER_PRICE.toLocaleString()})`
+        : r.reason === 'level' ? `${CHARACTERS[sp.charId].name}을(를) Lv.${STAR_POWER_REQUIRED_LEVEL}까지 키워야 구매할 수 있습니다.`
+        : r.reason === 'already' ? '이미 구매한 스타파워입니다.'
+        : '스타파워 구매에 실패했습니다.';
+      ack({ ok: false, message, profile: r.user ? publicProfile(r.user) : undefined });
+    } catch (e) {
+      console.error('buyStarPower 오류', e);
+      ack({ ok: false, message: '서버 오류가 발생했습니다.' });
+    }
+  });
+
+  // 스타파워 장착/해제: starPowerId 를 보내면 그 캐릭터의 스타파워를 장착(기존 것은 교체), null 이면 해제. 보유한 스타파워만 장착 가능.
+  socket.on('equipStarPower', async (data, ack) => {
+    if (typeof ack !== 'function') return;
+    try {
+      const key = socket.data.userKey;
+      if (!key) return ack({ ok: false, message: '로그인이 필요합니다.' });
+      if (socketToMatch[socket.id] || isQueued(socket.id)) return ack({ ok: false, message: '매치 중이거나 대기 중에는 바꿀 수 없습니다.' });
+      const charId = data && data.characterId;
+      if (typeof charId !== 'string' || !CHARACTERS[charId]) return ack({ ok: false, message: '존재하지 않는 캐릭터입니다.' });
+      let spId = null;
+      if (data && data.starPowerId != null) {
+        const sp = starPowerById(data.starPowerId);
+        if (!sp || sp.charId !== charId) return ack({ ok: false, message: '이 캐릭터의 스타파워가 아닙니다.' });
+        spId = sp.id;
+      }
+      const r = await db.equipStarPower(key, charId, spId);
+      if (r.ok) return ack({ ok: true, profile: publicProfile(r.user) });
+      const message = r.reason === 'notOwned' ? '보유하지 않은 스타파워입니다.' : '스타파워 장착에 실패했습니다.';
+      ack({ ok: false, message, profile: r.user ? publicProfile(r.user) : undefined });
+    } catch (e) {
+      console.error('equipStarPower 오류', e);
+      ack({ ok: false, message: '서버 오류가 발생했습니다.' });
+    }
+  });
+
   // 버피 뽑기: 블링 BUFFY_PRICE 를 내고, 아직 없는 버피 중 하나를 무작위로 얻는다
   socket.on('drawBuffy', async (data, ack) => {
     if (typeof ack !== 'function') return;
@@ -6240,14 +6390,16 @@ function registerAuthHandlers(socket) {
       if (charId !== null && (typeof charId !== 'string' || !CHARACTERS[charId])) return ack({ ok: false, message: '잘못된 캐릭터입니다.' });
       if (charId !== null && !socket.data.unlocked.has(charId)) return ack({ ok: false, message: '잠금해제한 캐릭터에만 장착할 수 있습니다.' });
 
+      let maxSlots = GEAR_MAX_PER_CHARACTER; // 캐릭터가 12레벨 이상이면 4개 (gearMaxFor)
       if (charId !== null) { // 장착할 수 없는 조합(큰 탄창 + 탄창 수 고정 캐릭터)은 서버에서 막는다
         const owner = await db.findUser(key);
+        maxSlots = gearMaxFor(owner, charId);
         const og = ownedGearsOf(owner).find((x) => x.uid === uid);
         if (og && !gearAllowedOn(og.gearId, charId)) return ack({ ok: false, message: `${CHARACTERS[charId].name}은(는) 탄창이 3개로 고정이라 '${gearById(og.gearId).name}' 기어를 장착할 수 없어요.` });
       }
-      const r = await db.equipGear(key, uid, charId, GEAR_MAX_PER_CHARACTER);
+      const r = await db.equipGear(key, uid, charId, maxSlots);
       if (r.ok) return ack({ ok: true, profile: publicProfile(r.user) });
-      const message = r.reason === 'full' ? `한 캐릭터에는 기어를 최대 ${GEAR_MAX_PER_CHARACTER}개까지 장착할 수 있어요.`
+      const message = r.reason === 'full' ? `이 캐릭터에는 기어를 최대 ${maxSlots}개까지 장착할 수 있어요.${maxSlots === GEAR_MAX_PER_CHARACTER ? ` (Lv.${GEAR_EXTRA_SLOT_LEVEL}을 달성하면 1개 더 장착할 수 있어요)` : ''}`
         : r.reason === 'locked' ? '한 번 장착한 기어는 다른 캐릭터로 바꾸거나 해제할 수 없어요.'
         : r.reason === 'duplicate' ? '같은 기어는 한 캐릭터에 하나만 장착할 수 있어요.'
         : r.reason === 'notOwned' ? '보유하지 않은 기어입니다.'
@@ -7342,7 +7494,7 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     gearFullHpTakenMult: (gear && gear.fullHpTakenMult) || 1, // 장착한 기어: 체력이 가득 차 있을 때 받는 피해 배율 (0.5 = 50% 감소)
     gearUltChargeMult: 1 + ((gear && gear.ultChargeBonus) || 0),       // 장착한 기어: 궁극기 충전 속도 배율 (1.1 = 10% 빠름)
     gearProjectileSpeedMult: 1 + ((gear && gear.projectileSpeedBonus) || 0), // 장착한 기어: 투사체 속도 배율 (1.1 = 10% 빠름)
-    gearMoveSpeedMult: (gear && gear.moveSpeedMult) || 1, // 장착한 기어(큰 탄창): 이동속도 배율 (0.9 = 10% 감소)
+    gearMoveSpeedMult: (gear && gear.moveSpeedMult) || 1, // 장착한 기어(속도기어)/스타파워: 이동속도 배율 (1.1 = 10% 증가)
     moveSpeedTierMult: MOVE_SPEED_TIERS[getMoveSpeedTier(character)].mult, // 캐릭터의 이동속도 단계 배율 (느림 0.9 / 보통 1 / 빠름 1.1)
     gearLowHpSpeedBonus: (gear && gear.lowHpSpeedBonus) || 0,         // 장착한 기어: 체력 30% 이하일 때 이동속도 증가율
     gearChainBonus: (gear && gear.chainDamageBonus) || 0, // 장착한 기어(파죽지세): 0.5초 안에 이어서 평타를 칠 때의 추가 피해율 (0.2 = 20%)
@@ -8725,7 +8877,7 @@ function performMeleeAttack(match, p, spec, isUltimate, angle = p.angle, stabInd
     while (tdiff < -Math.PI) tdiff += Math.PI * 2;
     if (Math.abs(tdiff) > halfAngle + angleSlack(tdist, turret.radius)) continue;
 
-    turret.hp -= spec.damage;
+    turret.hp -= spec.damage * getDamageMultiplier(p); // 쏘우다운 상자: 에너지 드링크 개수만큼 공격력 증가 적용
   }
   match.turrets = match.turrets.filter((t) => t.hp > 0);
 
@@ -11877,7 +12029,7 @@ function updateMatch(match, dt, now) {
           // 해골물/똥가루 뿌리기: 터렛에 적중하면 직접 대미지 대신 물웅덩이/똥가루 구름을 남겨
           // 이후 지속 대미지 판정(아래 물웅덩이 루프)으로 터렛에 피해를 준다
           spawnWaterPool(match, b);
-          if (b.directDamage > 0) turret.hp -= b.directDamage; // 직접 적중 대미지
+          if (b.directDamage > 0) turret.hp -= b.directDamage * getDamageMultiplier(match.players[b.ownerId]); // 직접 적중 대미지 (에너지 드링크 등 공격력 배율 적용)
         } else {
           turret.hp -= bulletDamageFor(b, turret) * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain);
         }
@@ -11970,7 +12122,7 @@ function updateMatch(match, dt, now) {
         const tdx = turret.x - pool.x;
         const tdy = turret.y - pool.y;
         if (Math.sqrt(tdx * tdx + tdy * tdy) >= turret.radius + pool.radius) continue;
-        turret.hp -= poolDamageFor(pool, 't:' + turret.id);
+        turret.hp -= poolDamageFor(pool, 't:' + turret.id) * getDamageMultiplier(match.players[pool.ownerId]); // 에너지 드링크 등 공격력 배율 적용
       }
       match.turrets = match.turrets.filter((t) => t.hp > 0);
 
@@ -12087,7 +12239,7 @@ function updateMatch(match, dt, now) {
     if (p.buffyUltSpeedUntil && now < p.buffyUltSpeedUntil) p.speedMultiplier *= p.buffyHyperUltSpeedMult || 1; // 버피(하이퍼차지): 은신하는 동안 더 빨라짐
     if (p.buffyAllHitUntil && now < p.buffyAllHitUntil) p.speedMultiplier *= p.buffyAllHitSpeedMult || 1; // 버피(기본공격): 총알을 모두 맞힌 뒤 잠깐 빨라짐
     if (p.buffyAuraSlowUntil && now < p.buffyAuraSlowUntil) p.speedMultiplier *= p.buffyAuraSlowCur || 1; // 버피(가젯): 슈의 보호막 근처에서 느려짐
-    if (p.gearMoveSpeedMult && p.gearMoveSpeedMult !== 1) p.speedMultiplier *= p.gearMoveSpeedMult; // 기어 '큰 탄창': 이동속도 감소
+    if (p.gearMoveSpeedMult && p.gearMoveSpeedMult !== 1) p.speedMultiplier *= p.gearMoveSpeedMult; // 기어 '속도기어'/스타파워: 이동속도 증가
     if (p.moveSpeedTierMult && p.moveSpeedTierMult !== 1) p.speedMultiplier *= p.moveSpeedTierMult; // 캐릭터 이동속도 단계 (느림/보통/빠름)
     // 기어: 체력이 30% 이하이면 이동속도 증가
     if (p.gearLowHpSpeedBonus > 0 && p.alive && p.hp <= p.maxHp * GEAR_LOW_HP_SPEED_RATIO) p.speedMultiplier *= 1 + p.gearLowHpSpeedBonus;
