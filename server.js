@@ -114,6 +114,8 @@ const POISON_SPEED = 7;                // 독구름이 안쪽으로 밀려오는
 const POISON_MIN_SAFE_W = 260;         // 마지막 안전 구역의 가로(px) - 독구름은 이 크기에서 멈춤 (맵 770x700 기준 가로 260 x 세로 190)
 const POISON_MIN_SAFE_H = 190;         // 마지막 안전 구역의 세로(px)
 const POISON_MAX_INSET = Math.min((ARENA_WIDTH - POISON_MIN_SAFE_W) / 2, (ARENA_HEIGHT - POISON_MIN_SAFE_H) / 2); // 독구름이 최대로 밀려오는 거리(px)
+const SHOWDOWN_POISON_START_MS = 30 * 1000;  // 쏘우다운: 게임 시작(카운트다운이 끝난 시점) 후 30초가 지나면 독구름이 나타남
+const SHOWDOWN_POISON_SPEED_MULT = 3;        // 쏘우다운: 독구름이 좁혀지는 속도 배율 (녹아우 2:2 의 3배)
 const POISON_DAMAGE_PER_SEC = 0.2;     // 독구름 안에서 1초에 받는 피해 (최대 체력 비율)
 const POISON_TICK_S = 0.25;            // 이 간격(초)마다 나눠서 피해를 줌 (0.25초마다 최대 체력의 5%)
 // ===== 보스전 (혼자 하는 PvE) =====
@@ -2298,6 +2300,10 @@ function ownedGearsOf(u) {
 const STAR_POWER_CATALOG = [
   { id: 'minam_star1', charId: 'minam', slot: 1, name: '대용량 탄창', desc: '기본공격 탄창이 1개 늘어남 (3개 → 4개)', effect: { maxAmmoBonus: 1 } },
   { id: 'minam_star2', charId: 'minam', slot: 2, name: '날쌘 발걸음', desc: '이동속도 15% 증가', effect: { moveSpeedMult: 1.15 } },
+  // 중간
+  //  basicHitSlowMult/basicHitSlowSec: 기본공격에 맞은 적의 이동속도 배율/지속시간(초) / nonCharDamageMult: 캐릭터가 아닌 대상(상자·문·터렛·닭 등)에게 주는 피해 배율
+  { id: 'jungan_star1', charId: 'jungan', slot: 1, name: '둔화의 손길', desc: '기본공격에 맞은 적의 이동속도가 1초 동안 15% 감소', effect: { basicHitSlowMult: 0.85, basicHitSlowSec: 1 } },
+  { id: 'jungan_star2', charId: 'jungan', slot: 2, name: '파괴 본능', desc: '캐릭터가 아닌 대상(상자, 문, 터렛, 닭 등)에게 주는 피해 50% 증가', effect: { nonCharDamageMult: 1.5 } },
 ];
 function starPowerById(id) { return STAR_POWER_CATALOG.find((x) => x.id === id) || null; }
 function ownedStarPowersOf(u) { // 보유한 스타파워 id 목록 (카탈로그에 없는 값/중복은 무시)
@@ -2477,6 +2483,8 @@ function gearBonusOf(u, charId) {
     const se = starPowerById(spId).effect || {};
     if (se.maxAmmoBonus) total.maxAmmoBonus += se.maxAmmoBonus;
     if (se.moveSpeedMult) total.moveSpeedMult *= se.moveSpeedMult;
+    if (se.basicHitSlowMult) { total.buffyBasicSlowMult = se.basicHitSlowMult; total.buffyBasicSlowSec = se.basicHitSlowSec || 1; } // 맞은 적 감속 (버피 '기본공격 감속'과 같은 값을 써서 플레이어 생성 시 반영)
+    if (se.nonCharDamageMult) total.nonCharDamageMult = (total.nonCharDamageMult || 1) * se.nonCharDamageMult; // 캐릭터가 아닌 대상에게 주는 피해 배율
   }
   return total;
 }
@@ -3180,6 +3188,7 @@ const ANNOUNCEMENTS = [
     items: [
       '5명이 모이면 시작하는 개인전이에요. 맵은 기존 맵의 가로·세로 4배이고, 카메라가 내 캐릭터를 따라다녀요.',
       '맵 곳곳의 상자(체력 6000)를 부수면 에너지 드링크가 나와요. 마실 때마다 체력과 공격력이 10%씩 늘어나요. 쓰러지면 가진 드링크의 절반을 떨궈요.',
+      '게임이 시작되고 30초가 지나면 맵 가장자리에서 독구름이 빠르게 몰려와요. 독구름에 닿으면 1초에 최대 체력의 20% 피해를 받으니 중앙으로 모이세요!',
       '마지막까지 살아남은 1등은 트로피 +40, 2등 +15, 3등 +5, 4등 -10, 5등 -25. 쓰러지면 바로 내 순위와 결과가 나와요.',
       'AI 쏘우다운으로 AI 4명과도 할 수 있어요 (1등을 하면 AI전 보상).',
       '시작하고 3분이 지나면 맵 가장자리에서 독구름이 서서히 중앙으로 모여와요. 독구름에 닿으면 1초에 최대 체력의 20% 피해를 받아요.',
@@ -7531,6 +7540,7 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     buffyHyperWallPass: !!(gear && gear.buffyHyperWallPass),                        // 버피(하이퍼차지, 중간): 하이퍼 차지 발동 중 벽 통과
     buffyBasicSlowMult: (gear && gear.buffyBasicSlowMult) || 1,                     // 버피(기본공격, 진우Park): 맞은 적의 이동속도 배율 (1 = 효과 없음)
     buffyBasicSlowSec: (gear && gear.buffyBasicSlowSec) || 0,                       // 버피(기본공격, 진우Park): 그 지속시간(초)
+    nonCharDamageMult: (gear && gear.nonCharDamageMult) || 1,                       // 스타파워(중간): 캐릭터가 아닌 대상(상자/문/터렛/닭)에게 주는 피해 배율 (1 = 효과 없음)
     buffyUltHitCharge: (gear && gear.buffyUltHitCharge) || 0,                       // 버피(하이퍼차지, 진우Park): 궁극기가 적에게 맞으면 즉시 충전되는 궁극기 게이지(%)
     buffyPartialReloadSec: (gear && gear.buffyPartialReloadSec) || 0,               // 버피(기본공격, 시스템): 1·2번 탄창 재장전 시간(초). 0 = 효과 없음
     buffyGadgetUltCharge: (gear && gear.buffyGadgetUltCharge) || 0,                 // 버피(가젯, 시스템): 가젯이 적을 맞히면 즉시 충전되는 궁극기 게이지(%)
@@ -8063,8 +8073,8 @@ function checkRoundEnd(match, killerTeam) { // 누가 죽을 때마다 호출: �
 // 독구름이 지금 맵 가장자리에서 안쪽으로 밀려온 거리(px). 0 이면 아직 없음. 라운드가 시작되는 시각(startsAt)만 기준이라 새 라운드마다 자동으로 처음부터 다시 시작됨
 function poisonInset(match, now) {
   if (!match.poisonOn || match.over || match.roundEnding) return 0;
-  const t = (now - (match.startsAt + POISON_START_MS)) / 1000;
-  return t <= 0 ? 0 : Math.min(match.poisonMaxInset || POISON_MAX_INSET, t * POISON_SPEED);
+  const t = (now - (match.startsAt + (match.poisonStartMs != null ? match.poisonStartMs : POISON_START_MS))) / 1000;
+  return t <= 0 ? 0 : Math.min(match.poisonMaxInset || POISON_MAX_INSET, t * (match.poisonSpeed || POISON_SPEED));
 }
 function updatePoison(match, dt, now) { // 독구름에 몸이 닿아 있는 플레이어에게 피해 (공격력/피해감소 배율은 무시하는 고정 피해, 보호막은 평소처럼 먼저 소모)
   const inset = poisonInset(match, now);
@@ -8808,6 +8818,10 @@ function performMeleeAttack(match, p, spec, isUltimate, angle = p.angle, stabInd
     }
     applyDamage(match, target, hitDamage, p.id, { chargeShooter: !isUltimate, chain: !isUltimate && p.gearChainOn });
     if (!isUltimate && p.buffyHitSpeedMult > 1) p.buffyHitSpeedUntil = Date.now() + (p.buffyHitSpeedSec || 0.2) * 1000; // 버피(기본공격): 적을 맞히면 잠깐 이동속도 증가
+    if (!isUltimate && p.buffyBasicSlowMult < 1 && target.alive && !(target.invincibleUntil && Date.now() < target.invincibleUntil)) { // 스타파워(중간): 기본공격에 맞은 적의 이동속도를 잠깐 낮춤 (매 틱 계산에서 적용)
+      target.slowMult = p.buffyBasicSlowMult;
+      target.slowUntil = Date.now() + (p.buffyBasicSlowSec || 1) * 1000;
+    }
     if (match.over) break;
 
     // 기절(업할의 지진): 점프 중이거나 무적인 대상은 피해와 마찬가지로 기절도 받지 않는다. 죽은 대상은 리스폰 시 기절이 초기화됨
@@ -8877,7 +8891,13 @@ function performMeleeAttack(match, p, spec, isUltimate, angle = p.angle, stabInd
     while (tdiff < -Math.PI) tdiff += Math.PI * 2;
     if (Math.abs(tdiff) > halfAngle + angleSlack(tdist, turret.radius)) continue;
 
-    turret.hp -= spec.damage * getDamageMultiplier(p); // 쏘우다운 상자: 에너지 드링크 개수만큼 공격력 증가 적용
+    let turretDamage = spec.damage;
+    if (turret.isGate && spec.centerDamage > 0) { // 문지기 모드의 문: 양팔이 모이는 정면에 맞으면 광역 피해에 중앙 피해가 겹쳐서(더해서) 들어감
+      const centerHalfT = ((centerAngleDeg * Math.PI) / 180) / 2;
+      const centerSlackT = tdist <= turret.radius ? Math.PI : Math.asin(Math.min(1, turret.radius / tdist));
+      if (Math.abs(tdiff) <= centerHalfT + centerSlackT) turretDamage += spec.centerDamage;
+    }
+    turret.hp -= turretDamage * getDamageMultiplier(p) * (p.nonCharDamageMult || 1); // 쏘우다운 상자: 에너지 드링크 개수만큼 공격력 증가 적용 / 스타파워: 캐릭터가 아닌 대상 피해 증가
   }
   match.turrets = match.turrets.filter((t) => t.hp > 0);
 
@@ -8893,7 +8913,7 @@ function performMeleeAttack(match, p, spec, isUltimate, angle = p.angle, stabInd
     while (cdiff > Math.PI) cdiff -= Math.PI * 2;
     while (cdiff < -Math.PI) cdiff += Math.PI * 2;
     if (Math.abs(cdiff) > halfAngle + angleSlack(cdist, chicken.radius)) continue;
-    hitChicken(match, chicken, spec.damage * getDamageMultiplier(p), p.id, { charge: !isUltimate });
+    hitChicken(match, chicken, spec.damage * getDamageMultiplier(p) * (p.nonCharDamageMult || 1), p.id, { charge: !isUltimate }); // 스타파워: 캐릭터가 아닌 대상 피해 증가
   }
   match.chickens = match.chickens.filter((c) => c.hp > 0);
 
@@ -9303,8 +9323,10 @@ function startShowdownMatch(entries, opts = {}) {
     startsAt: Date.now() + MATCH_COUNTDOWN_MS,
     accounts: {}, settled: true, // 일반 정산은 쓰지 않음 (순위별 정산은 finalizeShowdownPlayer)
     boxes: [], drinks: [], drinksDirty: true,
-    // 독구름: 녹아우 2:2 와 같은 규칙 (시작 3분 뒤 맵 가장자리에서 중앙으로). 큰 맵 기준으로 마지막 안전 구역 크기를 계산
+    // 독구름: 시작 30초 뒤(SHOWDOWN_POISON_START_MS) 맵 가장자리에서 중앙으로, 녹아우 2:2 의 3배 속도. 큰 맵 기준으로 마지막 안전 구역 크기를 계산
     poisonOn: true,
+    poisonStartMs: SHOWDOWN_POISON_START_MS,
+    poisonSpeed: POISON_SPEED * SHOWDOWN_POISON_SPEED_MULT,
     poisonMaxInset: Math.min((SHOWDOWN_ARENA_W - POISON_MIN_SAFE_W) / 2, (SHOWDOWN_ARENA_H - POISON_MIN_SAFE_H) / 2),
   };
   if (opts.ai) {
@@ -13615,7 +13637,7 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  players: new Set(["ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
   bullets: new Set(["isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
@@ -13726,7 +13748,7 @@ function netTopValue(match, now, key) {
     case 'round': return match.roundsActive ? { n: match.round, max: KNOCKOUT_ROUNDS_MAX, toWin: KNOCKOUT_ROUNDS_TO_WIN, A: match.roundWins.A, B: match.roundWins.B } : undefined;
     case 'bossLives': return match.boss ? match.bossLives : undefined;
     case 'gemHold': return gemHoldView(match, now);
-    case 'poison': return match.poisonOn && !match.over && !match.roundEnding ? { at: match.startsAt + POISON_START_MS, speed: POISON_SPEED, max: match.poisonMaxInset || POISON_MAX_INSET } : undefined; // 독구름이 나타나는 서버 시각 + 속도 (클라이언트가 서버 시계로 위치를 직접 계산)
+    case 'poison': return match.poisonOn && !match.over && !match.roundEnding ? { at: match.startsAt + (match.poisonStartMs != null ? match.poisonStartMs : POISON_START_MS), speed: match.poisonSpeed || POISON_SPEED, max: match.poisonMaxInset || POISON_MAX_INSET } : undefined; // 독구름이 나타나는 서버 시각 + 속도 (클라이언트가 서버 시계로 위치를 직접 계산)
     default: return undefined;
   }
 }
