@@ -252,7 +252,7 @@
   #joinOverlay > :last-child, #modeOverlay > :last-child { margin-bottom: auto; }
 
   /* ----- 창(모달) 메뉴 (계정 설정 / 랭킹 / 미션 / 코드 입력) 과 대기·결과·대결 화면: 게임 화면 위에 어둡게 깔린다 ----- */
-  #accountOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #codeOverlay, #adminOverlay, #noticeOverlay,
+  #accountOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #starPowerOverlay, #codeOverlay, #adminOverlay, #noticeOverlay,
   #matchingOverlay, #matchResultOverlay, #versusOverlay {
     position: fixed; inset: 0; display: none;
     flex-direction: column; align-items: center; justify-content: flex-start;
@@ -261,12 +261,12 @@
     background: rgba(10, 11, 30, 0.86);
     -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
   }
-  #accountOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #codeOverlay, #adminOverlay, #noticeOverlay { z-index: 40; }
+  #accountOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #starPowerOverlay, #codeOverlay, #adminOverlay, #noticeOverlay { z-index: 40; }
   #matchingOverlay, #matchResultOverlay { z-index: 10; }
   #versusOverlay { z-index: 30; background: rgba(10, 11, 30, 0.92); justify-content: center; }
-  #accountOverlay.open, #rankingOverlay.open, #missionOverlay.open, #passOverlay.open, #titleOverlay.open, #trophyRoadOverlay.open, #rankedRoadOverlay.open, #gemSkinOverlay.open, #trophyPlusOverlay.open, #gearShopOverlay.open, #buffyOverlay.open, #codeOverlay.open, #adminOverlay.open, #noticeOverlay.open,
+  #accountOverlay.open, #rankingOverlay.open, #missionOverlay.open, #passOverlay.open, #titleOverlay.open, #trophyRoadOverlay.open, #rankedRoadOverlay.open, #gemSkinOverlay.open, #trophyPlusOverlay.open, #gearShopOverlay.open, #buffyOverlay.open, #starPowerOverlay.open, #codeOverlay.open, #adminOverlay.open, #noticeOverlay.open,
   #matchingOverlay.open, #matchResultOverlay.open, #versusOverlay.open { display: flex; }
-  #accountOverlay > .panel, #rankingOverlay > .panel, #missionOverlay > .panel, #passOverlay > .panel, #titleOverlay > .panel, #trophyRoadOverlay > .panel, #rankedRoadOverlay > .panel, #gemSkinOverlay > .panel, #trophyPlusOverlay > .panel, #gearShopOverlay > .panel, #buffyOverlay > .panel, #codeOverlay > .panel, #adminOverlay > .panel, #noticeOverlay > .panel,
+  #accountOverlay > .panel, #rankingOverlay > .panel, #missionOverlay > .panel, #passOverlay > .panel, #titleOverlay > .panel, #trophyRoadOverlay > .panel, #rankedRoadOverlay > .panel, #gemSkinOverlay > .panel, #trophyPlusOverlay > .panel, #gearShopOverlay > .panel, #buffyOverlay > .panel, #starPowerOverlay > .panel, #codeOverlay > .panel, #adminOverlay > .panel, #noticeOverlay > .panel,
   #matchingOverlay > .panel, #matchResultOverlay > .panel { margin: auto; }
 
   /* ----- 버피 상점 ----- */
@@ -284,6 +284,23 @@
   .buffy-row.owned { opacity: 1; }
   .buffy-row b { min-width: 104px; }
   .gear-cta.buffy-cta { --bg: linear-gradient(135deg, #58e08a 0%, #3db8ff 100%); --deep: #1b5a45; }
+
+  /* ----- 스타파워 상점 ----- */
+  #starPowerOverlay > .panel { width: min(560px, 100%); position: relative; overflow: hidden; background: radial-gradient(120% 70% at 50% -10%, #7a5a12 0%, var(--night) 55%); }
+  #starPowerOverlay { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
+  #starPowerOverlay > .panel { flex: 0 0 auto; }
+  #starPowerOverlay > .panel::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; background: linear-gradient(90deg, #ffd34d, #ff9f1c, #ff5e8a); }
+  #starCoins { font-size: 16px; margin: 4px 0 8px; }
+  .star-char { text-align: left; margin: 10px 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.06); }
+  .star-char h4 { margin: 0 0 6px; font-size: 15px; }
+  .star-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid rgba(255,255,255,0.08); font-size: 13px; }
+  .star-row:first-of-type { border-top: 0; }
+  .star-row .star-info { flex: 1; min-width: 0; }
+  .star-row .star-info b { display: block; font-size: 14px; }
+  .star-row.on { background: rgba(255, 211, 77, 0.12); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
+  .star-row .btn { white-space: nowrap; }
+  .star-lock { font-size: 12px; opacity: 0.8; text-align: right; }
+  .gear-cta.star-cta { --bg: linear-gradient(135deg, #ffd34d 0%, #ff9f1c 100%); --deep: #8a5a00; }
 
   /* ----- 버피를 가진 캐릭터 카드: 1개 = 초록빛 테두리 / 2개 = 무지개 테두리가 빙글빙글 / 3개(풀세트) = 반짝이는 별가루까지 ----- */
   @property --buffy-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
@@ -1352,6 +1369,11 @@
     <span class="gear-cta-text"><b>버피 상점</b><small>블링으로 캐릭터 전용 버피를 뽑아 더 강하게!</small></span>
     <span class="gear-cta-go">›</span>
   </button>
+  <button id="openStarBtn" class="btn gear-cta star-cta" aria-label="스타파워 상점 열기">
+    <span class="gear-cta-icon">⭐</span>
+    <span class="gear-cta-text"><b>스타파워 상점</b><small>13레벨 캐릭터의 전용 스타파워를 코인으로 구매!</small></span>
+    <span class="gear-cta-go">›</span>
+  </button>
   <div id="aiBonusBanner" class="ai-bonus-banner" style="display:none"></div>
   <div id="modeList">
     <div class="mode-card" data-mode="1v1">
@@ -1625,13 +1647,24 @@
   </div>
 </div>
 
+<div id="starPowerOverlay">
+  <div class="panel">
+    <h2 class="panel-title">⭐ 스타파워 상점</h2>
+    <div id="starCoins"></div>
+    <p class="gear-sub">스타파워는 캐릭터마다 전용으로 있어요. <b>캐릭터를 Lv.<span id="starReqLv">13</span>까지 키우면</b> 🪙 <span id="starPriceText">2,000</span>에 살 수 있고, 산 것 중 <b>하나를 골라 장착</b>하면 다음 매치부터 적용돼요.</p>
+    <div id="starList"></div>
+    <div id="starMsg" class="panel-msg"></div>
+    <button id="starCloseBtn" class="btn btn-ghost">닫기</button>
+  </div>
+</div>
+
 <div id="gearShopOverlay">
   <div class="panel">
     <div class="gear-hero">
       <h2 class="panel-title">🛠 기어 상점</h2>
       <div id="gearCoins"></div>
     </div>
-    <p class="gear-sub">기어를 장착하면 능력치가 올라요. 한 캐릭터에 최대 <b><span id="gearMaxText">3</span>개</b>, 같은 기어는 하나만 달 수 있어요. <b>한 번 장착하면 바꿀 수 없으니</b> 신중하게 골라요!</p>
+    <p class="gear-sub">기어를 장착하면 능력치가 올라요. 한 캐릭터에 최대 <b><span id="gearMaxText">3</span>개</b>(Lv.<span id="gearExtraLvText">12</span> 달성 캐릭터는 <b>+1개</b>), 같은 기어는 하나만 달 수 있어요. <b>한 번 장착하면 바꿀 수 없으니</b> 신중하게 골라요!</p>
     <div class="gear-tabs">
       <button class="gear-tab active" data-gear-tab="shop">🛒 상점</button>
       <button class="gear-tab" data-gear-tab="owned">🎒 내 기어<span class="badge" id="gearOwnedBadge" style="display:none"></span></button>
@@ -3062,7 +3095,7 @@ document.getElementById('missionCloseBtn').addEventListener('click', closeMissio
 // ===== 기어 상점 =====
 // 상점 칸/가격/보유/장착 가능 여부는 전부 서버가 판단하고, 클라이언트는 profile 의 gearShop / gears 를 보여주고 요청만 보낸다
 function gearInfoOf(id) { return ((currentProfile && currentProfile.gearCatalog) || []).find((g) => g.id === id) || null; }
-const GEAR_ICONS = { lifesteal: '🧛', long_shot: '🎯', comeback_power: '🔥', heal_boost: '💚', fast_ult: '⚡', fast_projectile: '🚀', quick_reload: '🔄', regen_shield: '🛡️', quick_gadget: '🧰', desperate_dash: '👟', overwhelming: '⚔️', sacrifice: '🩸', bandage: '🩹', full_hp_guard: '🏰', assassin: '🥷', big_mag: '🎒' };
+const GEAR_ICONS = { lifesteal: '🧛', long_shot: '🎯', comeback_power: '🔥', heal_boost: '💚', fast_ult: '⚡', fast_projectile: '🚀', quick_reload: '🔄', regen_shield: '🛡️', quick_gadget: '🧰', desperate_dash: '👟', overwhelming: '⚔️', sacrifice: '🩸', bandage: '🩹', full_hp_guard: '🏰', assassin: '🥷', big_mag: '💨' };
 function gearIconOf(id) { return GEAR_ICONS[id] || '⚙️'; }
 let gearTab = 'shop'; // 'shop' | 'owned'
 function gearRarityOf(id) { return ((currentProfile && currentProfile.gearRarities) || []).find((r) => r.id === id) || { name: '', color: '#888', price: 0 }; }
@@ -3075,7 +3108,9 @@ function renderGearShop() {
   const p = currentProfile;
   if (!p) return;
   const max = p.gearMax || 3;
+  const maxOf = (id) => (p.gearMaxByChar && p.gearMaxByChar[id]) || max; // 캐릭터 레벨 12 이상이면 +1
   document.getElementById('gearMaxText').textContent = String(max);
+  document.getElementById('gearExtraLvText').textContent = String(p.gearExtraSlotLevel || 12);
   document.getElementById('gearCoins').innerHTML = `<span class="gear-chip coin">🪙 ${(p.coins || 0).toLocaleString()}</span><span class="gear-chip gem">💎 ${(p.gems || 0).toLocaleString()}</span>`;
   document.getElementById('gearTabShop').style.display = gearTab === 'shop' ? '' : 'none';
   document.getElementById('gearTabOwned').style.display = gearTab === 'owned' ? '' : 'none';
@@ -3123,8 +3158,8 @@ function renderGearShop() {
       const n = gears.filter((x) => x.charId === c.id).length; // 이 캐릭터에 지금 장착된 기어 수 (이 기어 포함)
       const dup = gears.some((x) => x.charId === c.id && x.uid !== g.uid && x.gearId === g.gearId); // 같은 기어가 이미 장착됨
       const blocked = (info.excludeChars || []).includes(c.id); // 이 기어를 달 수 없는 캐릭터 (큰 탄창 + 탄창 3개 고정인 시스템)
-      const full = (n >= max && g.charId !== c.id) || dup || blocked;
-      return `<option value="${escapeHtml(c.id)}" ${g.charId === c.id ? 'selected' : ''} ${full ? 'disabled' : ''}>${escapeHtml(c.name)} ${lvText(c.id)} (${n}/${max})${blocked ? ' - 장착 불가' : ''}</option>`;
+      const full = (n >= maxOf(c.id) && g.charId !== c.id) || dup || blocked;
+      return `<option value="${escapeHtml(c.id)}" ${g.charId === c.id ? 'selected' : ''} ${full ? 'disabled' : ''}>${escapeHtml(c.name)} ${lvText(c.id)} (${n}/${maxOf(c.id)})${blocked ? ' - 장착 불가' : ''}</option>`;
     }).join('');
     return `<div class="gear-owned-row" style="--gear-color:${escapeHtml(r.color)}">
       <div class="gear-icon sm">${gearIconOf(info.id)}</div>
@@ -3254,6 +3289,88 @@ document.getElementById('buffyDrawBtn').addEventListener('click', () => {
     renderBuffyShop();
   });
 });
+
+// ===== 스타파워 상점 =====
+function setStarMsg(text, ok) {
+  const el = document.getElementById('starMsg');
+  el.textContent = text || '';
+  el.classList.toggle('ok', !!ok);
+}
+function renderStarShop() {
+  const p = currentProfile || {};
+  const price = p.starPowerPrice || 2000;
+  const reqLv = p.starPowerRequiredLevel || 13;
+  const owned = new Set(p.starPowers || []);
+  const equipped = p.equippedStarPowers || {};
+  const cat = p.starPowerCatalog || [];
+  document.getElementById('starCoins').textContent = `🪙 내 코인: ${(p.coins || 0).toLocaleString()}`;
+  document.getElementById('starReqLv').textContent = String(reqLv);
+  document.getElementById('starPriceText').textContent = price.toLocaleString();
+  const byChar = {};
+  cat.forEach((s) => { (byChar[s.charId] = byChar[s.charId] || { name: s.charName, items: [] }).items.push(s); });
+  const html = Object.keys(byChar).map((cid) => {
+    const g = byChar[cid];
+    const lv = (p.levels && p.levels[cid]) || 1;
+    const hasChar = (p.unlocked || []).includes(cid);
+    const rows = g.items.map((s) => {
+      const have = owned.has(s.id);
+      const on = equipped[cid] === s.id;
+      let action;
+      if (!hasChar) action = '<div class="star-lock">🔒 캐릭터 잠금해제 필요</div>';
+      else if (have) action = on
+        ? `<button class="btn btn-sm btn-ghost" data-star-equip="${escapeHtml(s.id)}" data-star-char="${escapeHtml(cid)}" data-star-off="1">✅ 장착 중</button>`
+        : `<button class="btn btn-sm" data-star-equip="${escapeHtml(s.id)}" data-star-char="${escapeHtml(cid)}">장착하기</button>`;
+      else if (lv < reqLv) action = `<div class="star-lock">🔒 Lv.${reqLv} 필요<br>(현재 Lv.${lv})</div>`;
+      else {
+        const can = (p.coins || 0) >= price;
+        action = `<button class="btn btn-sm" data-star-buy="${escapeHtml(s.id)}" ${can ? '' : 'disabled'}>🪙 ${price.toLocaleString()}${can ? '' : ' (코인 부족)'}</button>`;
+      }
+      return `<div class="star-row${on ? ' on' : ''}"><div class="star-info"><b>${have ? '⭐' : '☆'} ${s.slot}번 · ${escapeHtml(s.name)}</b><span>${escapeHtml(s.desc)}</span></div>${action}</div>`;
+    }).join('');
+    return `<div class="star-char"><h4>${escapeHtml(g.name)} <small>Lv.${lv}</small></h4>${rows}</div>`;
+  }).join('');
+  const list = document.getElementById('starList');
+  list.innerHTML = html || '<div class="gear-empty">아직 스타파워가 있는 캐릭터가 없어요.</div>';
+  list.querySelectorAll('button[data-star-buy]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-star-buy');
+      const s = cat.find((x) => x.id === id);
+      if (!s) return;
+      if (!confirm(`${s.charName}의 스타파워 '${s.name}'을(를) 🪙 ${price.toLocaleString()} 코인으로 구매할까요?\n${s.desc}`)) return;
+      btn.disabled = true;
+      socket.timeout(8000).emit('buyStarPower', { starPowerId: id }, (err, res) => {
+        if (err || !res) { setStarMsg('서버 응답이 없습니다. 잠시 후 다시 시도해주세요.'); renderStarShop(); return; }
+        if (res.profile) { currentProfile = res.profile; updateProfileUI(); }
+        setStarMsg(res.message || (res.ok ? '구매 완료!' : '스타파워 구매에 실패했습니다.'), !!res.ok);
+        renderStarShop();
+        if (typeof renderCharacterList === 'function') renderCharacterList();
+      });
+    });
+  });
+  list.querySelectorAll('button[data-star-equip]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-star-equip');
+      const characterId = btn.getAttribute('data-star-char');
+      const off = btn.getAttribute('data-star-off') === '1'; // 이미 장착 중이면 해제
+      btn.disabled = true;
+      socket.timeout(8000).emit('equipStarPower', { characterId, starPowerId: off ? null : id }, (err, res) => {
+        if (err || !res) { setStarMsg('서버 응답이 없습니다. 잠시 후 다시 시도해주세요.'); renderStarShop(); return; }
+        if (res.profile) { currentProfile = res.profile; updateProfileUI(); }
+        setStarMsg(res.ok ? '' : (res.message || '스타파워 장착에 실패했습니다.'), false);
+        renderStarShop();
+        if (typeof renderCharacterList === 'function') renderCharacterList();
+      });
+    });
+  });
+}
+function openStarShop() {
+  setStarMsg('');
+  document.getElementById('starPowerOverlay').classList.add('open');
+  renderStarShop();
+}
+function closeStarShop() { document.getElementById('starPowerOverlay').classList.remove('open'); }
+document.getElementById('openStarBtn').addEventListener('click', openStarShop);
+document.getElementById('starCloseBtn').addEventListener('click', closeStarShop);
 
 function openGearShop() {
   gearTab = 'shop';
@@ -4529,6 +4646,7 @@ function forceReLogin(message) {
   closePeperoDialog();
   closeAdminDialog();
   closeBuffyShop();
+  closeStarShop();
   ['modeOverlay', 'characterOverlay'].forEach((id) => { document.getElementById(id).style.display = 'none'; });
   ['matchingOverlay', 'matchResultOverlay', 'scoreboard'].forEach((id) => { document.getElementById(id).classList.remove('open'); });
   { const tb = document.getElementById('trainingBar'); if (tb) tb.style.display = 'none'; }
@@ -4878,8 +4996,11 @@ function renderCharacterList() {
     const bonusLine = owned && cur && lv > 1 ? `<div class="bonus-line">💪 강화 보너스: 체력 ${fmtPct(cur.hp)} · 공격력 ${fmtPct(cur.atk)}</div>` : '';
     const equippedGears = owned ? ((currentProfile && currentProfile.gears) || []).filter((g) => g.charId === c.id) : [];
     const gearLine = equippedGears.length
-      ? `<div class="bonus-line">⚙️ 기어 (${equippedGears.length}/${(currentProfile && currentProfile.gearMax) || 3}): ${equippedGears.map((g) => { const gi = gearInfoOf(g.gearId); return gi ? escapeHtml(gi.name) : ''; }).filter(Boolean).join(', ')}</div>`
+      ? `<div class="bonus-line">⚙️ 기어 (${equippedGears.length}/${(currentProfile && currentProfile.gearMaxByChar && currentProfile.gearMaxByChar[c.id]) || (currentProfile && currentProfile.gearMax) || 3}): ${equippedGears.map((g) => { const gi = gearInfoOf(g.gearId); return gi ? escapeHtml(gi.name) : ''; }).filter(Boolean).join(', ')}</div>`
       : '';
+    const eqStarId = owned && currentProfile && currentProfile.equippedStarPowers ? currentProfile.equippedStarPowers[c.id] : null;
+    const eqStar = eqStarId ? ((currentProfile.starPowerCatalog || []).find((x) => x.id === eqStarId) || null) : null;
+    const starLine = eqStar ? `<div class="bonus-line">⭐ 스타파워: ${escapeHtml(eqStar.name)} - ${escapeHtml(eqStar.desc)}</div>` : '';
     const upgradeBtn = !owned || !table.length ? ''
       : next
         ? `<button class="upgrade-btn" data-upgrade-id="${c.id}" ${currentProfile.coins >= next.cost ? '' : 'disabled'}>⬆ 강화 Lv.${lv} → ${lv + 1} · 🪙 ${next.cost.toLocaleString()}${currentProfile.coins >= next.cost ? '' : ' (코인 부족)'}</button>`
@@ -4944,7 +5065,7 @@ function renderCharacterList() {
       <button type="button" class="detail-btn" data-detail-id="${c.id}">${expandedCharIds.has(c.id) ? '▲ 간단히 보기' : '▼ 자세한 설명'}</button>
       <div class="char-details"${expandedCharIds.has(c.id) ? '' : ' hidden'}>
         ${bonusLine}
-        ${gearLine}
+        ${gearLine}${starLine}
         ${buffyLines}
         <div class="stat-line">🎯 ${escapeHtml(c.basic.name)}${c.basic.damage ? `: ${c.basic.damage.toLocaleString()}` : ''}${c.basic.desc ? ` (${escapeHtml(c.basic.desc)})` : ''}</div>
         <div class="stat-line">✨ ${escapeHtml(c.ultimate.name)}${c.ultimate.damage ? `: ${c.ultimate.damage.toLocaleString()}` : ''}${c.ultimate.desc ? ` (${escapeHtml(c.ultimate.desc)})` : ''}</div>
@@ -17379,6 +17500,11 @@ function drawCrate(t) { // 체력 6000짜리 나무 상자 (ctx 는 상자 중�
   const bw = S + 12, by = -S - R * 0.45;
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(-bw / 2, by, bw, 7);
   ctx.fillStyle = ratio > 0.5 ? '#f1c40f' : '#e67e22'; ctx.fillRect(-bw / 2 + 1, by + 1, (bw - 2) * ratio, 5);
+  // 남은 체력 숫자 (막대 위)
+  ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#fff';
+  const hpTxt = Math.max(0, Math.ceil(t.hp)).toLocaleString();
+  ctx.strokeText(hpTxt, 0, by - 2); ctx.fillText(hpTxt, 0, by - 2);
   ctx.restore();
 }
 function drawDrink(d) { // 에너지 드링크 캔 (세워서 그림). 처음 나올 때는 상자/쓰러진 곳에서 튀어나오는 연출
