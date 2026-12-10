@@ -9392,6 +9392,7 @@ function startShowdownMatch(entries, opts = {}) {
   };
   if (opts.ai) {
     match.aiDifficulty = aiDifficultyOf(opts.aiDifficulty).id;
+    match.aiTrophies = Math.max(0, Number(opts.aiTrophies) || 0); // AI 난이도 기준: 플레이어가 고른 캐릭터의 트로피
     match.ai = true;
     match.aiBots = {};
   }
@@ -9410,7 +9411,7 @@ function startShowdownMatch(entries, opts = {}) {
       if (e.isBot) {
         pl.isBot = true;
         registerGameplayHandlers(e.socket);
-        match.aiBots[e.socket.id] = createAiState(e.socket, match.aiDifficulty);
+        match.aiBots[e.socket.id] = createAiState(e.socket, match.aiDifficulty, match.aiTrophies);
       }
     });
     placeShowdownBoxes(match, spawns);
@@ -9485,6 +9486,7 @@ function startMatch(mode, entries, opts = {}) {
   };
   if (opts.ai) {
     match.aiDifficulty = aiDifficultyOf(opts.aiDifficulty).id; // 'easy' | 'hard'
+    match.aiTrophies = Math.max(0, Number(opts.aiTrophies) || 0); // AI 난이도 기준: 플레이어가 고른 캐릭터의 트로피
     match.ai = true;       // AI 연습 대결: 트로피/전적/연승/미션은 기록하지 않음 (이기면 코인만 지급)
     match.settled = true;  // 일반 정산(트로피/전적)은 건너뜀. AI 보상은 settleAiMatch 가 따로 처리
     match.aiBots = {};     // botSocketId -> AI 상태
@@ -9515,7 +9517,7 @@ function startMatch(mode, entries, opts = {}) {
         match.players[e.socket.id].isDummy = true; // 훈련장 허수아비: 움직이지도 공격하지도 않음 (AI 상태/입력 핸들러를 만들지 않음)
       } else {
         registerGameplayHandlers(e.socket); // 봇의 가짜 소켓에도 사람과 같은 입력 핸들러를 등록
-        match.aiBots[e.socket.id] = createAiState(e.socket, match.aiDifficulty);
+        match.aiBots[e.socket.id] = createAiState(e.socket, match.aiDifficulty, match.aiTrophies);
       }
     }
   });
@@ -12562,32 +12564,70 @@ function buildVisibleBullets(match, viewerId) {
 const AI_MOVE_SPEED = 106.4; // 클라이언트의 MOVE_SPEED 와 같은 값 (px/초, 기존 152에서 30% 감소)
 let aiBotCounter = 0;
 
-// AI전 봇 성능 (예전 '어려움'보다 더 강하게 조정됨)
-const AI_PROFILES = {
-  hard: {
-    aimErrRange: 0.12,      // 조준 오차 폭(라디안, 약 ±3.5도)
-    leadScale: 0.95,        // 움직이는 적을 예측해서 조준하는 정도 (1 = 완전 예측)
-    reactionBaseMs: 110,    // 처음 적을 발견한 뒤 쏘기까지 반응 시간 (기본 + 무작위). [공격적] 기존 220/200
-    reactionVarMs: 110,
-    moveScale: 1,           // 이동 속도 배율
-    shotDelayScale: 0.6,    // 발사 간격 배율 (작을수록 빨리 쏨). [공격적] 기존 0.8
-    abilityChance: 1,       // 궁극기/가젯을 쓸 수 있을 때 실제로 쓸 확률 배율
-    // ----- [공격적] 성향 (이 값들로 AI가 얼마나 적극적으로 싸우는지 조절) -----
-    braveryBase: 0.45,      // 용기 기본값 (낮을수록 체력이 아주 낮아질 때까지 도망치지 않음). 기존 0.85 + 무작위 0.3
-    braveryVar: 0.25,
-    fleeReturnHp: 0.4,      // 도망/몰린 상태에서 체력이 이 비율까지만 회복돼도 다시 싸우러 돌아옴. 기존 0.62
-    chaseEnemyHp: 0.5,      // 적의 체력이 이 비율보다 낮으면 놓치지 않고 추격. 기존 0.3
-    fightNear: 0.3,         // 싸울 때 유지하는 거리(사거리 비율): 이보다 가까우면 살짝 물러남. 기존 0.4
-    fightFar: 0.6,          // 이보다 멀면 다가감. 기존 0.75
-    feintChance: 0.2,       // '물러나는 척' 페인트를 할 확률 (기존 0.5) - 물러서는 시간을 줄여 계속 압박
-    huntRememberMs: 6000,   // 놓친 적의 마지막 위치를 이 시간 동안 계속 쫓아감. 기존 4000
-    abilityIntervalMs: 150, // 궁극기/가젯 사용 판단 주기. 기존 250
-    ultChance: 1,           // 궁극기를 쓸 수 있을 때 실제로 쓸 확률. 기존 0.85
-    gadgetChance: 0.95,     // 가젯을 쓸 수 있을 때 실제로 쓸 확률. 기존 0.7
-    dodgeReactMs: 100,      // 날아오는 투사체를 알아채고 피하기 시작하는 데 걸리는 시간
-    dodgeMissChance: 0.1,   // 투사체를 못 보고 놓칠 확률 (사람처럼 가끔 맞아주기)
-  },
+// ===== AI 난이도: 플레이어가 고른 캐릭터의 트로피에 따라 자동 조정 =====
+// AI_PROFILE_EASY(트로피 0) 와 AI_PROFILE_HARD(트로피 많음) 사이를 트로피 구간(AI_SKILL_CURVE)에 따라 섞어서 쓴다.
+// 숫자 값만 섞으므로, 밸런스를 바꾸고 싶으면 두 표의 값만 고치면 된다.
+const AI_PROFILE_EASY = {
+  aimErrRange: 0.5,       // 조준 오차 폭(라디안, 약 ±14도)
+  leadScale: 0.3,         // 움직이는 적을 예측해서 조준하는 정도 (1 = 완전 예측)
+  reactionBaseMs: 450,    // 처음 적을 발견한 뒤 쏘기까지 반응 시간 (기본 + 무작위)
+  reactionVarMs: 300,
+  moveScale: 0.85,        // 이동 속도 배율
+  shotDelayScale: 1.3,    // 발사 간격 배율 (작을수록 빨리 쏨)
+  abilityChance: 1,
+  braveryBase: 0.8,       // 용기 기본값 (높을수록 일찍 도망침)
+  braveryVar: 0.3,
+  fleeReturnHp: 0.6,
+  chaseEnemyHp: 0.3,
+  fightNear: 0.4,
+  fightFar: 0.75,
+  feintChance: 0,
+  huntRememberMs: 3000,
+  abilityIntervalMs: 450, // 궁극기/가젯 사용 판단 주기
+  ultChance: 0.5,
+  gadgetChance: 0.4,
+  // ----- 무빙(회피/좌우 이동) -----
+  dodgeReactMs: 600,      // 날아오는 투사체를 알아채고 피하기 시작하는 데 걸리는 시간
+  dodgeMissChance: 0.75,  // 투사체를 못 보고 놓칠 확률
+  dodgeWeight: 0.35,      // 피할 때 원래 움직임 대신 회피 방향을 얼마나 따르는지 (1 = 완전히 회피에 집중)
+  strafeAmp: 0.4,         // 싸울 때 좌우로 움직이는 정도
+  strafeMinMs: 1400,      // 좌우 방향을 바꾸는 간격 (최소 + 무작위). 길수록 움직임이 읽기 쉬움
+  strafeVarMs: 1800,
+  strafeFlipChance: 0.35, // 간격이 지났을 때 실제로 방향을 바꿀 확률
+  hitFlipChance: 0.1,     // 맞았을 때 바로 방향을 바꿀 확률
 };
+const AI_PROFILE_HARD = { // 최고 난이도. 예전 AI는 무빙이 너무 좋아서 회피/좌우 이동을 낮춤 (예전 값은 주석)
+  aimErrRange: 0.12, leadScale: 0.95, reactionBaseMs: 110, reactionVarMs: 110,
+  moveScale: 1, shotDelayScale: 0.6, abilityChance: 1,
+  braveryBase: 0.45, braveryVar: 0.25, fleeReturnHp: 0.4, chaseEnemyHp: 0.5,
+  fightNear: 0.3, fightFar: 0.6, feintChance: 0.2, huntRememberMs: 6000,
+  abilityIntervalMs: 150, ultChance: 1, gadgetChance: 0.95,
+  dodgeReactMs: 230,      // 예전 100
+  dodgeMissChance: 0.28,  // 예전 0.1
+  dodgeWeight: 0.7,       // 예전 0.85(급할 때) / 0.55
+  strafeAmp: 0.75,        // 예전 1
+  strafeMinMs: 700,       // 예전 450 + 무작위 1100
+  strafeVarMs: 1200,
+  strafeFlipChance: 0.55, // 예전 0.7
+  hitFlipChance: 0.25,    // 예전 0.45
+};
+// 캐릭터 트로피 → 난이도(0~1). 브론즈 0 / 실버 100 / 골드 300 / 다이아 600 / 마스터 1000 / 2000 이상은 최고 난이도
+const AI_SKILL_CURVE = [[0, 0], [100, 0.2], [300, 0.45], [600, 0.7], [1000, 0.85], [2000, 1]];
+function aiSkillFromTrophies(trophies) {
+  const t = Math.max(0, Number(trophies) || 0);
+  for (let i = 1; i < AI_SKILL_CURVE.length; i++) {
+    const [t1, s1] = AI_SKILL_CURVE[i], [t0, s0] = AI_SKILL_CURVE[i - 1];
+    if (t <= t1) return s0 + (s1 - s0) * ((t - t0) / (t1 - t0));
+  }
+  return 1;
+}
+function aiProfileForSkill(skill) {
+  const k = Math.max(0, Math.min(1, skill));
+  const out = {};
+  for (const key in AI_PROFILE_HARD) out[key] = AI_PROFILE_EASY[key] + (AI_PROFILE_HARD[key] - AI_PROFILE_EASY[key]) * k;
+  return out;
+}
+const AI_PROFILES = { hard: aiProfileForSkill(1) }; // 트로피를 모르는 AI(보스전 소환 AI, 당황 짝꿍 등)는 최고 난이도
 
 function createBotSocket(id) {
   const handlers = {};
@@ -12601,11 +12641,12 @@ function createBotSocket(id) {
   };
 }
 
-function createAiState(socket, difficulty) {
+function createAiState(socket, difficulty, trophies) {
+  const profile = typeof trophies === 'number' ? aiProfileForSkill(aiSkillFromTrophies(trophies)) : AI_PROFILES.hard; // 플레이어 캐릭터의 트로피에 맞춘 난이도
   return {
     socket,
     difficulty: 'hard',
-    profile: AI_PROFILES.hard, // 조준 오차/반응/이동속도/발사 간격/스킬 사용 확률/회피 성능
+    profile, // 조준 오차/반응/이동속도/발사 간격/스킬 사용 확률/회피 성능
     seenBullets: new Map(),  // 이미 알아챈 적 투사체 id -> { at, ignore } (회피 반응 시간/놓침 판정용)
     strafeDir: Math.random() < 0.5 ? 1 : -1,
     strafeUntil: 0,
@@ -12626,7 +12667,7 @@ function createAiState(socket, difficulty) {
     mode: 'fight',          // fight(맞서 싸움) / chase(약한 적 추격) / flee(도망) / hide(숨어서 회복) / desperate(몰려서 반격)
     modeUntil: 0, hideSince: 0,
     hideBush: null,         // 도망/은신할 덤불의 중심 좌표 {x, y}
-    bravery: AI_PROFILES.hard.braveryBase + Math.random() * AI_PROFILES.hard.braveryVar, // 용기: 클수록 체력이 더 낮아져야 도망침 (봇마다 성향이 조금씩 다름)
+    bravery: profile.braveryBase + Math.random() * profile.braveryVar, // 용기: 클수록 체력이 더 낮아져야 도망침 (봇마다 성향이 조금씩 다름)
     corneredMs: 0,
     feintUntil: 0, nextFeintAt: 0, // 페인트(물러나는 척)
     lastHp: null,
@@ -12690,12 +12731,37 @@ function setAiMode(match, p, ai, mode, now, fromX, fromY) {
 }
 
 // AI 봇이 주울 보석을 고른다 (쨍그랩). 가까운 보석이 좋지만, 적이 먼저 가져갈 보석/적 바로 옆의 보석은 피하고, 여러 개가 모여 있는 곳은 선호한다
-// 쏘우다운 AI 목표: 900px 안의 에너지 드링크를 먼저, 없으면 가장 가까운 상자
+// ===== AI 독구름 회피 =====
+// lookaheadS 초 뒤의 독구름 경계를 기준으로, 몸 전체가 독구름에 닿지 않는 '안전 구역' 사각형 (margin 만큼 더 안쪽). 독구름이 없으면 null
+function aiPoisonSafeRect(match, now, lookaheadS, margin) {
+  if (!match.poisonOn) return null;
+  const inset = poisonInset(match, now + lookaheadS * 1000);
+  if (inset <= 0) return null;
+  const cx = ARENA_WIDTH / 2, cy = ARENA_HEIGHT / 2;
+  const m = inset + PLAYER_RADIUS + margin;
+  return { x1: Math.min(cx, m), y1: Math.min(cy, m), x2: Math.max(cx, ARENA_WIDTH - m), y2: Math.max(cy, ARENA_HEIGHT - m) };
+}
+function aiInRect(r, x, y) { return !r || (x >= r.x1 && x <= r.x2 && y >= r.y1 && y <= r.y2); }
+// 지금 독구름에 몸이 닿아 있는지 (updatePoison 과 같은 기준)
+function aiTouchingPoison(match, p, now) {
+  const inset = poisonInset(match, now);
+  if (inset <= 0) return false;
+  return p.x - PLAYER_RADIUS < inset || p.x + PLAYER_RADIUS > ARENA_WIDTH - inset || p.y - PLAYER_RADIUS < inset || p.y + PLAYER_RADIUS > ARENA_HEIGHT - inset;
+}
+// 목표 지점까지 가는 동안 독구름이 덮치지 않을지 (도착 예상 시간 + 여유 2초 뒤 기준)
+function aiGoalSafeFromPoison(match, p, x, y, now) {
+  if (!match.poisonOn) return true;
+  const eta = Math.hypot(x - p.x, y - p.y) / Math.max(60, AI_MOVE_SPEED * (p.speedMultiplier || 1));
+  return aiInRect(aiPoisonSafeRect(match, now, eta + 2, 10), x, y);
+}
+
+// 쏘우다운 AI 목표: 900px 안의 에너지 드링크를 먼저, 없으면 가장 가까운 상자 (독구름 속이거나 곧 독구름에 덮일 것은 무시)
 function aiPickShowdownGoal(match, p) {
   const now = Date.now();
   let best = null, bestD = Infinity;
   for (const g of match.drinks) {
     if (now < g.pickableAt) continue;
+    if (!aiGoalSafeFromPoison(match, p, g.x, g.y, now)) continue;
     const d = Math.hypot(g.x - p.x, g.y - p.y);
     if (d < bestD) { bestD = d; best = { x: g.x, y: g.y, kind: 'drink' }; }
   }
@@ -12703,6 +12769,7 @@ function aiPickShowdownGoal(match, p) {
   let bb = null, bd = Infinity;
   for (const b of match.boxes) {
     if (b.broken || b.hp <= 0) continue;
+    if (!aiGoalSafeFromPoison(match, p, b.x, b.y, now)) continue;
     const d = Math.hypot(b.x - p.x, b.y - p.y);
     if (d < bd) { bd = d; bb = b; }
   }
@@ -12892,7 +12959,7 @@ function runAiBot(match, botId, ai, dt, now) {
   }
 
   // 맞으면 좌우 방향을 바꿔서 쉽게 읽히지 않게 함
-  if (ai.lastHp !== null && p.hp < ai.lastHp - 1 && Math.random() < 0.45) {
+  if (ai.lastHp !== null && p.hp < ai.lastHp - 1 && Math.random() < ai.profile.hitFlipChance) {
     ai.strafeDir *= -1;
     ai.strafeUntil = now + 500 + Math.random() * 700;
   }
@@ -13014,10 +13081,10 @@ function runAiBot(match, botId, ai, dt, now) {
     aimDist = Math.hypot(tx - p.x, ty - p.y);
 
     if (now >= ai.strafeUntil) {
-      if (Math.random() < 0.7) ai.strafeDir *= -1;
-      ai.strafeUntil = now + 450 + Math.random() * 1100;
+      if (Math.random() < ai.profile.strafeFlipChance) ai.strafeDir *= -1;
+      ai.strafeUntil = now + ai.profile.strafeMinMs + Math.random() * ai.profile.strafeVarMs;
     }
-    const sx = -uy * ai.strafeDir, sy = ux * ai.strafeDir;
+    const sx = -uy * ai.strafeDir * ai.profile.strafeAmp, sy = ux * ai.strafeDir * ai.profile.strafeAmp; // 좌우 이동 폭 (난이도가 낮을수록 작음)
 
     if (mode === 'flee') {
       // 적의 반대 방향으로 도망 + (있으면) 덤불로 향함 + 가장자리에 몰리지 않게 중앙 쪽으로 보정
@@ -13229,9 +13296,26 @@ function runAiBot(match, botId, ai, dt, now) {
   if (dodge) {
     const cl2 = Math.hypot(moveX, moveY);
     const cx2 = cl2 > 0.01 ? moveX / cl2 : 0, cy2 = cl2 > 0.01 ? moveY / cl2 : 0;
-    const k = dodge.urgent > 0.9 ? 0.85 : 0.55;
+    const k = ai.profile.dodgeWeight * (dodge.urgent > 0.9 ? 1 : 0.65); // 난이도가 낮을수록 회피보다 원래 움직임을 따름
     moveX = cx2 * (1 - k) + dodge.x * k;
     moveY = cy2 * (1 - k) + dodge.y * k;
+  }
+
+  // 독구름 회피: 1.5초 뒤 독구름이 닿을 자리에 있으면 안전 구역(가장 가까운 안쪽 지점 + 맵 중앙 쪽)으로 빠져나옴.
+  // 이미 독구름에 닿아 있으면 싸움/회피보다 탈출을 최우선
+  const poisonSafe = aiPoisonSafeRect(match, now, 1.5, 25);
+  if (poisonSafe && !aiInRect(poisonSafe, p.x, p.y)) {
+    const sx = Math.max(poisonSafe.x1, Math.min(poisonSafe.x2, p.x)), sy = Math.max(poisonSafe.y1, Math.min(poisonSafe.y2, p.y));
+    const sd = Math.hypot(sx - p.x, sy - p.y) || 1;
+    const cd = Math.hypot(ARENA_WIDTH / 2 - p.x, ARENA_HEIGHT / 2 - p.y) || 1;
+    let ox = (sx - p.x) / sd * 0.7 + (ARENA_WIDTH / 2 - p.x) / cd * 0.3;
+    let oy = (sy - p.y) / sd * 0.7 + (ARENA_HEIGHT / 2 - p.y) / cd * 0.3;
+    const ol = Math.hypot(ox, oy) || 1; ox /= ol; oy /= ol;
+    const k = aiTouchingPoison(match, p, now) ? 0.95 : 0.75;
+    const cl3 = Math.hypot(moveX, moveY);
+    const cx3 = cl3 > 0.01 ? moveX / cl3 : 0, cy3 = cl3 > 0.01 ? moveY / cl3 : 0;
+    moveX = cx3 * (1 - k) + ox * k;
+    moveY = cy3 * (1 - k) + oy * k;
   }
 
   // 벽에 끼면 잠시 옆으로 빠져나옴
@@ -13257,6 +13341,15 @@ function runAiBot(match, botId, ai, dt, now) {
   ai.intended = ml > 0.01;
   ai.lastX = p.x; ai.lastY = p.y;
   if (ml > 0.01) { moveX /= ml; moveY /= ml; } else { moveX = 0; moveY = 0; }
+  // 마지막 안전장치: 안전 구역 안에 있는데 이번 걸음이 독구름 쪽으로 나가게 되면 그 방향 성분을 지워서 경계를 따라 미끄러지게 함 (적을 쫓거나 도망칠 때도 독구름에 들어가지 않음)
+  const poisonGuard = aiPoisonSafeRect(match, now, 0.6, 8);
+  if (poisonGuard && aiInRect(poisonGuard, p.x, p.y) && (moveX || moveY)) {
+    const nx = p.x + moveX * step, ny = p.y + moveY * step;
+    if ((nx < poisonGuard.x1 && moveX < 0) || (nx > poisonGuard.x2 && moveX > 0)) moveX = 0;
+    if ((ny < poisonGuard.y1 && moveY < 0) || (ny > poisonGuard.y2 && moveY > 0)) moveY = 0;
+    const gl = Math.hypot(moveX, moveY);
+    if (gl > 0.01) { moveX /= gl; moveY /= gl; } else { moveX = 0; moveY = 0; }
+  }
 
   // 이동 + 조준 (사람의 playerUpdate 와 같은 핸들러)
   h.playerUpdate({ x: p.x + moveX * step, y: p.y + moveY * step, angle: aimAngle });
@@ -13408,7 +13501,7 @@ function startAiMatch(socket, characterId, userKey, level, trophies, skin, hyper
     : mode === '2v2'
     ? [me, makeBot(ids[0]), makeBot(ids[1]), makeBot(ids[2])]
     : [me, makeBot(ids[0])];
-  startMatch(mode, entries, { ai: true, aiDifficulty: diff.id });
+  startMatch(mode, entries, { ai: true, aiDifficulty: diff.id, aiTrophies: trophies || 0 }); // AI 난이도는 내 캐릭터 트로피에 맞춰짐
 }
 
 // ===== 훈련장 =====
