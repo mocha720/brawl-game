@@ -2558,6 +2558,27 @@ const EVENTS = [
 // AI전 / 훈련장 / 보스전 / AI 짝꿍·소환수 킬은 세지 않는다. 20단계 보상을 받으면 칭호 '앙기모찌'가 지급된다.
 // 끝내려면 enabled 를 false 로 바꾸고 재배포 (이미 쌓인 킬/받은 보상/칭호는 그대로 남음).
 const TITLES = { anggimochi: { id: 'anggimochi', name: '앙기모찌' } };
+// 캐릭터 트로피 칭호: 그 캐릭터의 트로피가 TROPHY_TITLE_REQUIRED 이상이 되면 자동으로 지급된다. 한 번 얻으면 트로피가 줄어도 유지된다.
+// 칭호는 칭호 설정에서 캐릭터마다 장착한다. (여기 없는 캐릭터는 칭호가 없음)
+const TROPHY_TITLE_REQUIRED = 1000;
+const CHARACTER_TITLE_NAMES = {
+  minam: '스페이스바', jigi: '쥑이네', wonhyo: '썩은물', byeongitong: '뚫어', seongseureopda: '지방이',
+  yeoddongi: '손가락에 묻어', bobae: '엄...', ekhe: '달걀노른자', gwari: '쌈장', mocha: '골드커피',
+  uphal: 'UP', jinwoopark: 'sodaPOP', system: '올백!', ddongpari: '탱커', nai: '인공지능',
+  geunsuni: '여자', jjapsae: '경찰', dol: '알파메일', chacha: '이서서서', guji: '국밥',
+  baechu: '63빌딩', jinjeong: 'calm down', jungan: '찢어', minmulgogi: '성대결절', danghwang: '스럽네',
+};
+const TROPHY_TITLE_LIST = [];
+for (const charId of Object.keys(CHARACTER_TITLE_NAMES)) {
+  const id = `trophy${TROPHY_TITLE_REQUIRED}_${charId}`;
+  TITLES[id] = { id, name: CHARACTER_TITLE_NAMES[charId], charId, requiredTrophies: TROPHY_TITLE_REQUIRED };
+  TROPHY_TITLE_LIST.push(TITLES[id]);
+}
+// 아직 못 받았지만 조건(캐릭터 트로피 1000 이상)을 채운 캐릭터 칭호 id 목록
+function missingTrophyTitles(u) {
+  const have = (u && u.titles) || [];
+  return TROPHY_TITLE_LIST.filter((t) => CHARACTERS[t.charId] && ((u && u.trophies && u.trophies[t.charId]) || 0) >= t.requiredTrophies && !have.includes(t.id)).map((t) => t.id);
+}
 const PASS = {
   id: 'jjabrol_pass_2026', enabled: true, name: '짭브롤 패스', killsPerLevel: 20,
   rewards: [ // 블링 위주 + 코인/보석. 5·10·15·20단계는 큰 보상
@@ -2581,7 +2602,11 @@ function passView(u) {
   };
 }
 function titlesView(u) {
-  return { owned: (u.titles || []).filter((id) => TITLES[id]).map((id) => ({ id, name: TITLES[id].name })), equipped: { ...(u.equippedTitles || {}) } };
+  const have = new Set(u.titles || []);
+  const locked = TROPHY_TITLE_LIST.filter((t) => CHARACTERS[t.charId] && !have.has(t.id)).map((t) => ({
+    id: t.id, name: t.name, charId: t.charId, charName: CHARACTERS[t.charId].name, trophies: Math.min(t.requiredTrophies, (u.trophies && u.trophies[t.charId]) || 0), need: t.requiredTrophies,
+  }));
+  return { owned: (u.titles || []).filter((id) => TITLES[id]).map((id) => ({ id, name: TITLES[id].name })), equipped: { ...(u.equippedTitles || {}) }, locked };
 }
 function titleNameOfSocket(sock, charId) {
   const d = sock && sock.data;
@@ -4569,6 +4594,8 @@ function createFileDb() {
       if (trophies && charId) {
         u.trophies = u.trophies || {};
         u.trophies[charId] = Math.max(0, (u.trophies[charId] || 0) + trophies);
+        const gained = missingTrophyTitles(u); // 캐릭터 트로피 칭호
+        if (gained.length) u.titles = [...(u.titles || []), ...gained];
       }
       if (newStreak != null && charId) {
         u.streaks = u.streaks || {};
@@ -4857,6 +4884,8 @@ function createFileDb() {
       if (trophies && CHARACTERS[charId]) {
         u.trophies = u.trophies || {};
         u.trophies[charId] = Math.max(0, (u.trophies[charId] || 0) + trophies);
+        const gained = missingTrophyTitles(u); // 캐릭터 트로피 칭호
+        if (gained.length) u.titles = [...(u.titles || []), ...gained];
       }
       scheduleSave();
       return cloneUser(u);
@@ -5041,7 +5070,14 @@ function createMongoDb(uri) {
       if (user && trophies < 0 && user.trophies && user.trophies[charId] < 0) {
         user = await col.findOneAndUpdate({ key }, { $set: { [path]: 0 } }, { returnDocument: 'after', projection });
       }
-      return user;
+      return this._grantTrophyTitles(key, user); // 캐릭터 트로피 1000 이상이면 칭호 지급
+    },
+    // 캐릭터 트로피 칭호: 조건을 채웠는데 아직 없는 칭호를 한 번에 지급 ($addToSet 이라 여러 번 불려도 한 번만 들어감)
+    async _grantTrophyTitles(key, user) {
+      if (!user) return user;
+      const missing = missingTrophyTitles(user);
+      if (!missing.length) return user;
+      return (await col.findOneAndUpdate({ key }, { $addToSet: { titles: { $each: missing } } }, { returnDocument: 'after', projection })) || user;
     },
     async buyCharacter(key, charId, price) {
       // 코인 차감과 잠금해제를 한 번의 원자적 연산으로 처리 (중복 클릭/동시 요청으로 코인이 이중 차감되지 않음)
@@ -5330,7 +5366,8 @@ function createMongoDb(uri) {
     async addAiReward(key, coins, charId, trophies) {
       const inc = { coins };
       if (trophies && CHARACTERS[charId]) inc[`trophies.${charId}`] = trophies; // charId는 서버가 검증한 캐릭터 id만 들어옴
-      return col.findOneAndUpdate({ key }, { $inc: inc }, { returnDocument: 'after', projection });
+      const user = await col.findOneAndUpdate({ key }, { $inc: inc }, { returnDocument: 'after', projection });
+      return this._grantTrophyTitles(key, user); // 캐릭터 트로피 1000 이상이면 칭호 지급
     },
     // 날짜가 바뀐 계정의 미션 기록을 오늘 것으로 초기화 (이미 오늘 날짜면 아무 일도 하지 않음)
     async resetMissionsIfNewDay(key, day) {
@@ -5665,7 +5702,7 @@ function registerAuthHandlers(socket) {
       const key = username.toLowerCase();
       if (isRateLimited('loginFail', key)) return ack({ ok: false, message: '로그인 실패가 너무 많습니다. 잠시 후 다시 시도해주세요.' });
 
-      const user = await db.findUser(key);
+      let user = await db.findUser(key);
       const computed = await hashPassword(password, user ? user.salt : DUMMY_SALT);
       if (!user || !safeEqualHex(computed, user.hash)) {
         hitRate('loginFail', key);
@@ -5680,6 +5717,7 @@ function registerAuthHandlers(socket) {
       }
 
       rateBuckets.delete(`loginFail:${key}`);
+      for (const titleId of missingTrophyTitles(user)) user = (await db.grantTitle(key, titleId)) || user; // 이미 트로피 1000 이상인 기존 유저도 로그인할 때 칭호를 받음
       attachAccount(user);
       ack({ ok: true, profile: publicProfile(user) });
     } catch (e) {
@@ -13797,8 +13835,8 @@ function sendDeltaState(match, pid, socket, now, slimCache) {
       else (t || (t = {}))[key] = v;
     }
   }
-  if (t) msg.t = t;
-  if (tx) msg.tx = tx;
+  if (t) msg.g = t; // 맨 위 값은 'g' / 'gx' 로 보낸다. ('t' 는 터렛(상자) 목록 코드와 같아서, 쏘우다운처럼 첫 메시지에 터렛이 있으면 독구름 등이 덮어써져 사라졌음)
+  if (tx) msg.gx = tx;
 
   const slimOf = (kind, obj) => {
     let c = slimCache.get(obj);
