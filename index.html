@@ -17397,26 +17397,82 @@ function updateRenderPositions() {
 
 // ===== 독구름 (녹아우 2:2) =====
 // 서버가 보내 주는 { at: 독구름이 나타나는 서버 시각, speed: 밀려오는 속도(px/초), max: 최대로 밀려오는 거리 } 로 매 프레임 직접 계산해서 부드럽게 그린다.
-let poisonPuffSprite = null;
-function getPoisonPuffSprite() { // 부드러운 연기 한 덩이 (한 번만 만들어 두고 계속 재사용)
-  if (poisonPuffSprite) return poisonPuffSprite;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grd.addColorStop(0, 'rgba(170, 245, 140, 0.34)');
-  grd.addColorStop(0.5, 'rgba(100, 205, 110, 0.18)');
-  grd.addColorStop(1, 'rgba(60, 170, 100, 0)');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, 128, 128);
-  poisonPuffSprite = c;
-  return c;
+// 자연스러운 독구름: (1) 바깥으로 갈수록 짙어지는 바탕 (2) 천천히 흘러가는 안개 무늬 두 겹 (3) 일렁이는 물결 모양 경계
+// (4) 경계에 걸쳐 피어오르는 몽글몽글한 연기 덩어리 (5) 실제 피해 경계를 알려 주는 은은한 빛 선. 큰 맵은 화면에 보이는 부분만 그림
+let poisonPuffSprites = null, poisonFogTex = null, poisonFogPattern = null;
+function poisonRand(seed) { let t = seed >>> 0; return () => { t = (t + 0x6D2B79F5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
+function getPoisonPuffSprites() { // 여러 개의 둥근 연기가 겹친 '구름 덩어리' 3종 (한 번만 만들어 재사용)
+  if (poisonPuffSprites) return poisonPuffSprites;
+  poisonPuffSprites = [];
+  for (let v = 0; v < 3; v++) {
+    const rnd = poisonRand(101 + v * 977);
+    const c = document.createElement('canvas');
+    c.width = c.height = 160;
+    const g = c.getContext('2d');
+    const blobs = 7 + v * 2;
+    for (let i = 0; i < blobs; i++) {
+      const a = rnd() * Math.PI * 2, d = rnd() * 34;
+      const bx = 80 + Math.cos(a) * d, by = 80 + Math.sin(a) * d, br = 30 + rnd() * 26;
+      const grd = g.createRadialGradient(bx, by, 0, bx, by, br);
+      const light = rnd() < 0.35; // 일부는 밝은 연두색으로 (입체감)
+      grd.addColorStop(0, light ? 'rgba(190, 250, 150, 0.30)' : 'rgba(120, 215, 110, 0.26)');
+      grd.addColorStop(0.55, light ? 'rgba(150, 230, 120, 0.14)' : 'rgba(85, 175, 95, 0.12)');
+      grd.addColorStop(1, 'rgba(60, 150, 80, 0)');
+      g.fillStyle = grd;
+      g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill();
+    }
+    poisonPuffSprites.push(c);
+  }
+  return poisonPuffSprites;
+}
+function getPoisonFogPattern() { // 이음새 없이 반복되는 안개 무늬 (값 노이즈를 여러 크기로 겹침)
+  if (poisonFogPattern) return poisonFogPattern;
+  const S = 256;
+  poisonFogTex = document.createElement('canvas');
+  poisonFogTex.width = poisonFogTex.height = S;
+  const g = poisonFogTex.getContext('2d');
+  const img = g.createImageData(S, S);
+  const rnd = poisonRand(4242);
+  const octaves = [{ n: 4, a: 0.5 }, { n: 8, a: 0.27 }, { n: 16, a: 0.15 }, { n: 32, a: 0.08 }];
+  const grids = octaves.map((o) => { const arr = new Float32Array(o.n * o.n); for (let i = 0; i < arr.length; i++) arr[i] = rnd(); return arr; });
+  const sm = (t) => t * t * (3 - 2 * t);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      let v = 0;
+      for (let k = 0; k < octaves.length; k++) {
+        const n = octaves[k].n, gr = grids[k];
+        const fx = (x / S) * n, fy = (y / S) * n;
+        const ix = Math.floor(fx), iy = Math.floor(fy), tx = sm(fx - ix), ty = sm(fy - iy);
+        const x1 = (ix + 1) % n, y1 = (iy + 1) % n; // 가장자리에서 처음 값으로 돌아가서 이음새가 없음
+        const a = gr[iy * n + ix], b = gr[iy * n + x1], c = gr[y1 * n + ix], d = gr[y1 * n + x1];
+        v += (a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty) * octaves[k].a;
+      }
+      const t = Math.max(0, Math.min(1, (v - 0.38) / 0.45)); // 짙은 곳만 남겨서 구름 덩어리처럼
+      const i = (y * S + x) * 4;
+      img.data[i] = 110 + t * 80; img.data[i + 1] = 200 + t * 50; img.data[i + 2] = 100 + t * 40;
+      img.data[i + 3] = Math.round(sm(t) * 150);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  poisonFogPattern = ctx.createPattern(poisonFogTex, 'repeat');
+  return poisonFogPattern;
 }
 function poisonInsetNow() { // 독구름이 맵 가장자리에서 안쪽으로 밀려온 거리(px). 0 이면 아직 없음
   const pz = latestState && latestState.poison;
   if (!pz) return 0;
   const t = (sNow() - pz.at) / 1000;
   return t <= 0 ? 0 : Math.min(pz.max, t * pz.speed);
+}
+// 안전 구역(모서리가 둥근 사각형) 둘레를 따라 일정 간격으로 점과 바깥(독 쪽) 방향을 만든다
+function poisonEdgePoints(x0, y0, w, h, R, stepLen) {
+  const pts = [];
+  const line = (ax, ay, bx, by, nx, ny) => { const L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(L / stepLen)); for (let i = 0; i < n; i++) { const t = i / n; pts.push(ax + (bx - ax) * t, ay + (by - ay) * t, nx, ny); } };
+  const arc = (cx, cy, a0) => { const n = Math.max(2, Math.ceil((R * Math.PI / 2) / stepLen)); for (let i = 0; i < n; i++) { const a = a0 + (i / n) * Math.PI / 2, nx = Math.cos(a), ny = Math.sin(a); pts.push(cx + nx * R, cy + ny * R, nx, ny); } };
+  line(x0 + R, y0, x0 + w - R, y0, 0, -1); arc(x0 + w - R, y0 + R, -Math.PI / 2);
+  line(x0 + w, y0 + R, x0 + w, y0 + h - R, 1, 0); arc(x0 + w - R, y0 + h - R, 0);
+  line(x0 + w - R, y0 + h, x0 + R, y0 + h, 0, 1); arc(x0 + R, y0 + h - R, Math.PI / 2);
+  line(x0, y0 + h - R, x0, y0 + R, -1, 0); arc(x0 + R, y0 + R, Math.PI);
+  return pts;
 }
 function drawPoison() {
   const inset = poisonInsetNow();
@@ -17425,61 +17481,99 @@ function drawPoison() {
   const x0 = inset, y0 = inset, w = W - inset * 2, h = H - inset * 2;
   const tm = performance.now() / 1000;
   const frac = (v) => v - Math.floor(v);
+  const bigMap = isBigMap();
+  // 지금 화면에 보이는 영역 (바닥 좌표). 그 밖은 그리지 않음
+  const vx0 = Math.max(0, camera.x - 160), vx1 = Math.min(W, camera.x + canvas.width / cameraScale + 160);
+  const vy0 = Math.max(0, camera.y / TILT - 200), vy1 = Math.min(H, (camera.y + canvas.height / cameraScale) / TILT + 200);
+  if (vx1 <= vx0 || vy1 <= vy0) return;
+  // 화면이 전부 안전 구역 안이면(경계 + 구름 여유 140px) 그릴 것이 없음
+  if (vx0 > x0 + 140 && vx1 < x0 + w - 140 && vy0 > y0 + 140 && vy1 < y0 + h - 140) return;
+
+  // 일렁이는 경계: 실제 피해 경계(사각형)에서 독 쪽으로 0~16px 정도 출렁이며 밀려나 있음
+  const R = Math.min(26, w / 2, h / 2);
+  const edge = poisonEdgePoints(x0, y0, w, h, R, bigMap ? 14 : 10);
+  const wave = (sx, sy) => { const s = sx + sy * 1.37; return 8 + 4.5 * Math.sin(s * 0.023 + tm * 0.7) + 2.5 * Math.sin(s * 0.061 - tm * 1.1) + 1.2 * Math.sin(s * 0.13 + tm * 1.9); };
 
   ctx.save();
-  // 독 구역만 보이도록: 맵 전체에서 안전 구역을 뺀 부분으로 자른다
   ctx.beginPath();
   ctx.rect(0, 0, W, H);
-  ctx.rect(x0, y0, w, h);
+  for (let i = 0; i < edge.length; i += 4) {
+    const d = wave(edge[i], edge[i + 1]);
+    const px = edge[i] + edge[i + 2] * d, py = edge[i + 1] + edge[i + 3] * d;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
   ctx.clip('evenodd');
 
-  // 1) 은은한 초록빛 바탕
-  ctx.fillStyle = isBigMap() ? 'rgba(40, 150, 80, 0.5)' : 'rgba(34, 120, 70, 0.34)'; // 큰 맵(쏘우다운)은 축소돼서 보이므로 더 진하게
-  ctx.fillRect(0, 0, W, H);
-
-  // 2) 안전 구역 쪽 경계가 부드럽게 번지는 빛 (굵기가 다른 선을 겹쳐 그림)
-  ctx.strokeStyle = 'rgba(150, 255, 120, 0.035)';
-  for (let k = 14; k >= 1; k--) {
-    ctx.lineWidth = k * 5;
-    ctx.strokeRect(x0, y0, w, h);
+  // 1) 바탕: 경계 근처는 옅고 맵 가장자리로 갈수록 점점 짙어짐 (안쪽 사각형을 넓혀 가며 겹쳐 칠함)
+  const baseA = bigMap ? 0.3 : 0.22;
+  ctx.fillStyle = `rgba(45, 135, 70, ${baseA})`;
+  ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
+  const layers = 5;
+  ctx.fillStyle = `rgba(30, 105, 60, ${bigMap ? 0.07 : 0.055})`;
+  for (let k = 1; k <= layers; k++) {
+    const e = Math.min(inset, 40 + k * 55); // 경계에서 바깥으로 e 만큼 떨어진 곳부터 한 겹 더
+    const ix = x0 - e, iy = y0 - e, iw = w + e * 2, ih = h + e * 2;
+    if (iw >= W && ih >= H) break;
+    ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(ix, iy, iw, ih); ctx.fill('evenodd');
   }
 
-  // 3) 천천히 일렁이는 연기 덩어리 (경계선을 따라 흩어져 있고, 경계와 함께 안쪽으로 밀려옴)
+  // 2) 천천히 흘러가는 안개 무늬 두 겹 (서로 다른 방향/크기로 흘러서 살아 있는 듯 보임)
+  const pat = getPoisonFogPattern();
+  if (pat && pat.setTransform && typeof DOMMatrix !== 'undefined') {
+    pat.setTransform(new DOMMatrix().translate(tm * 9, tm * 4).scale(2.2));
+    ctx.globalAlpha = bigMap ? 0.75 : 0.6;
+    ctx.fillStyle = pat;
+    ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
+    pat.setTransform(new DOMMatrix().translate(-tm * 6 + 97, tm * 7 + 53).rotate(31).scale(1.45));
+    ctx.globalAlpha = bigMap ? 0.55 : 0.45;
+    ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+
+  // 3) 경계에 걸쳐 피어오르는 연기 덩어리 (자르지 않고 그려서 경계가 딱딱하지 않고 부드럽게 번짐)
+  const sprites = getPoisonPuffSprites();
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); // 맵 밖으로는 번지지 않게
   const perim = 2 * (w + h);
-  const bigMap = isBigMap(); // 큰 맵(쏘우다운)은 둘레가 길어서 연기 덩어리를 더 많이 두고, 화면 밖은 그리지 않음
-  const count = bigMap ? Math.min(280, 40 + Math.round(inset * 0.25)) : Math.min(56, 18 + Math.round(inset * 0.18));
-  const sprite = getPoisonPuffSprite();
+  const count = Math.min(bigMap ? 320 : 90, Math.round(perim / 34));
   for (let i = 1; i <= count; i++) {
     const h1 = frac(i * 0.6180339), h2 = frac(i * 0.7548776 + 0.3), h3 = frac(i * 0.5698403 + 0.7), h4 = frac(i * 0.3247179 + 0.1);
-    let d = h1 * perim, px, py, nx, ny; // d: 안전 구역 둘레를 따라간 거리, (nx, ny): 독 쪽(바깥) 방향
+    let d = ((i - 1 + h1 * 0.6) / count) * perim, px, py, nx, ny; // 둘레를 고르게 나누고 조금씩 흩뜨림
     if (d < w) { px = x0 + d; py = y0; nx = 0; ny = -1; }
     else if ((d -= w) < h) { px = x0 + w; py = y0 + d; nx = 1; ny = 0; }
     else if ((d -= h) < w) { px = x0 + w - d; py = y0 + h; nx = 0; ny = 1; }
     else { d -= w; px = x0; py = y0 + h - d; nx = -1; ny = 0; }
-    const depth = h2 * inset; // 가장자리 쪽으로 얼마나 떨어져 있는지 (맵 밖으로는 나가지 않음)
-    const sway = Math.sin(tm * 0.55 + i * 1.7) * 9; // 경계를 따라 천천히 흔들림
-    const bob = Math.cos(tm * 0.45 + i * 2.3) * 7;
-    const tx = -ny, ty = nx; // 경계선 방향
-    const cx = px + nx * (depth + bob) + tx * sway;
-    const cy = py + ny * (depth + bob) + ty * sway;
-    const r = (62 + h3 * 58) * (1 + 0.08 * Math.sin(tm * 0.9 + i * 1.3));
-    if (bigMap && (cx + r < camera.x || cx - r > camera.x + canvas.width / cameraScale || cy + r < camera.y / TILT - 200 || cy - r > (camera.y + canvas.height / cameraScale) / TILT + 200)) continue;
-    ctx.globalAlpha = 0.6 + h4 * 0.4;
-    ctx.drawImage(sprite, cx - r, cy - r, r * 2, r * 2);
+    // 대부분 경계 바로 바깥(독 쪽)에, 일부는 더 깊이. 안전 구역 쪽으로는 거의 넘어오지 않음
+    const depth = 18 + Math.pow(h2, 1.6) * Math.max(0, inset - 18) * 0.85;
+    const sway = Math.sin(tm * 0.4 + i * 1.7) * 14; // 경계를 따라 천천히 흘러감
+    const breathe = Math.sin(tm * 0.55 + i * 2.3) * 6; // 안팎으로 천천히 숨쉬듯
+    const tx = -ny, ty = nx;
+    const cx = px + nx * (depth + breathe) + tx * sway;
+    const cy = py + ny * (depth + breathe) + ty * sway;
+    const r = (52 + h3 * 50) * (1 + 0.07 * Math.sin(tm * 0.8 + i * 1.3));
+    if (cx + r < vx0 || cx - r > vx1 || cy + r < vy0 || cy - r > vy1) continue;
+    const spr = sprites[i % 3];
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(h4 * 6.283 + tm * (h4 < 0.5 ? 0.05 : -0.05)); // 아주 천천히 회전 → 연기가 말리는 느낌
+    ctx.globalAlpha = (0.55 + h4 * 0.45) * (depth < 40 ? 1 : 0.8);
+    ctx.drawImage(spr, -r, -r, r * 2, r * 2);
+    ctx.restore();
   }
-  ctx.globalAlpha = 1;
   ctx.restore();
 
-  // 4) 안전 구역 경계선: 형광 초록 점선이 천천히 흐르는 모양 (독 구역을 한눈에 구분)
+  // 4) 실제 피해 경계: 점선 대신 은은하게 빛나는 얇은 선 (천천히 밝아졌다 어두워짐)
   ctx.save();
-  ctx.shadowColor = 'rgba(140, 255, 120, 0.9)';
-  ctx.shadowBlur = 12;
-  ctx.strokeStyle = 'rgba(190, 255, 150, 0.95)';
-  const edgeW = Math.max(3, 4 / (cameraScale || 1)); // 화면이 축소돼 있어도 화면에서 4px 이상으로 보이게
+  const edgeW = Math.max(1.5, 2.2 / (cameraScale || 1));
   ctx.lineWidth = edgeW;
-  ctx.setLineDash([edgeW * 5, edgeW * 3]);
-  ctx.lineDashOffset = -tm * 20;
-  ctx.strokeRect(x0, y0, w, h);
+  ctx.shadowColor = 'rgba(150, 255, 120, 0.8)';
+  ctx.shadowBlur = 10;
+  ctx.strokeStyle = `rgba(185, 255, 150, ${0.32 + 0.12 * Math.sin(tm * 2.2)})`;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x0, y0, w, h, R); else ctx.rect(x0, y0, w, h);
+  ctx.stroke();
   ctx.restore();
 }
 
