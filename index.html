@@ -867,6 +867,8 @@
   .rank-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rank-score { font-family: var(--font-display); color: var(--sun); white-space: nowrap; }
   .rank-empty { padding: 22px 0; font-size: 14px; line-height: 1.6; color: var(--mute); }
+  #rankingCharSelect { width: 100%; margin: 0 0 10px; padding: 9px 12px; font-size: 15px; color: #fff; background: var(--dusk); border: 3px solid transparent; border-radius: 13px; }
+  #rankingCharSelect:focus { outline: none; border-color: var(--sun); }
   #rankingMe { min-height: 20px; font-size: 14px; color: var(--sun); }
   #rankingMsg { min-height: 18px; font-size: 13px; color: var(--berry); }
 
@@ -1535,7 +1537,8 @@
 <div id="rankingOverlay">
   <div class="panel">
     <h2 class="panel-title">랭킹</h2>
-    <p class="panel-sub">모든 캐릭터의 트로피 총합 기준 · 상위 50명</p>
+    <p class="panel-sub" id="rankingSub">모든 캐릭터의 트로피 총합 기준 · 상위 50명</p>
+    <select id="rankingCharSelect" aria-label="랭킹 기준 선택"></select>
     <div id="rankingList"></div>
     <div id="rankingMe"></div>
     <div id="rankingMsg"></div>
@@ -3000,10 +3003,13 @@ function renderTitleDialog() {
   const t = (currentProfile && currentProfile.titles) || { owned: [], equipped: {} };
   const unlocked = new Set((currentProfile && currentProfile.unlocked) || []);
   const chars = CHARACTERS.filter((c) => unlocked.has(c.id));
-  document.getElementById('titleScroll').innerHTML = t.owned.length === 0
-    ? '<div class="mission-item">아직 얻은 칭호가 없어요. 짭브롤 패스 20단계 보상을 받으면 <b>앙기모찌</b> 칭호를 얻어요!</div>'
+  const lockedHtml = (t.locked && t.locked.length)
+    ? `<div class="mission-item"><b>🔒 아직 못 얻은 칭호</b> · 캐릭터 트로피를 ${t.locked[0].need.toLocaleString()}개 모으면 얻어요<br>${t.locked.map((l) => `<span style="display:block;margin-top:4px;font-size:13px;">${escapeHtml(l.charName)} — <b>${escapeHtml(l.name)}</b> <span style="opacity:.8;">(🏆 ${l.trophies.toLocaleString()}/${l.need.toLocaleString()})</span></span>`).join('')}</div>`
+    : '';
+  document.getElementById('titleScroll').innerHTML = (t.owned.length === 0
+    ? '<div class="mission-item">아직 얻은 칭호가 없어요. 캐릭터 트로피를 1,000개 모으면 그 캐릭터의 칭호를 얻고, 짭브롤 패스 20단계 보상을 받으면 <b>앙기모찌</b> 칭호를 얻어요!</div>'
     : chars.map((c) => `<div class="mission-item title-row"><span>${escapeHtml(c.name)}</span>
-      <select data-title-char="${escapeHtml(c.id)}"><option value="">칭호 없음</option>${t.owned.map((o) => `<option value="${escapeHtml(o.id)}"${t.equipped[c.id] === o.id ? ' selected' : ''}>${escapeHtml(o.name)}</option>`).join('')}</select></div>`).join('');
+      <select data-title-char="${escapeHtml(c.id)}"><option value="">칭호 없음</option>${t.owned.map((o) => `<option value="${escapeHtml(o.id)}"${t.equipped[c.id] === o.id ? ' selected' : ''}>${escapeHtml(o.name)}</option>`).join('')}</select></div>`).join('')) + lockedHtml;
   document.querySelectorAll('#titleScroll select[data-title-char]').forEach((sel) => sel.addEventListener('change', () => {
     sel.disabled = true;
     socket.timeout(8000).emit('setTitle', { characterId: sel.getAttribute('data-title-char'), titleId: sel.value || null }, (err, res) => {
@@ -4461,12 +4467,17 @@ document.addEventListener('keydown', (e) => {
 
 // ===== 랭킹 =====
 // 순위/총합 계산은 전부 서버가 하고, 클라이언트는 받은 목록을 그대로 보여주기만 한다
+function rankingSelectedChar() { return document.getElementById('rankingCharSelect').value || null; } // '' = 전체 트로피 총합
 function loadRanking() {
   const refreshBtn = document.getElementById('rankingRefreshBtn');
   const listEl = document.getElementById('rankingList');
+  const charId = rankingSelectedChar();
+  const charName = charId ? ((CHARACTERS.find((c) => c.id === charId) || {}).name || charId) : null;
+  document.getElementById('rankingSub').textContent = charName ? `${charName}의 트로피 기준 · 상위 50명` : '모든 캐릭터의 트로피 총합 기준 · 상위 50명';
   refreshBtn.disabled = true;
   document.getElementById('rankingMsg').textContent = '';
-  socket.timeout(8000).emit('getRanking', {}, (err, res) => {
+  socket.timeout(8000).emit('getRanking', { characterId: charId }, (err, res) => {
+    if ((res && res.ok ? (res.characterId || null) : charId) !== rankingSelectedChar()) { refreshBtn.disabled = false; return; } // 응답이 오는 사이 다른 캐릭터를 골랐으면 옛 응답은 버림
     refreshBtn.disabled = false;
     if (err || !res) { document.getElementById('rankingMsg').textContent = '서버 응답이 없습니다. 잠시 후 다시 시도해주세요.'; return; }
     if (!res.ok) { document.getElementById('rankingMsg').textContent = res.message || '랭킹을 불러오지 못했습니다.'; return; }
@@ -4477,13 +4488,23 @@ function loadRanking() {
           <span class="rank-name">${escapeHtml(r.name)}${r.isMe ? ' (나)' : ''}</span>
           <span class="rank-score">🏆 ${r.total.toLocaleString()}</span>
         </div>`).join('')
+      : charName ? `<div class="rank-empty">아직 ${escapeHtml(charName)}로 트로피를 얻은 플레이어가 없습니다.<br>${escapeHtml(charName)}로 매치에서 이겨 트로피를 모아보세요!</div>`
       : '<div class="rank-empty">아직 랭킹에 오른 플레이어가 없습니다.<br>매치에서 이겨 트로피를 모아보세요!</div>';
     const me = res.me;
     document.getElementById('rankingMe').textContent = !me ? ''
-      : me.total > 0 ? `내 순위: ${me.rank.toLocaleString()}위 (🏆 ${me.total.toLocaleString()}) · 전체 ${res.players.toLocaleString()}명`
-      : '내 순위: 아직 없음 (트로피를 얻으면 랭킹에 오릅니다)';
+      : me.total > 0 ? `내 순위${charName ? ` (${charName})` : ''}: ${me.rank.toLocaleString()}위 (🏆 ${me.total.toLocaleString()}) · 전체 ${res.players.toLocaleString()}명`
+      : `내 순위${charName ? ` (${charName})` : ''}: 아직 없음 (트로피를 얻으면 랭킹에 오릅니다)`;
   });
 }
+(function fillRankingSelect() { // 첫 항목 = 전체 총합, 이어서 모든 캐릭터
+  const sel = document.getElementById('rankingCharSelect');
+  sel.innerHTML = '<option value="">🏆 전체 (트로피 총합)</option>' + CHARACTERS.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+  sel.addEventListener('change', () => {
+    document.getElementById('rankingList').innerHTML = '<div class="rank-empty">불러오는 중...</div>';
+    document.getElementById('rankingMe').textContent = '';
+    loadRanking();
+  });
+})();
 function openRankingDialog() {
   document.getElementById('rankingList').innerHTML = '<div class="rank-empty">불러오는 중...</div>';
   document.getElementById('rankingMe').textContent = '';
@@ -5956,8 +5977,8 @@ function netApply(m) {
   }
   net.q = m.q;
   const n = m.n;
-  if (m.t) Object.assign(net.top, m.t);
-  if (m.tx) for (const k of m.tx) delete net.top[k];
+  if (m.g) Object.assign(net.top, m.g); // 맨 위 값(게임 종류/독구름 등). 터렛 목록(m.t)과 겹치지 않게 'g' / 'gx' 를 쓴다
+  if (m.gx) for (const k of m.gx) delete net.top[k];
   const state = { serverNow: n, players: {}, bullets: [], effects: [], waterPools: [], turrets: [], bombs: [], chickens: [] };
   Object.assign(state, net.top);
   for (const code in NET_SETS) {
