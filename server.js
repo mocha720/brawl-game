@@ -96,6 +96,7 @@ const MODES = {
 const GAME_MODES = {
   knockout: { name: '녹아우', desc: '1:1은 목표 킬 수를 먼저 채우면 승리. 2:2는 라운드제: 죽으면 그 라운드가 끝날 때까지 부활 못 하고, 상대 팀을 전멸시키면 라운드 승리! 3라운드 중 2번 이기면 승리' },
   gatekeeper: { name: '문지기', desc: '상대 리스폰 근처에 있는 문을 먼저 공격해 파괴하면 승리' },
+  zonekeeper: { name: '자리지기', desc: '맵 중앙의 원을 먼저 밟아 자리를 차지하고, 원 안에서 게이지를 먼저 100%까지 채우면 승리. 자리를 빼앗으려면 원 안에 우리 팀만 있어야 해요' },
   gemgrab: { name: '쨍그랩', desc: '중앙 구멍에서 나오는 보석을 모아 팀 보석 15개 이상을 10초 동안 유지하면 승리' },
 };
 const MODE_VOTE_MS = 8000;        // 게임 종류 투표 시간 (모두 투표하면 바로 끝남)
@@ -166,6 +167,14 @@ const GEM_LAND_MS = 450;       // 보석이 구멍에서 튀어나와 땅에 떨
 const GEM_HOLE_RADIUS = 46;    // 중앙 구멍 반지름
 const GEM_AI_NEAR_WIN = Math.round(GEM_WIN_COUNT * 0.6); // AI: 상대 팀 보석이 이 수 이상이면 '곧 승리'로 보고 적극 추격 (기존 20개 기준 12)
 const GEM_AI_RICH = Math.round(GEM_WIN_COUNT * 0.4);     // AI: 내가 이만큼 들고 있으면 더 조심스럽게 행동 (기존 20개 기준 8)
+// ===== 자리지기 모드 =====
+const ZONE_DIAMETER = 225;            // 중앙 원 지름(px)
+const ZONE_RADIUS = ZONE_DIAMETER / 2;
+const ZONE_GAIN_PCT = 0.4;            // 게이지가 한 번에 차오르는 양(%)
+const ZONE_GAIN_INTERVAL_MS = 500;    // ...이 시간마다 (= 0.5초에 0.4%, 100%까지 약 125초)
+const ZONE_WIN_PCT = 100;             // 먼저 이 게이지에 도달한 팀이 승리
+const ZONE_STEP_EXTRA = 0;            // 원 가장자리 판정 여유(px). 0이면 캐릭터 중심이 원 안에 들어와야 '밟은' 것. 발끝만 닿아도 인정하려면 PLAYER_RADIUS 로 바꾸세요
+const ZONE_MAX_STEP_MS = 200;         // 서버 렉이 있어도 한 틱에 이 시간만큼만 게이지 계산 (한꺼번에 점프하는 것 방지)
 const GEM_MAX_ON_GROUND = 80;  // 바닥에 있는 보석이 이 수 이상이면 새 보석은 잠시 안 나옴 (죽어서 떨어뜨린 보석은 제한 없음)
 let gemIdCounter = 0;
 
@@ -3203,6 +3212,18 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-11-zonekeeper-mode',
+    date: '2026-12-11',
+    tag: 'new',
+    title: '새 게임 모드 [자리지기] 추가!',
+    items: [
+      '매칭이 되면 [녹아우], [문지기], [쨍그랩], [자리지기] 중 어떤 모드로 할지 정해요.',
+      '[자리지기]: 맵 중앙의 큰 원(지름 225px)을 밟고 있으면 우리 팀 게이지가 0.5초에 0.4%씩 차올라요.',
+      '원을 먼저 밟은 팀이 자리를 차지하고, 자리를 차지한 팀만 게이지를 올릴 수 있어요.',
+      '자리를 빼앗으려면 원 안에 우리 팀만 있어야 해요. 먼저 게이지 100%를 채우는 팀이 승리!',
+    ],
+  },
   {
     id: '2026-12-09-gift-event',
     date: '2026-12-09',
@@ -6584,7 +6605,7 @@ function registerAuthHandlers(socket) {
 // AI 연습 대결 정산: 사람이 점수로 이겼을 때만 난이도별 코인 + 고정 트로피(쓴 캐릭터)를 지급한다.
 // 전적(승/패)과 연승, 미션은 기록하지 않으므로 AI 승리는 연승을 올리지도 끊지도 않는다. 졌을 때는 트로피가 깎이지 않는다.
 async function settleAiMatch(match, winnerTeam, reason) {
-  if (reason !== 'scoreLimit' && reason !== 'gateDestroyed' && reason !== 'gemsCollected' && reason !== 'roundsWon' && reason !== 'showdownWon') return; // 모드와 상관없이 정상적으로 승부가 난 경우에만 보상
+  if (reason !== 'scoreLimit' && reason !== 'gateDestroyed' && reason !== 'gemsCollected' && reason !== 'zoneFilled' && reason !== 'roundsWon' && reason !== 'showdownWon') return; // 모드와 상관없이 정상적으로 승부가 난 경우에만 보상
   const diff = aiDifficultyOf(match.aiDifficulty);
   for (const pid in match.players) {
     const p = match.players[pid];
@@ -6633,7 +6654,7 @@ async function settleMatch(match, winnerTeam, reason, leaverId) {
     const p = match.players[pid];
     const won = p.team === winnerTeam;
     // 패배 페널티: 점수로 져서 끝난 매치는 패배한 팀 전원, 중도 이탈로 끝난 매치는 나간 사람만 (남은 팀원은 깎이지 않음)
-    const penalized = !won && (reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'roundsWon' || pid === leaverId);
+    const penalized = !won && (reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'roundsWon' || pid === leaverId);
     try {
       // 연승 계산: 이 매치에서 쓴 캐릭터의 직전 연승 수를 서버 저장소에서 읽는다
       let previousStreak = 0;
@@ -6647,7 +6668,7 @@ async function settleMatch(match, winnerTeam, reason, leaverId) {
       // 승리: 연승 +1 / 페널티 받는 패배: 연승 0 / 페널티 없는 패배(팀원 이탈 등): 연승 유지
       const newStreak = won ? previousStreak + 1 : (penalized ? 0 : null);
       // 미션 진행도 누적 (정상 종료된 매치만). addResult보다 먼저 해서 아래 profileUpdate에 최신 진행도가 담기게 함
-      if (reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'roundsWon') {
+      if (reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'roundsWon') {
         await db.addMissionProgress(key, missionDay(), missionIncrements(won, match.mode, p.score || 0));
         await db.addRepeatProgress(key, repeatIncrements(won, match.mode, p.score || 0)); // 무한 미션도 같은 조건으로 누적
       }
@@ -7082,7 +7103,7 @@ function duoCancelDraftFor(socketId) {
 
 // 경쟁전 점수 정산: 정상 종료는 이긴 사람 +50~100 / 진 사람 -25~50. 중도 이탈로 끝나면 나간 사람은 패배로 감점, 남은 사람은 승리로 점수를 얻는다.
 async function settleRankedMatch(match, winnerTeam, reason, leaverId) {
-  const normalEnd = reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'roundsWon';
+  const normalEnd = reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'roundsWon';
   for (const pid in match.players) {
     const key = match.accounts[pid];
     if (!key) continue;
@@ -7367,6 +7388,74 @@ function flushGems(match) {
   });
 }
 
+// ===== 자리지기 모드 =====
+// 맵 한가운데 지름 225px 원을 '밟고' 있으면 게이지가 0.5초에 0.4%씩 찬다. 원을 먼저 밟은 팀이 자리를 차지하고, 그 팀만 게이지를 올릴 수 있다.
+// 자리를 빼앗으려면 원 안에 '상대 팀만' 있어야 한다 (우리 팀이 한 명이라도 살아서 원 안에 있으면 자리를 지킴). 먼저 100%가 된 팀이 승리.
+function zoneCircle() {
+  return { x: ARENA_WIDTH / 2, y: ARENA_HEIGHT / 2, r: ZONE_RADIUS };
+}
+
+// 원 자리에 있는 벽은 치운다. 원본 맵(MAP_LAYOUTS)은 건드리지 않고 새 배열을 돌려줌
+function carveZone(walls) {
+  const z = zoneCircle();
+  return walls.filter((w) => !circleIntersectsRect(z.x, z.y, z.r + 14, w));
+}
+
+function endZoneMatch(match, winnerTeam) {
+  match.over = true;
+  io.to(match.id).emit('matchOver', {
+    reason: 'zoneFilled',
+    winnerTeam,
+    teamScore: match.teamScore,
+    zoneGauge: { A: Math.round(match.zone.A * 10) / 10, B: Math.round(match.zone.B * 10) / 10 },
+    ...aiOverExtras(match, winnerTeam),
+  });
+  settleMatch(match, winnerTeam, 'zoneFilled');
+  setTimeout(() => endMatch(match.id), MATCH_CLEANUP_DELAY_MS);
+}
+
+// 매 틱: 원 안 인원 계산 -> 점령 팀 갱신 -> 점령 팀 게이지 증가 -> 승리 판정 (자리지기 모드가 아니면 아무것도 안 함)
+function updateZoneKeeper(match, now) {
+  if (match.over || match.gameMode !== 'zonekeeper' || !match.zone) return;
+  const zs = match.zone;
+  if (now < match.startsAt) { zs.lastAt = now; return; } // 대결/카운트다운 동안은 게이지가 안 참
+  const elapsed = Math.min(ZONE_MAX_STEP_MS, Math.max(0, now - (zs.lastAt || now)));
+  zs.lastAt = now;
+
+  const c = zoneCircle();
+  const inside = { A: 0, B: 0 };
+  for (const pid in match.players) {
+    const p = match.players[pid];
+    if (!p.alive || p.isDummy || p.leaping || p.airborneTimeLeft > 0) continue; // 죽었거나 점프(공중) 중이면 밟은 게 아님
+    if (p.team !== 'A' && p.team !== 'B') continue;
+    if (Math.hypot(p.x - c.x, p.y - c.y) <= c.r + ZONE_STEP_EXTRA) inside[p.team] += 1;
+  }
+  zs.inside = inside;
+
+  // 점령: 아무도 없는 자리는 '혼자 먼저 들어온 팀'이 차지. 이미 점령된 자리는 점령 팀이 원 안에 한 명도 없고 상대 팀만 있을 때 빼앗김
+  if (!zs.owner) {
+    if (inside.A > 0 && inside.B === 0) zs.owner = 'A';
+    else if (inside.B > 0 && inside.A === 0) zs.owner = 'B';
+  } else {
+    const other = zs.owner === 'A' ? 'B' : 'A';
+    if (inside[zs.owner] === 0 && inside[other] > 0) zs.owner = other;
+  }
+
+  // 점령 팀이 원 안에 있는 동안만 그 팀 게이지가 참 (상대가 같이 있어도 점령 팀 게이지는 계속 오름)
+  if (zs.owner && inside[zs.owner] > 0) {
+    zs[zs.owner] = Math.min(ZONE_WIN_PCT, zs[zs.owner] + (ZONE_GAIN_PCT * elapsed) / ZONE_GAIN_INTERVAL_MS);
+    if (zs[zs.owner] >= ZONE_WIN_PCT) endZoneMatch(match, zs.owner);
+  }
+}
+
+// 클라이언트에 보낼 현황: o=점령 팀(없으면 null), A/B=게이지(%), n=원 안의 팀별 인원
+function zoneView(match) {
+  if (match.gameMode !== 'zonekeeper' || !match.zone) return undefined;
+  const zs = match.zone;
+  const ins = zs.inside || { A: 0, B: 0 };
+  return { o: zs.owner || null, A: Math.round(zs.A * 10) / 10, B: Math.round(zs.B * 10) / 10, n: { A: ins.A, B: ins.B } };
+}
+
 // 맵 투표 집계: 맵 id -> 득표 수
 function mapVoteCounts(match) {
   const counts = {};
@@ -7492,6 +7581,7 @@ function setupGameModeForMatch(match, chosen) {
   match.gameMode = chosen;
   if (chosen === 'gatekeeper') createGates(match);
   if (chosen === 'gemgrab') match.walls = carveGemHole(match.walls); // 중앙 구멍 자리의 벽은 치움
+  if (chosen === 'zonekeeper') { match.walls = carveZone(match.walls); match.zone = { owner: null, A: 0, B: 0, lastAt: 0, inside: { A: 0, B: 0 } }; } // 자리지기: 중앙 원 자리의 벽은 치우고 게이지 초기화
   match.roundsActive = chosen === 'knockout' && !match.boss && MODES[match.mode].teamSize >= 2; // 녹아우 2:2 는 라운드제
   if (match.roundsActive) { match.round = 1; match.roundWins = { A: 0, B: 0 }; match.roundEnding = false; }
   match.poisonOn = !!match.roundsActive && MODES[match.mode].teamSize === 2; // 독구름은 녹아우 2:2 에서만 (라운드 시작 후 3분)
@@ -7520,6 +7610,8 @@ function modeResultPayload(match, chosen, chosenMap, extra) {
     gemWin: GEM_WIN_COUNT,
     gemHoldMs: GEM_HOLD_MS,
     hole: chosen === 'gemgrab' ? gemHole() : null,
+    zone: chosen === 'zonekeeper' ? zoneCircle() : null, // 자리지기 중앙 원 { x, y, r }
+    zoneWinPct: ZONE_WIN_PCT,
     ...extra,
   };
 }
@@ -9478,6 +9570,7 @@ function startMatch(mode, entries, opts = {}) {
     over: false,
     gameMode: 'knockout',     // 게임 종류: 'knockout'(녹아우) 또는 'gatekeeper'(문지기). 매칭 직후 투표로 바뀔 수 있음 (AI 연습 대결도 투표로 정함)
     gates: null,              // 문지기 모드의 문 { A: gate, B: gate }
+    zone: null,               // 자리지기 모드: { owner, A, B, lastAt, inside } (게이지 %, 점령 팀)
     gems: null,               // 쨍그랩 모드: 바닥에 있는 보석들
     gemNextAt: 0,             // 쨍그랩 모드: 다음 보석이 나올 시각
     gemsDirty: false,         // 쨍그랩 모드: 보석 목록이 바뀌어서 클라이언트에 다시 보내야 하면 true
@@ -13303,6 +13396,15 @@ function runAiBot(match, botId, ai, dt, now) {
       if (sd > 28) { objX = (spot.x - p.x) / sd; objY = (spot.y - p.y) / sd; aimAngle = Math.atan2(spot.y - p.y, spot.x - p.x); }
       wObj = 1;
     }
+  } else if (match.gameMode === 'zonekeeper' && match.zone && objectiveOK) {
+    // 자리지기: 중앙 원으로 가서 원 안에 머무름 (원 안에서는 살짝 좌우로 움직이며 싸움). 점령 팀이 되려면 원 안에 있어야 하므로 항상 중앙이 목표
+    const zc = zoneCircle();
+    const zd = Math.hypot(zc.x - p.x, zc.y - p.y) || 1;
+    if (zd > zc.r * 0.6) { objX = (zc.x - p.x) / zd; objY = (zc.y - p.y) / zd; }
+    else { objX = -((zc.y - p.y) / zd) * ai.strafeDir * 0.5; objY = ((zc.x - p.x) / zd) * ai.strafeDir * 0.5; }
+    wObj = objWeight(0.9);
+    if (mode === 'chase') wObj *= 0.4; // 거의 죽은 적을 쫓는 중에는 마무리 우선
+    if (!target) aimAngle = Math.atan2(zc.y - p.y, zc.x - p.x);
   } else if (match.gameMode === 'showdown' && objectiveOK) {
     // 쏘우다운: 가까운 에너지 드링크를 줍고, 없으면 가장 가까운 상자를 부순다 (적과 싸우는 중에도 목표 쪽으로 나아감)
     const goal = aiPickShowdownGoal(match, p);
@@ -13948,11 +14050,12 @@ function netTopValue(match, now, key) {
     case 'round': return match.roundsActive ? { n: match.round, max: KNOCKOUT_ROUNDS_MAX, toWin: KNOCKOUT_ROUNDS_TO_WIN, A: match.roundWins.A, B: match.roundWins.B } : undefined;
     case 'bossLives': return match.boss ? match.bossLives : undefined;
     case 'gemHold': return gemHoldView(match, now);
+    case 'zone': return zoneView(match);
     case 'poison': return match.poisonOn && !match.over && !match.roundEnding ? { at: match.startsAt + (match.poisonStartMs != null ? match.poisonStartMs : POISON_START_MS), speed: match.poisonSpeed || POISON_SPEED, max: match.poisonMaxInset || POISON_MAX_INSET } : undefined; // 독구름이 나타나는 서버 시각 + 속도 (클라이언트가 서버 시계로 위치를 직접 계산)
     default: return undefined;
   }
 }
-const NET_TOP_KEYS = ['gameMode', 'lockMs', 'round', 'bossLives', 'gemHold', 'poison'];
+const NET_TOP_KEYS = ['gameMode', 'lockMs', 'round', 'bossLives', 'gemHold', 'zone', 'poison'];
 
 // 한 명의 플레이어에게 이번 틱의 변경분을 보낸다.
 function sendDeltaState(match, pid, socket, now, slimCache) {
@@ -14022,6 +14125,7 @@ function gameLoopInner() {
     if (match.boss) updateBoss(match, dt, now); // 보스전: 보스 행동 패턴
     checkGates(match); // 문지기 모드: 문이 부서졌는지 확인
     updateGemGrab(match, now); // 쨍그랩 모드: 보석 생성/획득/승리 판정
+    updateZoneKeeper(match, now); // 자리지기 모드: 중앙 원 점령/게이지/승리 판정
     if (!match.over) flushGems(match);
     if (match.gameMode === 'showdown') { updateShowdown(match, now); flushDrinks(match); } // 쏘우다운: 상자 파괴/드링크 줍기
 
@@ -14046,6 +14150,7 @@ function gameLoopInner() {
         chickens: match.chickens,
         bossLives: match.boss ? match.bossLives : undefined,
         gemHold: gemHoldView(match, now), // 쨍그랩: 팀별 승리까지 남은 유지 시간(ms)
+        zone: zoneView(match), // 자리지기: 점령 팀 + 팀별 게이지
         poison: netTopValue(match, now, 'poison'), // 녹아우 2:2 독구름
       });
     }
