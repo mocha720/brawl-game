@@ -786,6 +786,7 @@
   #gateHud .gem-hold.mine { background: rgba(142, 68, 255, 0.35); color: #f0e0ff; }
   #gateHud .gem-hold.enemy { background: rgba(255, 70, 70, 0.35); color: #ffe0e0; animation: gemHoldBlink 0.8s infinite alternate; }
   @keyframes gemHoldBlink { from { opacity: 1; } to { opacity: 0.55; } }
+  #gateHud .gate-bar.zoneb .gate-bar-fill { transition: width 0.25s linear; } /* 자리지기: 게이지 진행바 (색은 우리 팀=초록, 상대=빨강 공통) */
   #gateHud .gate-bar.gemb .gate-bar-fill { background: linear-gradient(90deg, #c58bff, #8e44ff); } /* 쨍그랩: 팀 보석 진행바는 보라색 */
   #vsCountdown { margin-top: 24px; font-family: var(--font-display); font-size: 64px; line-height: 1; text-shadow: 0 5px 0 var(--ink); }
   @media (max-width: 560px) {
@@ -5209,9 +5210,10 @@ let matchMode = '1v1';  // 'matchFound'에서 서버가 알려주는 실제 매�
 let matchWinScore = 5;  // 팀이 승리하는 데 필요한 누적 킬 수. matchFound에서 갱신됨
 let matchGameMode = 'knockout'; // 게임 종류: 'knockout'(녹아우) / 'gatekeeper'(문지기). 투표 결과(modeVoteResult)와 매 상태(state)로 갱신됨
 let voteState = null;           // 매칭 직후 게임 모드 투표 진행 상태 { resolved, myVote, counts }
-const GAME_MODE_NAMES = { knockout: '녹아우', gatekeeper: '문지기', gemgrab: '쨍그랩' };
+const GAME_MODE_NAMES = { knockout: '녹아우', gatekeeper: '문지기', gemgrab: '쨍그랩', zonekeeper: '자리지기' };
 let matchRounds = null;     // 녹아우 2:2·3:3 라운드제면 { max, toWin }. modeVoteResult 로 알려줌 (아니면 null)
 // 쨍그랩 모드: 중앙 구멍에서 5초마다 나오는 보라색 보석. 서버가 바뀔 때만 'gems' 이벤트로 목록을 보내준다
+let matchZone = null;       // 자리지기 모드: 중앙 원 { x, y, r } (modeVoteResult 로 알려줌)
 let matchGemHoldMs = 10000; // 보석을 matchGemWin개 이상 가진 채 이 시간 동안 유지해야 승리
 let matchGemWin = 15;   // 팀 보석이 이 수가 되면 승리 (modeVoteResult 로 서버가 알려줌)
 let matchHole = null;   // 중앙 구멍 { x, y, r }
@@ -5339,6 +5341,7 @@ function showVersusScreen(data) {
       cdEl.textContent = 'START!';
       if (matchGameMode === 'showdown' && joined) showStartBanner('🥤 상자를 부수고 에너지 드링크를 모아 마지막까지 살아남으세요!');
       if (matchGameMode === 'gatekeeper' && joined) showStartBanner('문을 지키고, 상대를 쥑이뿌세요!!'); // 문지기 모드 시작 안내
+      if (matchGameMode === 'zonekeeper' && joined) showStartBanner('중앙 원을 먼저 차지하고, 게이지 100%를 먼저 채우세요!'); // 자리지기 모드 시작 안내
       if (matchGameMode === 'gemgrab' && joined) showStartBanner(`보라색 보석 ${matchGemWin}개 이상을 ${Math.round(matchGemHoldMs / 1000)}초 동안 유지하세요!`); // 쨍그랩 모드 시작 안내
       if (matchGameMode === 'boss' && joined) showStartBanner(`👹 ${matchBossInfo ? matchBossInfo.name : '보스'}를 쓰러뜨리세요! 목숨은 ${matchLives}개!`); // 보스전 시작 안내
       if (matchGameMode === 'knockout' && matchRounds && joined) showStartBanner(`⚔ 라운드 1 시작! 죽으면 이번 라운드가 끝날 때까지 부활 못 해요 (${matchRounds.max}라운드 중 ${matchRounds.toWin}승)`); // 녹아우 라운드제 안내
@@ -5372,7 +5375,7 @@ function setupVoteUi(vote) {
     el.innerHTML = '';
     return;
   }
-  voteState = { resolved: false, myVote: null, counts: { knockout: 0, gatekeeper: 0, gemgrab: 0 }, options: vote.options || [], mapOptions: vote.maps || [], myMapVote: null, mapCounts: {} };
+  voteState = { resolved: false, myVote: null, counts: { knockout: 0, gatekeeper: 0, gemgrab: 0, zonekeeper: 0 }, options: vote.options || [], mapOptions: vote.maps || [], myMapVote: null, mapCounts: {} };
   el.classList.add('open');
   renderVoteUi();
 }
@@ -5477,6 +5480,7 @@ socket.on('modeVoteResult', (data) => {
   matchGemWin = data.gemWin || 15;
   matchGemHoldMs = data.gemHoldMs || 10000;
   matchHole = data.hole || null;
+  matchZone = data.zone || null;
   matchRounds = data.rounds || null;
   // 투표로 정해진 맵으로 교체: 벽/덤불을 바꾸고, 서버가 옮겨준 새 스폰 위치로 내 위치도 다시 맞춘다
   if (data.walls) WALLS = data.walls;
@@ -5511,6 +5515,7 @@ function updateGateHud(state) {
         return `🥤 쏘우다운 — 남은 인원 ${ps.length}명 · 내 드링크 ${(me0 && me0.drinks) || 0}개${poisonTxt}`;
       })()
     : mode === 'gatekeeper' ? '🚪 문지기 — 상대 문을 먼저 부수면 승리!'
+    : mode === 'zonekeeper' ? '⭕ 자리지기 — 중앙 원을 차지하고 게이지 100%를 먼저 채우면 승리!'
     : mode === 'gemgrab' ? `💎 쨍그랩 — 팀 보석 ${matchGemWin}개 이상을 ${Math.round(matchGemHoldMs / 1000)}초 유지하면 승리!`
     : mode === 'boss' ? `👹 보스전 — 보스를 쓰러뜨리세요! (목숨 ${matchLives}개)`
     : (mode === 'knockout' && state.round) ? `⚔ 녹아우 — ${state.round.n}라운드 / 먼저 ${state.round.toWin}승 (우리 ${state.round[myTeam] || 0} : ${state.round[myTeam === 'A' ? 'B' : 'A'] || 0} 상대)`
@@ -5528,6 +5533,15 @@ function updateGateHud(state) {
     const myLeft = hold[myTeam], enLeft = hold[enemyTeam];
     if (myLeft != null) html += `<div class="gem-hold mine">⏱ 우리 팀이 보석을 지키는 중! ${(myLeft / 1000).toFixed(1)}초 뒤 승리</div>`;
     if (enLeft != null) html += `<div class="gem-hold enemy">⚠ 상대 팀이 보석을 지키는 중! ${(enLeft / 1000).toFixed(1)}초 뒤 패배 — 보석 든 적을 쓰러뜨리세요!</div>`;
+  }
+  if (mode === 'zonekeeper') {
+    const zs = state.zone || { o: null, A: 0, B: 0, n: { A: 0, B: 0 } };
+    const enemyTeam = myTeam === 'A' ? 'B' : 'A';
+    const zbar = (v, label, cls) => { const pct = Math.max(0, Math.min(100, v || 0)); return `<div class="gate-bar ${cls} zoneb"><div class="gate-bar-label"><span>${label}</span><span>⭕ ${pct.toFixed(1)}%</span></div><div class="gate-bar-track"><div class="gate-bar-fill" style="width:${pct}%"></div></div></div>`; };
+    html += `<div class="gate-bars">${zbar(zs[myTeam], '우리 팀', 'mine')}${zbar(zs[enemyTeam], '상대 팀', 'enemy')}</div>`;
+    if (zs.o === myTeam) html += `<div class="gem-hold mine">🟢 우리 팀이 자리를 차지했어요! 원 안에서 게이지가 차올라요</div>`;
+    else if (zs.o === enemyTeam) html += `<div class="gem-hold enemy">🔴 상대 팀이 자리를 차지했어요 — 원 안에 우리 팀만 남기면 자리를 빼앗아요!</div>`;
+    else html += `<div class="gem-hold" style="background:rgba(0,0,0,0.4)">⚪ 아직 아무도 자리를 차지하지 못했어요 — 먼저 원을 밟으세요!</div>`;
   }
   if (mode === 'boss') { // 보스 체력바 + 남은 목숨
     const bossC = (state.chickens || []).find((c) => c.boss);
@@ -5568,7 +5582,7 @@ socket.on('matchFound', (data) => {
   matchLives = data.lives || 0;
   matchGameMode = data.gameMode || 'knockout';
   matchRounds = null; // 라운드제 여부는 투표 결과(modeVoteResult)에서 다시 정해짐
-  matchHole = null; gemList = []; gemNextAt = 0; prevMyGems = 0; // 쨍그랩 상태 초기화
+  matchHole = null; matchZone = null; gemList = []; gemNextAt = 0; prevMyGems = 0; // 쨍그랩 상태 초기화
   drinkList = []; for (const k in drinkSeen) delete drinkSeen[k]; camFollow = null; // 쏘우다운 상태 초기화
   for (const k in gemSeen) delete gemSeen[k];
   ARENA_WIDTH = data.arena.width;
@@ -5703,6 +5717,10 @@ socket.on('matchOver', (data) => {
     titleEl.textContent = iWon ? '상대가 나갔습니다' : '매치 종료';
     titleEl.classList.add(iWon ? 'win' : 'lose');
     descEl.textContent = '상대방의 연결이 끊어져 매치가 종료되었습니다.';
+  } else if (data.reason === 'zoneFilled') {
+    titleEl.textContent = iWon ? '승리!' : '패배';
+    titleEl.classList.add(iWon ? 'win' : 'lose');
+    descEl.textContent = iWon ? '⭕ 중앙 원을 지켜 게이지 100%를 먼저 채웠어요!' : '⭕ 상대 팀이 게이지 100%를 먼저 채웠어요...';
   } else if (data.reason === 'gemsCollected') {
     titleEl.textContent = iWon ? '승리!' : '패배';
     titleEl.classList.add(iWon ? 'win' : 'lose');
@@ -16766,6 +16784,41 @@ function drawGemShape(cx, cy, s) {
 }
 
 
+// ===== 자리지기 모드 그리기 =====
+// 맵 한가운데의 큰 원. 아무도 차지 못했으면 회색 점선, 우리 팀이 차지했으면 초록, 상대가 차지했으면 빨강. 양 팀이 같이 들어가 있으면 빠르게 깜빡임.
+// 바깥 테두리 호는 점령 팀의 게이지(0~100%)
+function drawZoneCircle() {
+  const z = matchZone || { x: ARENA_WIDTH / 2, y: ARENA_HEIGHT / 2, r: 112.5 };
+  const st = (typeof latestState !== 'undefined' && latestState && latestState.zone) || { o: null, A: 0, B: 0, n: { A: 0, B: 0 } };
+  const now = Date.now();
+  const mineOwned = !!st.o && st.o === myTeam;
+  const enemyOwned = !!st.o && st.o !== myTeam;
+  const rgb = mineOwned ? '46,204,113' : enemyOwned ? '231,76,60' : '200,200,215';
+  const contested = !!(st.n && st.n.A > 0 && st.n.B > 0);
+  const pulse = 0.5 + 0.5 * Math.sin(now / (contested ? 140 : 380));
+  ctx.save();
+  ctx.translate(z.x, z.y);
+  ctx.beginPath();
+  ctx.arc(0, 0, z.r, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(${rgb}, ${0.16 + 0.1 * pulse})`;
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = `rgba(${rgb}, ${0.7 + 0.25 * pulse})`;
+  if (!st.o) ctx.setLineDash([14, 10]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if (st.o) {
+    const g = Math.max(0, Math.min(100, st[st.o] || 0)) / 100;
+    ctx.beginPath();
+    ctx.arc(0, 0, z.r + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g);
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = `rgba(${rgb}, 0.95)`;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // 맵 한가운데의 구멍: 어두운 구덩이 + 보라빛 가장자리. 가장자리 호가 차오르다가 가득 차면 보석이 튀어나옴
 function drawGemHole() {
   const hole = matchHole || { x: ARENA_WIDTH / 2, y: ARENA_HEIGHT / 2, r: 46 };
@@ -17734,6 +17787,7 @@ function render() {
   drawWaterBodies(); // 물 지형 (바닥 바로 위, 덤불/벽보다 아래)
   drawBushes(); // 덤불 바닥(납작한 부분). 솟아오른 잎은 아래에서 깊이 순서대로 그림
   drawPoison(); // 녹아우 2:2: 라운드 시작 3분 뒤 맵 가장자리에서 밀려오는 독구름 (바닥 위, 플레이어/벽보다 아래)
+  if (matchGameMode === 'zonekeeper') drawZoneCircle(); // 자리지기: 중앙 점령 원 (플레이어보다 아래에 그림)
   if (matchGameMode === 'gemgrab') { drawGemHole(); drawGems(); } // 쨍그랩: 중앙 구멍과 바닥의 보석 (플레이어보다 아래에 그림)
 
   const poolsArr = Array.isArray(latestState.waterPools) ? latestState.waterPools : [];
