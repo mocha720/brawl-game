@@ -9395,6 +9395,12 @@ function startShowdownMatch(entries, opts = {}) {
     match.aiTrophies = Math.max(0, Number(opts.aiTrophies) || 0); // AI 난이도 기준: 플레이어가 고른 캐릭터의 트로피
     match.ai = true;
     match.aiBots = {};
+  } else if (entries.some((e) => e.isBot)) {
+    // 사람과 하는 쏘우다운인데 개발자가 '나머지는 AI로 채우기'를 눌러 AI가 섞인 경우.
+    // match.ai 는 켜지 않는다 → 사람들은 평소처럼 순위별 트로피 정산을 받고, AI는 정산에서 빠진다 (finalizeShowdownPlayer 가 봇을 건너뜀)
+    match.aiFilled = true;
+    match.aiTrophies = Math.max(0, Number(opts.aiTrophies) || 0); // AI 실력 기준: 참가한 사람들의 평균 트로피
+    match.aiBots = {};
   }
   matches[matchId] = match;
 
@@ -9597,9 +9603,38 @@ function broadcastQueueStatus(mode) {
   const needed = mode === 'ranked' ? 2 : MODES[mode].size;
   list.forEach((q) => {
     if (q.socket.connected) {
-      q.socket.emit('queueUpdate', { mode, waiting: list.length, needed });
+      // canFillAi: 쏘우다운 대기열에 사람이 2명 이상이고, 이 사람이 개발자 계정이면 '나머지는 AI로 채우기' 버튼을 보여준다 (실제 권한 검사는 showdownFillAi 에서 다시 함)
+      const canFillAi = mode === 'showdown' && list.length >= SHOWDOWN_FILL_AI_MIN_HUMANS && q.socket.data.userKey === ADMIN_KEY;
+      q.socket.emit('queueUpdate', { mode, waiting: list.length, needed, canFillAi });
     }
   });
+}
+
+// ===== 🤖 쏘우다운: 나머지는 AI로 채우기 (개발자 전용) =====
+// 사람과 하는 쏘우다운 대기열에 사람이 2명 이상 모였을 때, 개발자(ADMIN_USERNAME, 기본 IQ1972)가 버튼을 누르면
+// 모여 있는 사람들(최대 5명) + 모자란 자리는 AI로 채워서 바로 시작한다. 사람들의 트로피 정산은 평소 쏘우다운과 똑같이 순위로 한다.
+const SHOWDOWN_FILL_AI_MIN_HUMANS = 2;
+function startShowdownWithAiFill() {
+  const size = MODES.showdown.size;
+  queues.showdown = queues.showdown.filter((q) => q.socket.connected);
+  if (queues.showdown.length < SHOWDOWN_FILL_AI_MIN_HUMANS) return { ok: false, message: `사람이 ${SHOWDOWN_FILL_AI_MIN_HUMANS}명 이상 모여야 AI로 채울 수 있어요.` };
+  const humans = queues.showdown.splice(0, size);
+  const usedChars = new Set(humans.map((h) => h.characterId));
+  const ids = Object.keys(CHARACTERS);
+  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  const pool = ids.filter((id) => !usedChars.has(id)).concat(ids.filter((id) => usedChars.has(id))); // 사람과 캐릭터가 겹치지 않게 먼저 뽑음
+  const avgLevel = Math.max(1, Math.round(humans.reduce((s, h) => s + (h.level || 1), 0) / humans.length));
+  const avgTrophies = Math.round(humans.reduce((s, h) => s + (h.trophies || 0), 0) / humans.length);
+  const entries = humans.slice();
+  for (let i = 0; entries.length < size; i++) {
+    const botCharId = pool[i % pool.length];
+    aiBotCounter += 1;
+    const botSocket = createBotSocket(`ai_${aiBotCounter}`);
+    entries.push({ socket: botSocket, name: `AI ${CHARACTERS[botCharId].name}`, characterId: botCharId, userKey: null, trophies: 0, level: avgLevel, isBot: true, hyper: !!CHARACTERS[botCharId].hyper, gear: randomAiGear(botCharId) });
+  }
+  startShowdownMatch(entries, { aiTrophies: avgTrophies });
+  broadcastQueueStatus('showdown'); // 대기열에 남은 사람(6명 이상이었던 경우)에게 인원 갱신
+  return { ok: true, humans: humans.length, bots: size - humans.length };
 }
 
 // 현재 서버에 접속 중인 전체 인원 수를 모든 클라이언트에게 알림 (매칭 대기와 무관하게 항상 표시됨)
@@ -9943,6 +9978,17 @@ io.on('connection', (socket) => {
     broadcastQueueStatus(mode);
 
     tryMatchmaking(mode);
+  });
+
+  // 개발자 전용: 쏘우다운 대기열의 사람들 + 나머지 AI로 바로 시작
+  socket.on('showdownFillAi', (data, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    if (!socket.data.userKey || socket.data.userKey !== ADMIN_KEY) return reply({ ok: false, message: '권한이 없습니다.' });
+    if (serverPause.on) return reply({ ok: false, message: serverPause.message });
+    if (!queues.showdown.some((q) => q.socket.id === socket.id)) return reply({ ok: false, message: '쏘우다운 대기열에 있을 때만 사용할 수 있어요.' });
+    const r = startShowdownWithAiFill();
+    console.log('[관리자] 쏘우다운 AI 채우기', r);
+    reply(r);
   });
 
   socket.on('cancelFindMatch', () => {
