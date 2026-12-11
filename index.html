@@ -816,7 +816,9 @@
   .pass-bar > div { height: 100%; background: var(--sun); border-radius: 999px; }
   .pass-btns { display: flex; gap: 8px; }
   .pass-btns .btn { flex: 1; }
-  .vs-title { margin-top: 2px; font-size: 12px; font-weight: 800; color: #ffd34e; text-shadow: 0 0 6px rgba(255,211,78,.5); }
+  /* 대결 화면의 칭호 배지 (위쪽 '상대가 정해졌습니다!' 제목의 .vs-title 과 이름이 겹쳐 제목까지 작아지던 문제도 함께 해결) */
+  .vs-player-title { display: inline-block; margin: 6px auto 2px; padding: 3px 12px; font-family: var(--font-display); font-size: 20px; line-height: 1.25; font-weight: 800; color: #ffd34e; background: rgba(255,211,78,.12); border: 2px solid rgba(255,211,78,.55); border-radius: 999px; text-shadow: 0 0 8px rgba(255,211,78,.6), 0 2px 0 var(--ink); word-break: keep-all; }
+  @media (max-width: 600px) { .vs-player-title { font-size: 17px; padding: 2px 10px; } }
   .title-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .title-row select { max-width: 55%; min-height: 34px; padding: 4px 8px; font-size: 14px; color: #fff; background: #13152f; border: 2px solid var(--lift); border-radius: 10px; }
   .mission-item.done { border-color: var(--sun); }
@@ -5284,7 +5286,7 @@ function vsCardHtml(r, isMe, side) {
   return `<div class="vs-card ${side}">
     <div class="vs-avatar" style="background:${color}">${escapeHtml((r.characterName || (ch && ch.name) || '?').slice(0, 1))}</div>
     <div class="vs-name">${escapeHtml(r.name)}${isMe ? ' (나)' : ''}</div>
-    ${r.title ? `<div class="vs-title">『${escapeHtml(r.title)}』</div>` : ''}
+    ${r.title ? `<div class="vs-player-title">『${escapeHtml(r.title)}』</div>` : ''}
     <div class="vs-char">${escapeHtml(r.characterName || (ch && ch.name) || '')}</div>
     ${r.boss ? `<div class="vs-trophy">👹 오늘의 보스</div>` : r.ai
       ? `<div class="vs-trophy">🤖 AI 상대 · Lv.${r.level || 1}</div>`
