@@ -2736,11 +2736,13 @@ function peperoView(u) {
 // 구매한 칭호/스킨은 이벤트가 끝나도 계속 쓸 수 있다. (상점은 endsAt 이후 닫힘)
 // 끝내려면: enabled 를 false 로 바꾸거나 endsAt 을 바꾸고 재배포. 가격/품목은 아래 표만 고치면 된다. (id 는 한 번 정하면 바꾸지 말 것)
 const XMAS_EVENT = { id: 'xmas_2026', enabled: true, endsAt: new Date('2026-12-31T23:59:59+09:00').getTime() };
-const XMAS_DAILY_SNOW = 200; // 하루에 받는 눈꽃 (12/12~12/31 매일 받으면 총 4,000개 = 아래 품목을 전부 살 수 있는 양)
+const XMAS_DAILY_SNOW = 200; // 하루에 받는 눈꽃 (12/12~12/31 매일 받으면 총 4,000개. 히든 스킨 3종(각 2,500)을 다 사려면 AI 쏘우다운 뽑기권 등으로 눈꽃을 더 모아야 함)
 const XMAS_ITEMS = [
   { id: 'xmas_item_merry', kind: 'title', refId: 'xmas_merry', price: 500 },
   { id: 'xmas_item_snow', kind: 'title', refId: 'xmas_snow', price: 1000 },
   { id: 'xmas_item_cookie', kind: 'skin', refId: 'byeongitong_cookie', price: 2500 },
+  { id: 'xmas_item_rudolph', kind: 'skin', refId: 'gwari_rudolph', price: 2500 },
+  { id: 'xmas_item_santa', kind: 'skin', refId: 'mocha_santa', price: 2500 },
 ];
 function xmasActive() { return !!XMAS_EVENT.enabled && (!XMAS_EVENT.endsAt || Date.now() < XMAS_EVENT.endsAt); }
 function xmasDayKey() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); } // 한국 시간 기준 오늘 날짜 (YYYY-MM-DD)
@@ -3038,6 +3040,32 @@ const SKINS = {
     // chili(궁극기 발사체)를 타이어로, dash(기본공격 돌진 연출)를 자동차 질주로 바꿈. 피해/속도/사거리/돌진 거리는 그대로
     visuals: { chili: 'tire', dash: 'carDash' },
   },
+  mocha_santa: {
+    id: 'mocha_santa',
+    characterId: 'mocha',
+    name: '산타',
+    price: null,
+    eventOnly: true, // 🎄 크리스마스 이벤트 상점에서 눈꽃으로만 살 수 있음 (코인/보석 상점에는 안 나옴)
+    tier: 'hidden',  // 히든 등급
+    desc: '[히든] 겉모습이 산타클로스로 변해요! 빨간 옷에 하얀 수염, 방울 달린 산타 모자를 쓴 모카가 기본공격으로 단검 대신 산타 주먹 펀치를 날리고, 궁극기 도약 강습은 착지 지점에서 커다란 선물 상자가 펑 터지며 선물이 사방으로 흩어져요. 하이퍼 차지가 발동되면 선물 비와 황금 빛기둥, 사탕 지팡이 소용돌이가 펼쳐지는 화려한 연출이 나와요. (외형만 바뀌고 성능은 그대로예요)',
+    // stab(기본공격 찌르기 연출)을 산타 주먹으로, leapLand(궁극기 착지 연출)를 선물 폭발로 바꿈. 하이퍼 차지 발동 중에는 황금 주먹/황금 선물 폭발(hyperVisuals)로 바뀜.
+    // 겉모습/하이퍼 오라/발동 연출은 클라이언트의 스킨 외형(SKIN_LOOKS)이 담당. 피해/범위/사거리/점프 거리는 그대로
+    visuals: { stab: 'santaPunch', leapLand: 'giftBlast' },
+    hyperVisuals: { stab: 'santaPunchHyper', leapLand: 'giftBlastHyper' },
+  },
+  gwari_rudolph: {
+    id: 'gwari_rudolph',
+    characterId: 'gwari',
+    name: '루돌프',
+    price: null,
+    eventOnly: true, // 🎄 크리스마스 이벤트 상점에서 눈꽃으로만 살 수 있음 (코인/보석 상점에는 안 나옴)
+    tier: 'hidden',  // 히든 등급
+    desc: '[히든] 겉모습이 반짝이는 빨간 코의 루돌프로 변해요! 기본공격 돌진을 하면 뒤에서 산타의 썰매가 따라붙고, 궁극기는 고추 대신 알록달록한 선물 상자가 연사돼요. 하이퍼 차지가 발동되면 하늘로 솟는 황금 빛기둥과 황금 썰매, 오로라와 선물 폭죽이 터지는 화려한 연출이 펼쳐져요. (외형만 바뀌고 성능은 그대로예요)',
+    // chili(궁극기 발사체)를 선물 상자로, dash(기본공격 돌진 연출)를 산타 썰매로 바꿈. 하이퍼 차지 발동 중에는 황금 선물 상자/황금 썰매(hyperVisuals)로 바뀜.
+    // 겉모습/하이퍼 오라/발동 연출은 클라이언트의 스킨 외형(SKIN_LOOKS)이 담당. 피해/속도/사거리/돌진 거리는 그대로
+    visuals: { chili: 'giftBox', dash: 'sleighDash' },
+    hyperVisuals: { chili: 'giftBoxHyper', dash: 'sleighDashHyper' },
+  },
   yeoddongi_gigachanne: {
     id: 'yeoddongi_gigachanne',
     characterId: 'yeoddongi',
@@ -3295,6 +3323,34 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-12-mocha-santa',
+    date: '2026-12-12',
+    tag: 'new',
+    title: '🎅 모카 히든 스킨 「산타」 추가!',
+    items: [
+      '🎄 크리스마스 이벤트 상점에서 눈꽃 2,500개로 히든 등급 모카 스킨 「산타」를 살 수 있어요. (모카를 잠금해제해야 살 수 있어요)',
+      '겉모습이 빨간 옷과 하얀 수염, 방울 달린 모자를 쓴 산타로 바뀌어요.',
+      '기본공격은 단검 대신 산타 주먹 펀치가 나가요.',
+      '궁극기를 쓰면 착지 지점에 커다란 선물 상자가 떨어져 펑 터지며 선물이 사방으로 흩어져요.',
+      '하이퍼 차지가 발동되면 선물 비, 황금 빛기둥, 사탕 지팡이 소용돌이가 펼쳐지고, 주먹과 선물 폭발이 황금빛으로 바뀌어요.',
+      '(외형만 바뀌고 성능은 그대로예요)',
+    ],
+  },
+  {
+    id: '2026-12-12-gwari-rudolph',
+    date: '2026-12-12',
+    tag: 'new',
+    title: '🦌 꽈리 히든 스킨 「루돌프」 추가!',
+    items: [
+      '🎄 크리스마스 이벤트 상점에서 눈꽃 2,500개로 히든 등급 꽈리 스킨 「루돌프」를 살 수 있어요. (꽈리를 잠금해제해야 살 수 있어요)',
+      '겉모습이 반짝이는 빨간 코의 루돌프로 바뀌어요.',
+      '기본공격 돌진 박치기를 하면 뒤에서 산타의 썰매가 따라붙어요.',
+      '궁극기는 고추 대신 알록달록한 선물 상자가 연사돼요.',
+      '하이퍼 차지가 발동되면 황금 빛기둥, 황금 썰매, 오로라, 선물 폭죽이 터지는 화려한 연출이 나와요.',
+      '(외형만 바뀌고 성능은 그대로예요)',
+    ],
+  },
   {
     id: '2026-12-12-xmas-event',
     date: '2026-12-12',
@@ -10982,7 +11038,13 @@ function registerGameplayHandlers(socket) {
       p.dashTimeLeft = p.basic.duration * hyperDashMult;
       p.dashTotal = p.dashTimeLeft; // 돌진 속도 곡선(처음 빠르고 점점 느려짐)을 계산하기 위한 전체 시간
       p.dashHitIds = []; // 이번 돌진에서 이미 맞힌 대상 (관통 돌진이 같은 적을 두 번 때리지 않도록)
-      if (skinVisual(p, 'dash') === 'carDash') {
+      const dashSkinVisual = skinVisual(p, 'dash');
+      if (dashSkinVisual === 'sleighDash' || dashSkinVisual === 'sleighDashHyper') {
+        // 루돌프 스킨: 돌진하는 동안 산타의 썰매가 뒤에서 따라붙는 연출 (연출만, 성능은 그대로). 하이퍼 차지 발동 중이면 황금 썰매
+        effectIdCounter += 1;
+        match.effects.push({ id: effectIdCounter, type: 'sleighDash', ownerId: p.id, x: p.x, y: p.y, angle: p.angle, dist: Math.round(p.basic.speed * p.basic.duration * hyperDashMult), hyper: dashSkinVisual === 'sleighDashHyper', life: 1.1, maxLife: 1.1 });
+      }
+      if (dashSkinVisual === 'carDash') {
         // 자동차 스킨: 타이어 자국/불꽃/먼지를 그리는 돌진 연출 (연출만, 성능은 그대로)
         effectIdCounter += 1;
         match.effects.push({ id: effectIdCounter, type: 'carDash', ownerId: p.id, x: p.x, y: p.y, angle: p.angle, dist: Math.round(p.basic.speed * p.basic.duration * hyperDashMult), life: 0.8, maxLife: 0.8 });
@@ -11394,7 +11456,9 @@ function registerGameplayHandlers(socket) {
     p.hyperCharge = 0;
     if (p.buffyHyperWallPass) p.wallPassUntil = Math.max(p.wallPassUntil || 0, p.hyperUntil); // 버피(하이퍼차지, 중간): 발동 중 벽 통과 (끝날 때 벽 안이면 서버가 밖으로 옮겨줌)
     effectIdCounter += 1;
-    match.effects.push({ id: effectIdCounter, type: 'hyperActivate', ownerId: p.id, x: p.x, y: p.y, radius: PLAYER_RADIUS * 3.2, life: 0.7, maxLife: 0.7 }); // 발동 순간 보랏빛 폭발 연출
+    // 발동 순간 보랏빛 폭발 연출. 꽈리 루돌프 스킨은 황금 빛기둥/썰매/선물 폭죽/"메리 크리스마스!" 글자가 나오는 전용 연출(더 길게 1.6초)
+    const hyperFxSkin = (p.skin === 'gwari_rudolph' || p.skin === 'mocha_santa') ? p.skin : null;
+    match.effects.push({ id: effectIdCounter, type: 'hyperActivate', ownerId: p.id, x: p.x, y: p.y, radius: PLAYER_RADIUS * 3.2, skin: hyperFxSkin, life: hyperFxSkin ? 1.6 : 0.7, maxLife: hyperFxSkin ? 1.6 : 0.7 });
   });
 
   // 궁극기 발사 요청 (게이지가 100%일 때만 발동)
@@ -11982,7 +12046,7 @@ function updateMatch(match, dt, now) {
     effectIdCounter += 1;
     const landSkinVisual = skinVisual(p, 'leapLand'); // 스킨이 있으면 착지 연출이 바뀜 (모카 섀도우). 스킨이 없으면 'leapLand' 그대로라서 기본 연출
     const landVisual = landSkinVisual !== 'leapLand' ? landSkinVisual : (p.leapStun > 0 ? 'shoot' : undefined);
-    const landLife = landVisual === 'devilBlast' ? 0.85 : landVisual === 'chefLand' ? 0.95 : (landVisual === 'goldenBlast' ? 0.9 : (landVisual === 'shoot' ? 0.6 : (landVisual ? 0.7 : EFFECT_LIFETIME)));
+    const landLife = landVisual === 'giftBlastHyper' ? 1.6 : landVisual === 'giftBlast' ? 1.0 : landVisual === 'devilBlast' ? 0.85 : landVisual === 'chefLand' ? 0.95 : (landVisual === 'goldenBlast' ? 0.9 : (landVisual === 'shoot' ? 0.6 : (landVisual ? 0.7 : EFFECT_LIFETIME)));
     match.effects.push({ id: effectIdCounter, type: 'leapLand', visual: landVisual, x: p.x, y: p.y, radius: p.leapRadius, life: landLife, maxLife: landVisual ? landLife : undefined });
 
     let landedHit = false; // 이번 착지로 적을 한 명이라도 맞혔는지
