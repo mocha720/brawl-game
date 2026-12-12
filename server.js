@@ -170,8 +170,8 @@ const GEM_AI_RICH = Math.round(GEM_WIN_COUNT * 0.4);     // AI: 내가 이만큼
 // ===== 자리지기 모드 =====
 const ZONE_DIAMETER = 225;            // 중앙 원 지름(px)
 const ZONE_RADIUS = ZONE_DIAMETER / 2;
-const ZONE_GAIN_PCT = 0.4;            // 게이지가 한 번에 차오르는 양(%)
-const ZONE_GAIN_INTERVAL_MS = 500;    // ...이 시간마다 (= 0.5초에 0.4%, 100%까지 약 125초)
+const ZONE_GAIN_PCT = 0.8;            // 게이지가 한 번에 차오르는 양(%) (처음 0.4 → 2배)
+const ZONE_GAIN_INTERVAL_MS = 500;    // ...이 시간마다 (= 0.5초에 0.8%, 100%까지 약 62.5초)
 const ZONE_WIN_PCT = 100;             // 먼저 이 게이지에 도달한 팀이 승리
 const ZONE_STEP_EXTRA = 0;            // 원 가장자리 판정 여유(px). 0이면 캐릭터 중심이 원 안에 들어와야 '밟은' 것. 발끝만 닿아도 인정하려면 PLAYER_RADIUS 로 바꾸세요
 const ZONE_MAX_STEP_MS = 200;         // 서버 렉이 있어도 한 틱에 이 시간만큼만 게이지 계산 (한꺼번에 점프하는 것 방지)
@@ -2313,6 +2313,14 @@ const STAR_POWER_CATALOG = [
   //  basicHitSlowMult/basicHitSlowSec: 기본공격에 맞은 적의 이동속도 배율/지속시간(초) / nonCharDamageMult: 캐릭터가 아닌 대상(상자·문·터렛·닭 등)에게 주는 피해 배율
   { id: 'jungan_star1', charId: 'jungan', slot: 1, name: '둔화의 손길', desc: '기본공격에 맞은 적의 이동속도가 1초 동안 15% 감소', effect: { basicHitSlowMult: 0.85, basicHitSlowSec: 1 } },
   { id: 'jungan_star2', charId: 'jungan', slot: 2, name: '파괴 본능', desc: '캐릭터가 아닌 대상(상자, 문, 터렛, 닭 등)에게 주는 피해 50% 증가', effect: { nonCharDamageMult: 1.5 } },
+  // 지기
+  //  gateGuardMult/gateGuardRadius: 문지기 모드에서 자기 팀 문과 이 거리(px) 안에 있으면 그 문이 받는 피해 배율 / basicSpeedRampMax: 기본공격 탄속이 사거리 끝에서 최대 이 배율까지 점점 빨라짐 (사거리는 그대로)
+  { id: 'jigi_star1', charId: 'jigi', slot: 1, name: '문 수호자', desc: '문지기 모드에서 지기가 자신의 팀 문과 100px 거리 안에 있으면 그 문이 받는 피해가 25% 감소', effect: { gateGuardMult: 0.75, gateGuardRadius: 100 } },
+  { id: 'jigi_star2', charId: 'jigi', slot: 2, name: '가속 구슬', desc: '기본공격(던지기)의 구슬이 멀리 날아갈수록 점점 빨라져서, 사거리 끝에서는 탄속이 최대 1.5배가 됨 (사거리는 그대로)', effect: { basicSpeedRampMax: 1.5 } },
+  // 모카
+  //  killHealAmount: 적을 처치하면 즉시 회복하는 체력 / ultDamageMult: 궁극기(도약 강습)로 주는 피해 배율
+  { id: 'mocha_star1', charId: 'mocha', slot: 1, name: '전리품 커피', desc: '적을 처치하면 즉시 체력 2000 회복', effect: { killHealAmount: 2000 } },
+  { id: 'mocha_star2', charId: 'mocha', slot: 2, name: '강습 강화', desc: '궁극기(도약 강습)를 통한 피해가 50% 강해짐', effect: { ultDamageMult: 1.5 } },
 ];
 function starPowerById(id) { return STAR_POWER_CATALOG.find((x) => x.id === id) || null; }
 function ownedStarPowersOf(u) { // 보유한 스타파워 id 목록 (카탈로그에 없는 값/중복은 무시)
@@ -2494,6 +2502,10 @@ function gearBonusOf(u, charId) {
     if (se.moveSpeedMult) total.moveSpeedMult *= se.moveSpeedMult;
     if (se.basicHitSlowMult) { total.buffyBasicSlowMult = se.basicHitSlowMult; total.buffyBasicSlowSec = se.basicHitSlowSec || 1; } // 맞은 적 감속 (버피 '기본공격 감속'과 같은 값을 써서 플레이어 생성 시 반영)
     if (se.nonCharDamageMult) total.nonCharDamageMult = (total.nonCharDamageMult || 1) * se.nonCharDamageMult; // 캐릭터가 아닌 대상에게 주는 피해 배율
+    if (se.gateGuardMult) { total.gateGuardMult = se.gateGuardMult; total.gateGuardRadius = se.gateGuardRadius || 100; } // 지기: 자기 팀 문 근처에 있으면 문이 받는 피해 감소
+    if (se.basicSpeedRampMax) total.basicSpeedRampMax = se.basicSpeedRampMax; // 지기: 기본공격 탄속이 멀어질수록 빨라짐
+    if (se.killHealAmount) total.killHealAmount = (total.killHealAmount || 0) + se.killHealAmount; // 모카: 적을 처치하면 즉시 체력 회복
+    if (se.ultDamageMult) total.ultDamageMult = (total.ultDamageMult || 1) * se.ultDamageMult; // 모카: 궁극기로 주는 피해 배율
   }
   return total;
 }
@@ -3213,14 +3225,45 @@ function repeatMissionsView(u) {
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
   {
+    id: '2026-12-12-jungan-crit-fix',
+    date: '2026-12-12',
+    tag: 'balance',
+    title: '중간 기본공격 수정',
+    items: [
+      '[문지기 모드] 중간의 기본공격 크리티컬(정면)이 문에 줄 때 광역 피해와 겹쳐서 너무 크게 들어가던 문제를 고쳤어요. 이제 캐릭터에게 주는 크리티컬 피해와 같은 값(13레벨 기준 3,900)이 들어가요.',
+      '[쏘우다운] 중간의 기본공격이 정면(크리티컬 범위)으로 상자에 맞으면 크리티컬 피해가 들어가요.',
+    ],
+  },
+  {
+    id: '2026-12-12-mocha-starpower',
+    date: '2026-12-12',
+    tag: 'new',
+    title: '모카 스타파워 2개 추가!',
+    items: [
+      '[전리품 커피]: 적을 처치하면 즉시 체력이 2,000 회복돼요.',
+      '[강습 강화]: 궁극기(도약 강습)로 주는 피해가 50% 강해져요.',
+    ],
+  },
+  {
+    id: '2026-12-12-jigi-starpower',
+    date: '2026-12-12',
+    tag: 'new',
+    title: '지기 스타파워 2개 추가!',
+    items: [
+      '[문 수호자]: 문지기 모드에서 지기가 자신의 팀 문과 100px 거리 안에 있으면, 그 문이 받는 피해가 25% 감소해요.',
+      '[가속 구슬]: 기본공격(던지기)의 구슬이 멀리 날아갈수록 점점 빨라져요. 사거리 끝에서는 탄속이 최대 1.5배가 돼요. (사거리는 그대로)',
+    ],
+  },
+  {
     id: '2026-12-11-zonekeeper-mode',
     date: '2026-12-11',
     tag: 'new',
     title: '새 게임 모드 [자리지기] 추가!',
     items: [
       '매칭이 되면 [녹아우], [문지기], [쨍그랩], [자리지기] 중 어떤 모드로 할지 정해요.',
-      '[자리지기]: 맵 중앙의 큰 원(지름 225px)을 밟고 있으면 우리 팀 게이지가 0.5초에 0.4%씩 차올라요.',
+      '[자리지기]: 맵 중앙의 큰 원(지름 225px)을 밟고 있으면 우리 팀 게이지가 0.5초에 0.8%씩 차올라요.',
       '원을 먼저 밟은 팀이 자리를 차지하고, 자리를 차지한 팀만 게이지를 올릴 수 있어요.',
+      '1:1, 2:2 맵이 세로로 길어졌어요! 시작할 때는 상대 진영이 보이지 않고, 앞으로 나아가면 화면이 따라 움직여요.',
       '자리를 빼앗으려면 원 안에 우리 팀만 있어야 해요. 먼저 게이지 100%를 채우는 팀이 승리!',
     ],
   },
@@ -6989,12 +7032,12 @@ function emitDuoDraft(draft) {
     const sideOf = (e) => (e === me ? 'me' : (teamOf(e) === myTeam ? 'ally' : 'enemy'));
     const myBan = draft.bans[me.socket.id];
     const yourTurn = draft.phase === 'ban' ? myBan === undefined : curEntry === me;
-    const mapLayout = MAP_LAYOUTS.find((m) => m.id === draft.mapId) || MAP_LAYOUTS[0];
+    const mapLayout = duelMapOf(MAP_LAYOUTS.find((m) => m.id === draft.mapId) || MAP_LAYOUTS[0]); // 2:2 는 세로로 늘린 맵
     me.socket.emit('duoDraft', {
       draftId: draft.id,
       gameMode: { id: draft.gameMode, name: GAME_MODES[draft.gameMode].name, desc: GAME_MODES[draft.gameMode].desc }, // 미리 정해진 게임 종류
       map: { id: mapLayout.id, name: mapLayout.name, walls: mapLayout.walls, bushes: mapLayout.bushes }, // 미리 정해진 맵 (화면에 미리보기를 그림)
-      arena: { width: ARENA_WIDTH, height: ARENA_HEIGHT },
+      arena: { width: DEFAULT_ARENA_W, height: DUEL_ARENA_H },
       phase: draft.phase,                         // 'ban' | 'pick'
       endsInMs: Math.max(0, draft.endsAt - Date.now()),
       players: draft.pickOrder.map((e, idx) => ({
@@ -7227,6 +7270,34 @@ function aiOverExtras(match, winnerTeam) {
   return { coinReward: humanWon ? diff.coinReward : 0, ai: true, aiDifficultyName: diff.name, aiTrophyReward: humanWon ? diff.trophyReward : 0 };
 }
 
+// 스타파워(지기 '문 수호자'): 지기가 자기 팀 문과 가까이 있는 동안 그 문이 받는 피해를 줄인다.
+// 문에 피해를 주는 곳(총알/근접/폭발/궁극기 등)이 많아서, 한 틱 동안 문 체력이 줄어든 양을 보고 그중 일부를 되돌려 주는 방식으로 모든 공격에 똑같이 적용한다.
+// 여러 명의 보호가 겹쳐도 가장 큰 감소 하나만 적용 (겹쳐서 더 줄어들지 않음)
+function applyGateGuard(match) {
+  if (match.gameMode !== 'gatekeeper' || !match.gates) return;
+  if (!match.gateGuardHp) match.gateGuardHp = {};
+  for (const team of ['A', 'B']) {
+    const g = match.gates[team];
+    if (!g) continue;
+    const prev = match.gateGuardHp[team];
+    if (prev == null) { match.gateGuardHp[team] = g.hp; continue; }
+    const lost = prev - g.hp; // 지난 틱 이후 문이 잃은 체력
+    if (lost > 0) {
+      let mult = 1;
+      for (const pid in match.players) {
+        const p = match.players[pid];
+        if (!p.alive || p.team !== team || !(p.gateGuardMult < 1)) continue;
+        if (Math.hypot(p.x - g.x, p.y - g.y) <= (p.gateGuardRadius || 100)) mult = Math.min(mult, p.gateGuardMult);
+      }
+      if (mult < 1) {
+        g.hp = Math.min(g.maxHp, g.hp + lost * (1 - mult));
+        if (g.hp > 0 && !match.turrets.includes(g)) match.turrets.push(g); // 치명타로 체력이 0 아래로 내려가 목록에서 빠졌더라도, 감소 덕분에 살아남았으면 다시 넣음
+      }
+    }
+    match.gateGuardHp[team] = g.hp;
+  }
+}
+
 // 문이 부서졌는지 확인해서, 부서졌다면 상대 팀 승리로 매치를 끝낸다
 function checkGates(match) {
   if (match.over || match.gameMode !== 'gatekeeper' || !match.gates) return;
@@ -7389,7 +7460,7 @@ function flushGems(match) {
 }
 
 // ===== 자리지기 모드 =====
-// 맵 한가운데 지름 225px 원을 '밟고' 있으면 게이지가 0.5초에 0.4%씩 찬다. 원을 먼저 밟은 팀이 자리를 차지하고, 그 팀만 게이지를 올릴 수 있다.
+// 맵 한가운데 지름 225px 원을 '밟고' 있으면 게이지가 0.5초에 0.8%씩 찬다. 원을 먼저 밟은 팀이 자리를 차지하고, 그 팀만 게이지를 올릴 수 있다.
 // 자리를 빼앗으려면 원 안에 '상대 팀만' 있어야 한다 (우리 팀이 한 명이라도 살아서 원 안에 있으면 자리를 지킴). 먼저 100%가 된 팀이 승리.
 function zoneCircle() {
   return { x: ARENA_WIDTH / 2, y: ARENA_HEIGHT / 2, r: ZONE_RADIUS };
@@ -7519,8 +7590,27 @@ function addSpawnWalls(match) {
   match.walls = [...match.walls, ...added];
 }
 
+// ===== 1:1 / 2:2 세로 맵 =====
+// 1:1, 2:2 매치는 가로는 그대로(770) 두고 세로만 길게(1300) 쓴다. 한 화면에 맵 전체가 안 들어오므로 클라이언트는 내 캐릭터를 따라가는 카메라를 쓰고,
+// 시작할 때는 내 진영(위/아래 끝)만 보여서 상대 진영은 보이지 않는다. 쏘우다운/보스전/훈련장은 그대로.
+const DUEL_ARENA_H = 1300;
+const _duelMapCache = {};
+// 원본 맵(770x700)의 벽/덤불을 세로로 늘린 복사본을 돌려줌: 맵 중앙 기준으로 위치만 DUEL_ARENA_H / DEFAULT_ARENA_H 배로 벌리고 크기는 그대로 (좌우/상하 대칭 유지)
+function duelMapOf(map) {
+  if (!map) return map;
+  if (_duelMapCache[map.id]) return _duelMapCache[map.id];
+  const k = DUEL_ARENA_H / DEFAULT_ARENA_H;
+  const stretch = (rects) => (rects || []).map((r) => {
+    const cy = r.y + r.height / 2;
+    const ncy = DUEL_ARENA_H / 2 + (cy - DEFAULT_ARENA_H / 2) * k;
+    return { ...r, y: Math.round(ncy - r.height / 2) };
+  });
+  return (_duelMapCache[map.id] = { ...map, walls: stretch(map.walls), bushes: stretch(map.bushes) });
+}
+
 // 매치의 맵을 바꾸고, 모든 참가자를 새 맵의 자기 팀 스폰 위치로 옮긴다 (경기 시작 전, 투표가 끝난 직후에만 호출)
 function applyMapToMatch(match, map) {
+  if (match.arenaH && match.arenaH !== DEFAULT_ARENA_H) map = duelMapOf(map); // 1:1/2:2 는 세로로 늘린 맵
   match.mapId = map.id;
   match.walls = map.walls;
   match.bushes = map.bushes;
@@ -7602,7 +7692,7 @@ function modeResultPayload(match, chosen, chosenMap, extra) {
     mapId: chosenMap.id,
     mapName: chosenMap.name,
     walls: match.walls, // 쨍그랩이면 중앙 구멍 자리의 벽이 빠진 목록
-    bushes: chosenMap.bushes,
+    bushes: match.bushes, // 세로로 늘린 맵이면 늘어난 덤불 위치
     startsInMs: MATCH_COUNTDOWN_MS,
     winScore: match.winScore,
     rounds: match.roundsActive ? { max: KNOCKOUT_ROUNDS_MAX, toWin: KNOCKOUT_ROUNDS_TO_WIN } : null, // 라운드제면 최대 라운드 수/승리에 필요한 라운드 수
@@ -7693,6 +7783,11 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     buffyHyperWallPass: !!(gear && gear.buffyHyperWallPass),                        // 버피(하이퍼차지, 중간): 하이퍼 차지 발동 중 벽 통과
     buffyBasicSlowMult: (gear && gear.buffyBasicSlowMult) || 1,                     // 버피(기본공격, 진우Park): 맞은 적의 이동속도 배율 (1 = 효과 없음)
     buffyBasicSlowSec: (gear && gear.buffyBasicSlowSec) || 0,                       // 버피(기본공격, 진우Park): 그 지속시간(초)
+    gateGuardMult: (gear && gear.gateGuardMult) || 1,                               // 스타파워(지기): 문지기 모드에서 자기 팀 문 근처에 있으면 그 문이 받는 피해 배율 (1 = 효과 없음)
+    gateGuardRadius: (gear && gear.gateGuardRadius) || 0,                           // 스타파워(지기): 위 효과가 적용되는 문과의 거리(px)
+    killHealAmount: (gear && gear.killHealAmount) || 0,                             // 스타파워(모카): 적을 처치하면 즉시 회복하는 체력 (0 = 효과 없음)
+    ultDamageMult: (gear && gear.ultDamageMult) || 1,                               // 스타파워(모카): 궁극기(도약 강습)로 주는 피해 배율 (1 = 효과 없음)
+    basicSpeedRampMax: (gear && gear.basicSpeedRampMax) || 0,                       // 스타파워(지기): 기본공격 탄속이 사거리 끝에서 최대 이 배율까지 빨라짐 (0 = 효과 없음)
     nonCharDamageMult: (gear && gear.nonCharDamageMult) || 1,                       // 스타파워(중간): 캐릭터가 아닌 대상(상자/문/터렛/닭)에게 주는 피해 배율 (1 = 효과 없음)
     buffyUltHitCharge: (gear && gear.buffyUltHitCharge) || 0,                       // 버피(하이퍼차지, 진우Park): 궁극기가 적에게 맞으면 즉시 충전되는 궁극기 게이지(%)
     buffyPartialReloadSec: (gear && gear.buffyPartialReloadSec) || 0,               // 버피(기본공격, 시스템): 1·2번 탄창 재장전 시간(초). 0 = 효과 없음
@@ -8081,6 +8176,16 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
     if (shooter && shooter.alive && shooter.id !== target.id && shooter.team !== target.team && shooter.buffyHyperKillReload && shooter.hasHyper && shooter.hyper && shooter.hyperUntil && Date.now() < shooter.hyperUntil) {
       shooter.ammo = shooter.maxAmmo;
       shooter.ammoRegenElapsed = 0;
+    }
+    // 스타파워(모카): 적(플레이어)을 처치하면 즉시 체력 회복 (최대 체력 초과 불가, 회복 기어 적용). 당황의 짝꿍/보신이 소환한 AI 는 처치로 치지 않음
+    if (shooter && shooter.alive && shooter.killHealAmount > 0 && shooter.id !== target.id && shooter.team !== target.team && !target.isCompanion && !target.minion) {
+      const hpBeforeKill = shooter.hp;
+      shooter.hp = Math.min(shooter.maxHp, shooter.hp + shooter.killHealAmount * (shooter.gearHealMult || 1));
+      const gainedKillHp = Math.round(shooter.hp - hpBeforeKill);
+      if (gainedKillHp > 0) {
+        effectIdCounter += 1;
+        match.effects.push({ id: effectIdCounter, type: 'healPlus', x: shooter.x, y: shooter.y, amount: gainedKillHp, ownerId: shooter.id, life: 0.8, maxLife: 0.8 });
+      }
     }
     if (match.training && target.isDummy) { // 훈련장 허수아비: 점수/승패/목숨 없이, 3초 뒤 서 있던 자리에서 풀 체력으로 부활 (그동안 체력 회복 없음)
       const dummyId = target.id;
@@ -8733,6 +8838,8 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle) {
       phase: spec.boomerang ? 'out' : null, // 'out'(나가는 중) / 'back'(돌아오는 중)
       outLeft: spec.boomerang ? (spec.boomerangOutTime || 1.2) / gearProjSpeed : 0,
       baseSpeed: spec.speed * gearProjSpeed,
+      rampMax: !isUltimate && !isGadgetShot && p.basicSpeedRampMax > 1 ? p.basicSpeedRampMax : 0, // 스타파워(지기): 멀어질수록 빨라지는 기본공격 (사거리 끝에서 이 배율). 0 이면 일반 속도
+      rampRange: spec.speed * spec.lifetime * hyperRange, // 위 가속이 있을 때 이 총알의 실제 사거리(px): 이 거리를 날아가면 사라짐 (사거리는 그대로 유지)
       bounce: bounceTime > 0, // true면 벽/맵 끝에 닿아도 사라지지 않고 튕김 (moveBouncingBullet)
       pierceWalls: !!spec.pierceWalls || !!spec.bounceWalls, // 벽(장애물)을 무시하고 통과하는 발사체. 벽에 튕기는 발사체(bounceWalls)는 직접 튕김 처리를 하므로 '벽에 닿아 멈춤' 판정만 건너뜀
       wallBounce: !!spec.bounceWalls, // true면 벽/맵 끝에 튕김 (성스럽다의 칼). 적 관통은 하지 않음
@@ -9045,10 +9152,10 @@ function performMeleeAttack(match, p, spec, isUltimate, angle = p.angle, stabInd
     if (Math.abs(tdiff) > halfAngle + angleSlack(tdist, turret.radius)) continue;
 
     let turretDamage = spec.damage;
-    if (turret.isGate && spec.centerDamage > 0) { // 문지기 모드의 문: 양팔이 모이는 정면에 맞으면 광역 피해에 중앙 피해가 겹쳐서(더해서) 들어감
+    if ((turret.isGate || turret.isBox) && spec.centerDamage > 0) { // 문지기 모드의 문 / 쏘우다운 상자: 양팔이 모이는 정면에 맞으면 캐릭터에게 주는 것과 똑같이 광역 피해 대신 크리티컬(중앙) 피해 (겹쳐서 더하지 않음)
       const centerHalfT = ((centerAngleDeg * Math.PI) / 180) / 2;
       const centerSlackT = tdist <= turret.radius ? Math.PI : Math.asin(Math.min(1, turret.radius / tdist));
-      if (Math.abs(tdiff) <= centerHalfT + centerSlackT) turretDamage += spec.centerDamage;
+      if (Math.abs(tdiff) <= centerHalfT + centerSlackT) turretDamage = spec.centerDamage;
     }
     turret.hp -= turretDamage * getDamageMultiplier(p) * (p.nonCharDamageMult || 1); // 쏘우다운 상자: 에너지 드링크 개수만큼 공격력 증가 적용 / 스타파워: 캐릭터가 아닌 대상 피해 증가
   }
@@ -9537,6 +9644,10 @@ function startShowdownMatch(entries, opts = {}) {
 }
 
 function startMatch(mode, entries, opts = {}) {
+  const pw = ARENA_WIDTH, ph = ARENA_HEIGHT; // 세로 맵 매치를 만드는 동안만 그 매치의 맵 크기를 쓰고, 끝나면 원래 값으로 되돌림
+  try { return startMatchInner(mode, entries, opts); } finally { ARENA_WIDTH = pw; ARENA_HEIGHT = ph; }
+}
+function startMatchInner(mode, entries, opts = {}) {
   if (mode === 'showdown') return startShowdownMatch(entries, opts);
   const cfg = MODES[mode];
   matchIdCounter += 1;
@@ -9549,7 +9660,9 @@ function startMatch(mode, entries, opts = {}) {
 
   // 보스전은 항상 벽이 없는 오픈맵 (바닥 무늬/덤불은 무작위 맵 그대로, 벽만 없앰. 원본 MAP_LAYOUTS 는 건드리지 않고 복사본 사용)
   const presetMap = opts.presetMapId ? MAP_LAYOUTS.find((m) => m.id === opts.presetMapId) : null; // 2:2 벤/픽 전에 미리 정해진 맵
-  const map = opts.boss ? { ...pickRandomMapLayout(), walls: [] } : (presetMap || pickRandomMapLayout());
+  const tallArena = !opts.boss && !opts.training && (mode === '1v1' || mode === '2v2'); // 1:1/2:2 는 세로로 긴 맵
+  const baseMap = opts.boss ? { ...pickRandomMapLayout(), walls: [] } : (presetMap || pickRandomMapLayout());
+  const map = tallArena ? duelMapOf(baseMap) : baseMap;
 
   const match = {
     id: matchId,
@@ -9557,6 +9670,8 @@ function startMatch(mode, entries, opts = {}) {
     mapId: map.id,
     walls: map.walls,
     bushes: map.bushes,
+    arenaW: tallArena ? DEFAULT_ARENA_W : undefined, // 세로 맵 매치는 매치마다 맵 크기가 다름 (useArena)
+    arenaH: tallArena ? DUEL_ARENA_H : undefined,
     players: {},
     bullets: [],
     effects: [],
@@ -9600,6 +9715,7 @@ function startMatch(mode, entries, opts = {}) {
   }
   if (opts.ranked) match.ranked = true; // 경쟁전: 일반 1:1 정산에 더해 경쟁전 점수도 정산 (settleRankedMatch)
   matches[matchId] = match;
+  if (match.arenaH) useArena(match); // 스폰 위치/타이머 등을 세로 맵 기준으로 계산 (startMatch 가 끝나면 원래 크기로 복원)
 
   // 대기열에 들어온 순서대로 앞쪽 teamSize명은 A팀(맵 위쪽), 나머지는 B팀(맵 아래쪽)으로 배정
   const slotCount = { A: 0, B: 0 };
@@ -9666,7 +9782,7 @@ function startMatch(mode, entries, opts = {}) {
       mapId: map.id,
       mapName: map.name,
       walls: match.walls, // 모드 설정(쨍그랩 구멍/리스폰 앞 벽)이 이미 적용된 목록 (투표가 남은 매치는 아직 원래 맵 그대로)
-      bushes: map.bushes,
+      bushes: match.bushes,
       winScore: cfg.winScore,
       teammateNames,
       opponentNames: opts.boss ? [opts.boss.name] : opponentNames,
@@ -9678,7 +9794,7 @@ function startMatch(mode, entries, opts = {}) {
       ranked: !!opts.ranked, // 경쟁전 여부
       aiDifficulty: opts.ai ? aiDifficultyOf(opts.aiDifficulty) : null, // { id, name, coinReward, trophyReward }
       gameMode: match.gameMode,
-      vote: match.voteOpen ? { options: Object.keys(GAME_MODES).map((id) => ({ id, name: GAME_MODES[id].name, desc: GAME_MODES[id].desc })), maps: MAP_LAYOUTS.map((m) => ({ id: m.id, name: m.name, walls: m.walls, bushes: m.bushes })), endsInMs: MODE_VOTE_MS } : null,
+      vote: match.voteOpen ? { options: Object.keys(GAME_MODES).map((id) => ({ id, name: GAME_MODES[id].name, desc: GAME_MODES[id].desc })), maps: MAP_LAYOUTS.map((mm) => { const m = match.arenaH ? duelMapOf(mm) : mm; return { id: m.id, name: m.name, walls: m.walls, bushes: m.bushes }; }), endsInMs: MODE_VOTE_MS } : null,
       startsInMs: match.voteOpen ? MODE_VOTE_MS : MATCH_COUNTDOWN_MS,
     });
   });
@@ -11227,7 +11343,7 @@ function registerGameplayHandlers(socket) {
       p.leapStartY = p.y;
       p.leapTargetX = tx;
       p.leapTargetY = ty;
-      p.leapDamage = ult.damage;
+      p.leapDamage = ult.damage * (p.ultDamageMult || 1); // 스타파워(모카): 궁극기 피해 증가
       p.leapIsUlt = true; // 궁극기 점프 (착지로 적을 맞히면 버피 효과)
       p.leapDirectDamage = 0;
       p.leapDirectRadius = 0;
@@ -12039,6 +12155,13 @@ function updateMatch(match, dt, now) {
       moveBouncingBullet(match, b, dt); // 하이퍼 차지 꽈리의 고추: 벽에 튕김
     } else if (b.waveAmp) {
       moveWavyBullet(b, dt); // 근수니의 가시: 구불구불한 궤도
+    } else if (b.rampMax > 1) {
+      // 스타파워(지기 '가속 구슬'): 날아간 거리에 비례해서 속도가 1배 -> rampMax 배로 점점 빨라짐. 사거리(rampRange)를 다 날아가면 사라짐
+      const flown = Math.hypot(b.x - b.originX, b.y - b.originY);
+      const f = 1 + (b.rampMax - 1) * Math.min(1, flown / Math.max(1, b.rampRange));
+      b.x += b.vx * f * dt;
+      b.y += b.vy * f * dt;
+      if (Math.hypot(b.x - b.originX, b.y - b.originY) >= b.rampRange) b.life = 0;
     } else {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
@@ -13939,8 +14062,8 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
-  bullets: new Set(["isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
+  players: new Set(["killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  bullets: new Set(["rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
   turrets: new Set(["fireInterval", "fireCooldown", "bulletSpeed", "bulletRadius", "bulletLifetime"]),
@@ -14121,6 +14244,7 @@ function gameLoopInner() {
 
     if (match.aiBots) updateAiBots(match, dt, now); // AI 연습 대결의 봇 행동
     updateMatch(match, dt, now);
+    applyGateGuard(match); // 문지기 모드: 스타파워(지기 '문 수호자') 문 피해 감소 (checkGates 보다 먼저)
     if (match.poisonOn && !match.over) updatePoison(match, dt, now); // 녹아우 2:2: 라운드 시작 3분 뒤부터 독구름
     if (match.boss) updateBoss(match, dt, now); // 보스전: 보스 행동 패턴
     checkGates(match); // 문지기 모드: 문이 부서졌는지 확인
