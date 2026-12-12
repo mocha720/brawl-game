@@ -3725,6 +3725,8 @@ function renderXmasShop() {
 function animateXmasPreviews() {
   document.querySelectorAll('#xmasList canvas[data-xmas-preview]').forEach((cv) => {
     if (cv.getAttribute('data-xmas-preview') === 'byeongitong_cookie') drawCookiePreview(cv);
+    else if (cv.getAttribute('data-xmas-preview') === 'gwari_rudolph') drawRudolphPreview(cv);
+    else if (cv.getAttribute('data-xmas-preview') === 'mocha_santa') drawSantaPreview(cv);
   });
 }
 function openXmasDialog() {
@@ -7705,6 +7707,1174 @@ function drawCookiePreview(canvasEl) {
   g.fillText(angry ? '🔥 하이퍼 차지 발동 🔥' : '🍪 쿠키 왕자 🎄', W / 2, H - 12);
 }
 
+// ===== 🦌 꽈리 루돌프 스킨 (히든, 크리스마스 이벤트) =====
+// 겉모습: 갈색 루돌프 (뿔 + 귀 + 반짝이는 빨간 코 + 빨강/초록 목도리와 방울)
+// 기본공격(돌진 박치기): 산타의 썰매가 뒤에서 따라붙는 연출 (sleighDash 이펙트, 서버가 돌진 순간에 만들어 보냄)
+// 궁극기: 고추 대신 알록달록한 선물 상자가 연사 (giftBox)
+// 하이퍼 차지: 황금 오로라 + 황금 썰매 + 궤도를 도는 선물 상자 + 발동 순간 빛기둥/썰매 회전/선물 폭죽 (giftBoxHyper / sleighDashHyper / hyperActivate)
+const RUDOLPH_GIFT_COLORS = [['#e63946', '#ffd23f'], ['#2e9e55', '#ff6b6b'], ['#3a86ff', '#ffd23f'], ['#8e44ad', '#ffe08a'], ['#ffd23f', '#e63946']];
+
+// 네 갈래 반짝이 별 (g 좌표계 그대로)
+function drawStar4(g, x, y, r, col) {
+  g.fillStyle = col;
+  g.beginPath();
+  g.moveTo(x, y - r);
+  g.quadraticCurveTo(x, y, x + r, y);
+  g.quadraticCurveTo(x, y, x, y + r);
+  g.quadraticCurveTo(x, y, x - r, y);
+  g.quadraticCurveTo(x, y, x, y - r);
+  g.closePath();
+  g.fill();
+}
+
+// 선물 상자 (정사각형, 리본 십자 + 위에 나비 리본). half = 한 변의 절반. hyper 이면 황금 상자
+function drawGiftBoxShape(g, half, colIdx, hyper) {
+  const pal = RUDOLPH_GIFT_COLORS[((colIdx % RUDOLPH_GIFT_COLORS.length) + RUDOLPH_GIFT_COLORS.length) % RUDOLPH_GIFT_COLORS.length];
+  const main = hyper ? '#ffcf3a' : pal[0];
+  const rib = hyper ? '#ff3b3b' : pal[1];
+  g.save();
+  if (hyper) { g.shadowColor = 'rgba(255, 220, 90, 0.95)'; g.shadowBlur = half * 1.2; }
+  const grad = g.createLinearGradient(-half, -half, half, half);
+  grad.addColorStop(0, hyper ? '#fff1a8' : main);
+  grad.addColorStop(1, hyper ? '#e0a100' : main);
+  g.fillStyle = grad;
+  g.fillRect(-half, -half, half * 2, half * 2);
+  g.shadowBlur = 0;
+  g.fillStyle = rib; // 리본 십자
+  g.fillRect(-half * 0.17, -half, half * 0.34, half * 2);
+  g.fillRect(-half, -half * 0.17, half * 2, half * 0.34);
+  g.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+  g.lineWidth = Math.max(0.8, half * 0.09);
+  g.strokeRect(-half, -half, half * 2, half * 2);
+  g.fillStyle = rib; // 나비 리본
+  for (const s of [-1, 1]) {
+    g.beginPath();
+    g.ellipse(s * half * 0.34, -half * 0.12, half * 0.34, half * 0.2, s * -0.5, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  }
+  g.beginPath();
+  g.arc(0, -half * 0.1, half * 0.15, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(255, 255, 255, 0.55)'; // 반짝이는 하이라이트
+  g.fillRect(-half * 0.85, -half * 0.85, half * 0.35, half * 0.1);
+  g.restore();
+}
+
+// 산타 썰매 (위에서 본 모습, +x 방향이 앞). s = 크기 단위(썰매 길이 약 2.4s). hyper 이면 황금 썰매 + 빛
+function drawSleighShape(g, s, hyper, t) {
+  g.save();
+  if (hyper) { g.shadowColor = 'rgba(255, 215, 90, 0.95)'; g.shadowBlur = s * 0.9; }
+  // 활주(스키) 두 줄: 앞쪽 끝이 위로 말림
+  g.strokeStyle = hyper ? '#fff3b0' : '#d8b04a';
+  g.lineWidth = Math.max(2, s * 0.13);
+  g.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(-s * 1.15, side * s * 0.62);
+    g.lineTo(s * 1.0, side * s * 0.62);
+    g.quadraticCurveTo(s * 1.35, side * s * 0.62, s * 1.38, side * s * 0.38);
+    g.stroke();
+  }
+  g.shadowBlur = 0;
+  // 몸통: 빨간(하이퍼는 황금) 곡선 몸체, 앞이 좁아짐
+  const bodyGrad = g.createLinearGradient(0, -s * 0.7, 0, s * 0.7);
+  if (hyper) { bodyGrad.addColorStop(0, '#fff0a0'); bodyGrad.addColorStop(0.5, '#ffc933'); bodyGrad.addColorStop(1, '#d68a00'); }
+  else { bodyGrad.addColorStop(0, '#ff5a5a'); bodyGrad.addColorStop(0.5, '#d62828'); bodyGrad.addColorStop(1, '#8f1212'); }
+  g.fillStyle = bodyGrad;
+  g.beginPath();
+  g.moveTo(-s * 1.05, -s * 0.5);
+  g.lineTo(s * 0.55, -s * 0.5);
+  g.quadraticCurveTo(s * 1.25, -s * 0.42, s * 1.3, 0);
+  g.quadraticCurveTo(s * 1.25, s * 0.42, s * 0.55, s * 0.5);
+  g.lineTo(-s * 1.05, s * 0.5);
+  g.quadraticCurveTo(-s * 1.25, 0, -s * 1.05, -s * 0.5);
+  g.closePath();
+  g.fill();
+  g.lineWidth = Math.max(1.2, s * 0.07);
+  g.strokeStyle = hyper ? '#a86a00' : '#ffd23f'; // 금테
+  g.stroke();
+  // 안쪽 좌석(어두운 바닥)
+  g.fillStyle = hyper ? 'rgba(120, 60, 0, 0.55)' : 'rgba(70, 10, 10, 0.65)';
+  g.beginPath();
+  g.moveTo(-s * 0.9, -s * 0.34);
+  g.lineTo(s * 0.45, -s * 0.34);
+  g.quadraticCurveTo(s * 0.95, -s * 0.28, s * 0.98, 0);
+  g.quadraticCurveTo(s * 0.95, s * 0.28, s * 0.45, s * 0.34);
+  g.lineTo(-s * 0.9, s * 0.34);
+  g.closePath();
+  g.fill();
+  // 뒤쪽 선물 자루 + 삐죽 나온 선물 상자
+  g.fillStyle = '#8b5a2b';
+  g.beginPath();
+  g.ellipse(-s * 0.62, 0, s * 0.36, s * 0.3, 0, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#5b3a1e';
+  g.lineWidth = Math.max(1, s * 0.05);
+  g.stroke();
+  g.save();
+  g.translate(-s * 0.62, -s * 0.05);
+  g.rotate(-0.3);
+  drawGiftBoxShape(g, s * 0.16, 0, hyper);
+  g.restore();
+  g.save();
+  g.translate(-s * 0.74, s * 0.14);
+  g.rotate(0.4);
+  drawGiftBoxShape(g, s * 0.13, 2, hyper);
+  g.restore();
+  // 산타 (위에서 본 모습): 빨간 몸 + 하얀 털 + 모자와 방울 + 하얀 수염
+  g.fillStyle = '#c1121f';
+  g.beginPath();
+  g.ellipse(s * 0.08, 0, s * 0.34, s * 0.4, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.ellipse(s * 0.08, 0, s * 0.34, s * 0.1, Math.PI / 2, 0, Math.PI * 2); // 어깨 털 띠
+  g.fill();
+  g.fillStyle = '#f2c9a0'; // 얼굴
+  g.beginPath();
+  g.arc(s * 0.3, 0, s * 0.2, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#fff'; // 수염
+  g.beginPath();
+  g.ellipse(s * 0.42, 0, s * 0.14, s * 0.18, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#d62828'; // 모자
+  g.beginPath();
+  g.arc(s * 0.22, 0, s * 0.2, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(s * 0.02, Math.sin(t * 8) * s * 0.03, s * 0.09, 0, Math.PI * 2); // 모자 방울 (흔들림)
+  g.fill();
+  g.restore();
+}
+
+// 루돌프 몸 위에 그리는 외형 (g = 그릴 컨텍스트, 몸 중심이 원점, 정면이 위쪽). hyper 이면 황금 뿔/빛나는 눈/더 강한 코 빛
+function drawRudolphG(g, R, t, hyper) {
+  const pulse = 0.5 + 0.5 * Math.sin(t * (hyper ? 9 : 3.2));
+  g.save();
+  // 귀 (몸 옆으로 삐죽)
+  for (const s of [-1, 1]) {
+    g.fillStyle = '#8a5a2b';
+    g.beginPath(); g.ellipse(s * R * 0.92, -R * 0.42, R * 0.34, R * 0.17, s * 0.55, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f2a6a6';
+    g.beginPath(); g.ellipse(s * R * 0.92, -R * 0.42, R * 0.2, R * 0.08, s * 0.55, 0, Math.PI * 2); g.fill();
+  }
+  // 뿔 (머리 위로 솟음)
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.strokeStyle = hyper ? '#ffe08a' : '#d9b27c';
+  if (hyper) { g.shadowColor = 'rgba(255, 210, 90, 0.95)'; g.shadowBlur = R * 0.6; }
+  for (const s of [-1, 1]) {
+    g.lineWidth = Math.max(2.2, R * 0.15);
+    g.beginPath(); g.moveTo(s * R * 0.3, -R * 0.74); g.quadraticCurveTo(s * R * 0.72, -R * 1.0, s * R * 0.62, -R * 1.52); g.stroke();
+    g.lineWidth = Math.max(1.6, R * 0.1);
+    g.beginPath(); g.moveTo(s * R * 0.58, -R * 1.0); g.lineTo(s * R * 1.0, -R * 1.1); g.stroke();
+    g.beginPath(); g.moveTo(s * R * 0.64, -R * 1.3); g.lineTo(s * R * 0.98, -R * 1.5); g.stroke();
+    g.beginPath(); g.moveTo(s * R * 0.62, -R * 1.52); g.lineTo(s * R * 0.5, -R * 1.72); g.stroke();
+  }
+  g.shadowBlur = 0;
+  if (hyper) { // 하이퍼: 뿔 끝에 반짝이는 크리스마스 전구
+    const cols = ['#ff4d4d', '#4dff9d', '#4dc3ff', '#ffd23f'];
+    const tips = [[-0.5, -1.72], [0.5, -1.72], [-0.98, -1.5], [0.98, -1.5], [-1.0, -1.1], [1.0, -1.1]];
+    tips.forEach(([x, y], i) => {
+      g.globalAlpha = 0.55 + 0.45 * Math.sin(t * 8 + i * 1.3);
+      g.fillStyle = cols[i % cols.length];
+      g.beginPath(); g.arc(x * R, y * R, R * 0.09, 0, Math.PI * 2); g.fill();
+    });
+    g.globalAlpha = 1;
+  }
+  // 얼굴 (몸 안쪽만)
+  g.save();
+  g.beginPath(); g.arc(0, 0, R - 0.5, 0, Math.PI * 2); g.clip();
+  const body = g.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.1, 0, 0, R * 1.1);
+  body.addColorStop(0, '#c18a52'); body.addColorStop(0.7, '#9c6a3a'); body.addColorStop(1, '#6e4521');
+  g.fillStyle = body; g.fillRect(-R, -R, R * 2, R * 2);
+  g.fillStyle = '#f1dcb8'; // 연한 주둥이
+  g.beginPath(); g.ellipse(0, R * 0.2, R * 0.52, R * 0.4, 0, 0, Math.PI * 2); g.fill();
+  // 빨강/초록 줄무늬 목도리 + 금빛 방울
+  g.fillStyle = '#c1121f';
+  g.fillRect(-R, R * 0.62, R * 2, R * 0.4);
+  g.fillStyle = '#1f8a4c';
+  for (let i = -5; i <= 5; i += 1) {
+    g.beginPath();
+    g.moveTo(i * R * 0.24, R * 0.62); g.lineTo(i * R * 0.24 + R * 0.12, R * 0.62); g.lineTo(i * R * 0.24 + R * 0.02, R * 1.02); g.lineTo(i * R * 0.24 - R * 0.1, R * 1.02);
+    g.closePath(); g.fill();
+  }
+  g.fillStyle = '#ffd23f';
+  g.beginPath(); g.arc(0, R * 0.7, R * 0.1, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#a67800'; g.lineWidth = 1; g.stroke();
+  // 눈
+  const fy = -R * 0.22;
+  if (hyper) {
+    g.fillStyle = '#fff6c8'; // 금빛으로 빛나는 눈 + 별 반짝임
+    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * R * 0.3, fy, R * 0.12, R * 0.1, s * 0.25, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#ff9d00';
+    for (const s of [-1, 1]) { g.beginPath(); g.arc(s * R * 0.3, fy, R * 0.06, 0, Math.PI * 2); g.fill(); }
+    for (const s of [-1, 1]) drawStar4(g, s * R * 0.3, fy, R * (0.16 + 0.07 * pulse), 'rgba(255, 255, 255, 0.9)');
+    g.strokeStyle = '#4a2a12'; g.lineWidth = Math.max(1.8, R * 0.08); g.lineCap = 'round'; // 자신감 있는 눈썹
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * R * 0.5, fy - R * 0.2); g.lineTo(s * R * 0.14, fy - R * 0.1); g.stroke(); }
+  } else {
+    g.fillStyle = '#2b1608';
+    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * R * 0.3, fy, R * 0.075, R * 0.11, 0, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#fff';
+    for (const s of [-1, 1]) { g.beginPath(); g.arc(s * R * 0.28, fy - R * 0.04, R * 0.028, 0, Math.PI * 2); g.fill(); }
+  }
+  // 반짝이는 빨간 코
+  const nr = R * (hyper ? 0.2 : 0.17);
+  const ny = R * 0.14;
+  const halo = g.createRadialGradient(0, ny, nr * 0.3, 0, ny, nr * (hyper ? 3.4 : 2.4));
+  halo.addColorStop(0, `rgba(255, 70, 70, ${(hyper ? 0.75 : 0.5) * (0.6 + 0.4 * pulse)})`);
+  halo.addColorStop(1, 'rgba(255, 40, 40, 0)');
+  g.fillStyle = halo;
+  g.beginPath(); g.arc(0, ny, nr * (hyper ? 3.4 : 2.4), 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ff2a2a';
+  g.beginPath(); g.arc(0, ny, nr, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  g.beginPath(); g.arc(-nr * 0.32, ny - nr * 0.35, nr * 0.28, 0, Math.PI * 2); g.fill();
+  // 입
+  g.strokeStyle = '#6b3a1c'; g.lineWidth = Math.max(1.2, R * 0.06); g.lineCap = 'round';
+  g.beginPath(); g.arc(0, ny + R * 0.06, R * 0.2, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke();
+  g.restore();
+  g.restore();
+}
+
+// 기본공격(돌진) 중 루돌프 본체 쪽 연출: 코에서 뻗는 붉은 빛줄기 + 금빛 별가루 + 눈송이 (썰매 자체는 서버가 보낸 sleighDash 이펙트가 그림)
+function drawRudolphDashFx(p) {
+  if (!p.alive || !p.dashing) return;
+  const hyper = p.hyperLeft > 0;
+  const t = Date.now() / 45;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(p.angle);
+  ctx.globalCompositeOperation = 'lighter';
+  const len = hyper ? 230 : 170;
+  const trail = ctx.createLinearGradient(0, 0, -len, 0);
+  trail.addColorStop(0, hyper ? 'rgba(255, 235, 150, 0.85)' : 'rgba(255, 120, 120, 0.75)');
+  trail.addColorStop(1, 'rgba(255, 60, 60, 0)');
+  ctx.fillStyle = trail;
+  ctx.beginPath(); ctx.moveTo(0, -PLAYER_RADIUS * 0.8); ctx.lineTo(-len, 0); ctx.lineTo(0, PLAYER_RADIUS * 0.8); ctx.closePath(); ctx.fill();
+  for (let k = 0; k < 10; k += 1) {
+    const back = ((t * 4 + k * 37) % len);
+    ctx.globalAlpha = 1 - back / len;
+    drawStar4(ctx, -PLAYER_RADIUS - back, Math.sin(k * 2.3 + t * 0.08) * PLAYER_RADIUS * 1.3, 3 + (k % 3) * 1.5, k % 2 ? '#ffe08a' : '#ffffff');
+  }
+  ctx.restore();
+}
+
+// 하이퍼 차지 발동 중 상시 연출: 황금/빨강/초록 오로라 고리 + 궤도를 도는 선물 상자 + 떨어지는 눈송이 + 코의 붉은 후광 (몸통 뒤에 깔림)
+function drawRudolphHyperFx(p) {
+  if (!p.alive || !(p.hyperLeft > 0)) return;
+  const t = Date.now() / 1000;
+  const R = PLAYER_RADIUS;
+  const fade = Math.min(1, p.hyperLeft / 0.8); // 끝나기 직전 0.8초 동안 서서히 사라짐
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.globalCompositeOperation = 'lighter';
+  // 황금 후광
+  const pulse = 0.75 + 0.25 * Math.sin(t * 8);
+  const glow = ctx.createRadialGradient(p.x, p.y, R * 0.4, p.x, p.y, R * 2.7);
+  glow.addColorStop(0, `rgba(255, 220, 110, ${0.55 * pulse})`);
+  glow.addColorStop(0.55, `rgba(255, 80, 60, ${0.22 * pulse})`);
+  glow.addColorStop(1, 'rgba(255, 60, 60, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(p.x, p.y, R * 2.7, 0, Math.PI * 2); ctx.fill();
+  // 오로라 리본 3겹 (빨강/황금/초록)이 서로 다른 속도로 회전
+  const rib = [['255, 70, 70', 1.0, 2.1], ['255, 215, 90', -1.4, 2.4], ['70, 255, 160', 1.8, 2.7]];
+  rib.forEach(([rgb, sp, rad], i) => {
+    const a0 = t * sp + i * 2.1;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = R * (0.34 - i * 0.05);
+    const g = ctx.createLinearGradient(p.x - R * rad, p.y, p.x + R * rad, p.y);
+    g.addColorStop(0, `rgba(${rgb}, 0)`); g.addColorStop(0.5, `rgba(${rgb}, 0.85)`); g.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.strokeStyle = g;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, R * rad * 0.85, a0, a0 + 1.9);
+    ctx.stroke();
+  });
+  ctx.globalCompositeOperation = 'source-over';
+  // 궤도를 도는 선물 상자 3개
+  for (let i = 0; i < 3; i += 1) {
+    const a = t * 2.6 + (i / 3) * Math.PI * 2;
+    const ox = p.x + Math.cos(a) * R * 2.0;
+    const oy = p.y + Math.sin(a) * R * 2.0 * 0.62;
+    ctx.save();
+    uprightAt(oy);
+    ctx.translate(ox, oy - R * 0.5 + Math.sin(t * 5 + i) * 3);
+    ctx.rotate(Math.sin(t * 3 + i) * 0.4);
+    drawGiftBoxShape(ctx, R * 0.3, i, true);
+    ctx.restore();
+  }
+  // 떨어지는 눈송이/별
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < 9; i += 1) {
+    const k = (t * 0.55 + i * 0.37) % 1;
+    const sx = p.x + Math.sin(i * 12.3) * R * 2.2 + Math.sin(t * 2 + i) * 6;
+    const sy = p.y - R * 2.4 + k * R * 3.6;
+    ctx.globalAlpha = fade * Math.sin(k * Math.PI);
+    ctx.fillText(i % 3 === 0 ? '✦' : '❄', sx, sy);
+  }
+  ctx.restore();
+}
+
+// 스킨 drawFx 진입점: 돌진 연출 + 하이퍼 상시 연출
+function drawRudolphFx(p) {
+  drawRudolphHyperFx(p);
+  drawRudolphDashFx(p);
+}
+
+// 기본공격 썰매 이펙트(sleighDash): 꽈리가 돌진하는 동안 뒤에서 산타의 썰매가 줄(고삐)로 이어져 따라붙고, 돌진이 끝나면 별가루를 뿌리며 사라짐
+// e = { x, y: 돌진 시작점, angle, dist: 돌진 거리, hyper: 하이퍼 차지(황금 썰매), life/maxLife }
+function drawSleighDashEffect(e) {
+  const maxLife = e.maxLife || 1.1;
+  const prog = 1 - Math.max(0, Math.min(1, e.life / maxLife));
+  const hyper = !!e.hyper;
+  const dx = Math.cos(e.angle), dy = Math.sin(e.angle);
+  const d = e.dist || 144;
+  const ease = (k) => 1 - (1 - Math.max(0, Math.min(1, k))) * (1 - Math.max(0, Math.min(1, k)));
+  const riderK = ease(prog / 0.3);                // 꽈리(돌진)가 앞으로 나가는 진행도
+  const riderD = d * riderK;
+  const sleighK = ease((prog - 0.08) / 0.4);      // 썰매는 살짝 늦게 따라붙음
+  const lead = 110;                                // 썰매가 꽈리 뒤로 떨어져 있는 거리
+  const drift = prog > 0.48 ? ease((prog - 0.48) / 0.5) * 70 : 0; // 돌진이 끝난 뒤에도 관성으로 조금 더 미끄러짐
+  const sleighD = d * sleighK - lead * (1 - sleighK * 0.55) + drift;
+  const alpha = prog < 0.06 ? prog / 0.06 : prog > 0.72 ? Math.max(0, (1 - prog) / 0.28) : 1;
+  const t = Date.now() / 1000;
+  const sx = e.x + dx * sleighD, sy = e.y + dy * sleighD;
+  ctx.save();
+  // 바닥: 활주 자국(눈 위에 두 줄) + 눈먼지
+  ctx.lineCap = 'round';
+  const nx = -dy, ny = dx;
+  ctx.strokeStyle = hyper ? `rgba(255, 235, 150, ${0.6 * alpha})` : `rgba(255, 255, 255, ${0.55 * alpha})`;
+  ctx.lineWidth = 3;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(e.x + nx * side * 13 - dx * lead * 0.6, e.y + ny * side * 13 - dy * lead * 0.6);
+    ctx.lineTo(sx + nx * side * 13, sy + ny * side * 13);
+    ctx.stroke();
+  }
+  ctx.fillStyle = `rgba(255, 255, 255, ${0.35 * alpha})`;
+  for (let i = 0; i < 8; i += 1) {
+    const k = i / 7;
+    const px = e.x + dx * (sleighD * k) + nx * Math.sin(i * 5.3) * 18;
+    const py = e.y + dy * (sleighD * k) + ny * Math.sin(i * 5.3) * 18;
+    ctx.beginPath(); ctx.arc(px, py, 4 + 8 * (1 - k) * prog, 0, Math.PI * 2); ctx.fill();
+  }
+  // 별가루 꼬리 (금/흰/빨강/초록)
+  ctx.globalCompositeOperation = 'lighter';
+  const sparkCols = hyper ? ['#fff3b0', '#ffd23f', '#ff9d3a', '#ffffff'] : ['#ffffff', '#ffd23f', '#ff6b6b', '#6bff9d'];
+  for (let i = 0; i < 16; i += 1) {
+    const k = i / 15;
+    const back = k * (sleighD + lead);
+    const px = e.x + dx * (sleighD - back * 0.0) - dx * (k * 150) + nx * Math.sin(i * 7.1 + prog * 6) * (10 + 22 * k);
+    const py = e.y + dy * (sleighD - back * 0.0) - dy * (k * 150) + ny * Math.sin(i * 7.1 + prog * 6) * (10 + 22 * k);
+    ctx.globalAlpha = alpha * (1 - k) * 0.95;
+    drawStar4(ctx, px, py, 2.5 + 4 * (1 - k), sparkCols[i % sparkCols.length]);
+  }
+  if (hyper) { // 하이퍼: 무지개빛 리본이 썰매 뒤로 길게 흐름
+    const rainbow = ['255, 80, 80', '255, 190, 60', '90, 255, 140', '90, 190, 255'];
+    ctx.lineWidth = 4;
+    rainbow.forEach((rgb, i) => {
+      ctx.globalAlpha = alpha * 0.8;
+      const off = (i - 1.5) * 7;
+      const g = ctx.createLinearGradient(sx, sy, sx - dx * 190, sy - dy * 190);
+      g.addColorStop(0, `rgba(${rgb}, 0.9)`); g.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.strokeStyle = g;
+      ctx.beginPath(); ctx.moveTo(sx + nx * off, sy + ny * off); ctx.lineTo(sx - dx * 190 + nx * off * 1.8, sy - dy * 190 + ny * off * 1.8); ctx.stroke();
+    });
+  }
+  ctx.restore();
+  // 썰매 본체와 고삐 (화면 기준으로 똑바로 서게 그림)
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const rx = e.x + dx * riderD, ry = e.y + dy * riderD; // 지금 꽈리의 대략적인 위치
+  if (prog < 0.55) { // 고삐: 꽈리와 썰매 앞부분을 잇는 금빛 줄 (축 처짐)
+    ctx.save();
+    uprightAt(ry);
+    ctx.strokeStyle = hyper ? '#fff1a8' : '#ffd23f';
+    ctx.lineWidth = 2.2;
+    const sfx = sx + dx * PLAYER_RADIUS * 1.3, sfy = sy + dy * PLAYER_RADIUS * 1.3 * TILT;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.quadraticCurveTo((rx + sfx) / 2, (ry + sfy) / 2 + 8, sfx, sfy + (sy - ry) * 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.save();
+  uprightAt(sy);
+  ctx.translate(sx, sy - PLAYER_RADIUS * 0.3);
+  ctx.rotate(projAngle(e.angle));
+  const s = PLAYER_RADIUS * (hyper ? 1.3 : 1.1); // 썰매 크기 (꽈리 몸통보다 크게)
+  ctx.translate(0, Math.sin(t * 14) * 1.2);
+  drawSleighShape(ctx, s, hyper, t);
+  ctx.restore();
+  ctx.restore();
+}
+
+// 하이퍼 차지 발동 순간(루돌프): 하늘로 솟는 황금 빛기둥 + 빨강/황금/초록 충격파 3겹 + 황금 썰매가 한 바퀴 돌며 별가루를 뿌림 + 선물 상자/눈송이 폭죽 + "메리 크리스마스!" 글자
+// e = { x, y, radius, life/maxLife }
+function drawRudolphHyperActivate(e) {
+  const maxLife = e.maxLife || 1.6;
+  const prog = 1 - Math.max(0, Math.min(1, e.life / maxLife));
+  const R = e.radius || PLAYER_RADIUS * 3.2;
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const easeOut = (v) => 1 - (1 - clamp01(v)) * (1 - clamp01(v));
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  // 1) 충격파 3겹 (시간차로 퍼짐)
+  const rings = [['255, 90, 90', 0], ['255, 220, 100', 0.08], ['90, 255, 160', 0.16]];
+  for (const [rgb, delay] of rings) {
+    const k = clamp01((prog - delay) / 0.55);
+    if (k <= 0 || k >= 1) continue;
+    ctx.globalAlpha = 1 - k;
+    ctx.lineWidth = 8 * (1 - k) + 1.5;
+    ctx.strokeStyle = `rgba(${rgb}, 1)`;
+    ctx.beginPath(); ctx.arc(e.x, e.y, R * (0.25 + 1.25 * easeOut(k)), 0, Math.PI * 2); ctx.stroke();
+  }
+  // 바닥 황금 마법진 (회전하는 별 모양)
+  if (prog < 0.8) {
+    const k = prog / 0.8;
+    ctx.globalAlpha = Math.sin(k * Math.PI) * 0.8;
+    ctx.strokeStyle = 'rgba(255, 225, 120, 1)';
+    ctx.lineWidth = 2.5;
+    const rot = prog * 5;
+    const rr = R * 0.9;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) {
+      const a = rot + (i * 2 * Math.PI * 2) / 5;
+      const px = e.x + Math.cos(a) * rr, py = e.y + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(e.x, e.y, rr, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+  // 2) 빛기둥 (똑바로 서서 하늘로)
+  ctx.save();
+  uprightAt(e.y);
+  ctx.globalCompositeOperation = 'lighter';
+  const rise = easeOut(prog / 0.22);
+  const pillarA = prog < 0.22 ? 1 : Math.max(0, 1 - (prog - 0.22) / 0.5);
+  if (pillarA > 0) {
+    const h = R * 4.2 * rise;
+    const w = R * 0.42 * (1 - 0.35 * prog);
+    const gx = ctx.createLinearGradient(e.x - w, 0, e.x + w, 0);
+    gx.addColorStop(0, 'rgba(255, 120, 60, 0)'); gx.addColorStop(0.35, 'rgba(255, 215, 100, 0.8)'); gx.addColorStop(0.5, 'rgba(255, 255, 240, 1)'); gx.addColorStop(0.65, 'rgba(255, 215, 100, 0.8)'); gx.addColorStop(1, 'rgba(255, 120, 60, 0)');
+    ctx.globalAlpha = pillarA;
+    ctx.fillStyle = gx;
+    ctx.fillRect(e.x - w, e.y - h, w * 2, h);
+    // 기둥을 타고 오르는 별
+    for (let i = 0; i < 10; i += 1) {
+      const k = (prog * 2.2 + i * 0.1) % 1;
+      drawStar4(ctx, e.x + Math.sin(i * 9.7 + prog * 8) * w * 1.1, e.y - k * h, 3 + (i % 3) * 1.5, i % 2 ? '#fff3b0' : '#ffffff');
+    }
+  }
+  // 3) 황금 썰매가 한 바퀴 돌며 별가루를 뿌림
+  if (prog > 0.06 && prog < 0.8) {
+    const k = clamp01((prog - 0.06) / 0.72);
+    const spin = easeOut(k) * Math.PI * 2.0;
+    const orbitR = R * (1.0 - 0.15 * k);
+    for (let i = 14; i >= 1; i -= 1) { // 꼬리(과거 위치)에 별
+      const a = -Math.PI * 0.5 + spin - i * 0.11;
+      ctx.globalAlpha = (1 - i / 15) * (1 - k * 0.6);
+      drawStar4(ctx, e.x + Math.cos(a) * orbitR, e.y - R * 0.5 + Math.sin(a) * orbitR * 0.5, 4.5 * (1 - i / 18) + 1, i % 2 ? '#ffd23f' : '#ffffff');
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = Math.min(1, k * 6) * (k > 0.85 ? (1 - k) / 0.15 : 1);
+    const a = -Math.PI * 0.5 + spin;
+    ctx.save();
+    ctx.translate(e.x + Math.cos(a) * orbitR, e.y - R * 0.5 + Math.sin(a) * orbitR * 0.5);
+    ctx.rotate(a + Math.PI / 2 + Math.sin(a) * 0.0);
+    drawSleighShape(ctx, PLAYER_RADIUS * 1.35, true, Date.now() / 1000);
+    ctx.restore();
+    ctx.globalCompositeOperation = 'lighter';
+  }
+  // 4) 선물 상자 + 눈송이 폭죽
+  ctx.globalCompositeOperation = 'source-over';
+  if (prog > 0.22) {
+    const k = clamp01((prog - 0.22) / 0.78);
+    for (let i = 0; i < 14; i += 1) {
+      const a = (i / 14) * Math.PI * 2 + 0.3;
+      const speed = R * (1.1 + 0.5 * ((i * 37) % 5) / 5);
+      const px = e.x + Math.cos(a) * speed * easeOut(k);
+      const py = e.y - R * 0.5 + Math.sin(a) * speed * 0.6 * easeOut(k) - Math.sin(k * Math.PI) * R * 0.9 + k * k * R * 0.9;
+      ctx.globalAlpha = 1 - k * k;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(k * 6 + i);
+      if (i % 2 === 0) drawGiftBoxShape(ctx, PLAYER_RADIUS * 0.3, i, true);
+      else { ctx.fillStyle = '#fff'; ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('❄', 0, 0); }
+      ctx.restore();
+    }
+  }
+  // 5) "메리 크리스마스!" 글자 (위로 떠오르며 사라짐)
+  if (prog > 0.15) {
+    const k = clamp01((prog - 0.15) / 0.85);
+    const pop = k < 0.2 ? easeOut(k / 0.2) : 1;
+    ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+    ctx.save();
+    ctx.translate(e.x, e.y - R * 1.5 - k * 26);
+    ctx.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop);
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#8f1212';
+    ctx.strokeText('🎄 메리 크리스마스! 🎄', 0, 0);
+    ctx.fillStyle = '#ffe08a';
+    ctx.fillText('🎄 메리 크리스마스! 🎄', 0, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// 선물 상자 발사체 (궁극기): 날아가는 방향으로 뒤에 별가루/리본 꼬리, 상자는 빙글빙글 회전. giftBoxHyper = 황금 상자 + 무지개 꼬리
+function drawGiftBoxBullet(b, hyper) {
+  const ang = Math.atan2(b.vy || 0, b.vx || 1);
+  const r = b.radius;
+  const t = Date.now() / 1000;
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(ang);
+  ctx.globalCompositeOperation = 'lighter';
+  const tailLen = r * (hyper ? 8 : 6);
+  const cols = hyper ? ['255, 80, 80', '255, 190, 60', '90, 255, 140', '90, 190, 255'] : [RUDOLPH_GIFT_COLORS[(b.id || 0) % RUDOLPH_GIFT_COLORS.length][0]];
+  cols.forEach((c, i) => {
+    let rgb = c;
+    if (c[0] === '#') { const n = parseInt(c.slice(1), 16); rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`; }
+    const off = hyper ? (i - 1.5) * r * 0.5 : 0;
+    const g = ctx.createLinearGradient(0, 0, -tailLen, 0);
+    g.addColorStop(0, `rgba(${rgb}, 0.8)`); g.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(0, off - r * (hyper ? 0.3 : 0.7)); ctx.lineTo(-tailLen, off); ctx.lineTo(0, off + r * (hyper ? 0.3 : 0.7)); ctx.closePath(); ctx.fill();
+  });
+  for (let i = 0; i < 4; i += 1) { // 흩날리는 별가루
+    const back = ((t * 5 + i * 0.27 + (b.id || 0) * 0.13) % 1) * tailLen;
+    ctx.globalAlpha = 1 - back / tailLen;
+    drawStar4(ctx, -r - back, Math.sin(i * 3.1 + t * 9) * r * 0.9, r * 0.32, hyper ? '#fff3b0' : '#ffffff');
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.rotate(t * 9 + (b.id || 0) * 1.7 - ang); // 상자는 진행 방향과 상관없이 빙글빙글
+  drawGiftBoxShape(ctx, r * 1.8, (b.id || 0), hyper);
+  ctx.restore();
+}
+
+// 상점 미리보기: 루돌프 + 뒤따르는 썰매. 2초마다 평소 <-> 하이퍼 차지(황금 연출)를 번갈아 보여줌
+function drawRudolphPreview(canvasEl) {
+  const g = canvasEl.getContext('2d');
+  const W = canvasEl.width, H = canvasEl.height;
+  const t = Date.now() / 1000;
+  const R = W * 0.16;
+  const hyper = Math.floor(t / 2) % 2 === 1;
+  g.clearRect(0, 0, W, H);
+  if (hyper) { // 황금 후광
+    const gl = g.createRadialGradient(W * 0.62, H * 0.56, R * 0.4, W * 0.62, H * 0.56, R * 3.2);
+    gl.addColorStop(0, 'rgba(255, 215, 100, 0.55)'); gl.addColorStop(0.6, 'rgba(255, 80, 60, 0.2)'); gl.addColorStop(1, 'rgba(255, 60, 60, 0)');
+    g.fillStyle = gl; g.fillRect(0, 0, W, H);
+  }
+  // 썰매 (왼쪽 뒤) + 고삐
+  const bob = Math.sin(t * 3) * 3;
+  g.save();
+  g.translate(W * 0.2, H * 0.62 + bob);
+  drawSleighShape(g, R * 0.62, hyper, t);
+  g.restore();
+  g.strokeStyle = hyper ? '#fff1a8' : '#ffd23f'; g.lineWidth = 2.5;
+  g.beginPath(); g.moveTo(W * 0.2 + R * 0.9, H * 0.62 + bob); g.quadraticCurveTo(W * 0.42, H * 0.7, W * 0.62 - R, H * 0.58); g.stroke();
+  // 루돌프
+  g.save();
+  g.translate(W * 0.62, H * 0.58 + Math.sin(t * 4) * 2);
+  g.fillStyle = '#9c6a3a'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+  drawRudolphG(g, R, t, hyper);
+  g.strokeStyle = '#4a2a12'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+  g.restore();
+  if (hyper) { // 궤도를 도는 선물 상자
+    for (let i = 0; i < 3; i += 1) {
+      const a = t * 2.6 + (i / 3) * Math.PI * 2;
+      g.save();
+      g.translate(W * 0.62 + Math.cos(a) * R * 1.9, H * 0.58 + Math.sin(a) * R * 1.2);
+      g.rotate(a);
+      drawGiftBoxShape(g, R * 0.22, i, true);
+      g.restore();
+    }
+  }
+  g.fillStyle = '#ffffff'; g.font = '20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i < 9; i += 1) {
+    g.globalAlpha = 0.85;
+    g.fillText(i % 3 === 0 ? '✦' : '❄', (i * 97 + 31) % W, (t * 40 + i * 53) % H);
+  }
+  g.globalAlpha = 1;
+  g.font = 'bold 22px sans-serif'; g.textBaseline = 'alphabetic'; g.fillStyle = '#ffd23f';
+  g.fillText(hyper ? '✨ 하이퍼 차지 발동 ✨' : '🦌 루돌프 🎁', W / 2, H - 12);
+}
+
+// ===== 🎅 모카 산타 스킨 (히든, 크리스마스 이벤트) =====
+// 겉모습: 산타클로스 (빨간 옷, 하얀 수염, 뾰족 모자와 방울)
+// 기본공격(양손 찌르기): 단검 대신 하얀 털 소매의 산타 주먹(빨간 글러브)이 뻗어나가는 펀치 (santaPunch)
+// 궁극기(도약 강습): 착지 지점에 커다란 선물 상자가 떨어졌다가 펑 터지며 선물/리본/색종이가 사방으로 터짐 (giftBlast)
+// 하이퍼 차지: 황금 글러브/황금 선물 폭발(santaPunchHyper / giftBlastHyper) + 선물 비 + 빛기둥 + "HO HO HO!" 발동 연출 + 지속 중 사탕 지팡이/별 오라
+
+// 산타 주먹 (+x 방향으로 뻗는 모습, 원점 = 팔 안쪽). r = 주먹 반지름. hyper 이면 황금 글러브 + 빛
+function drawSantaGlove(g, r, hyper) {
+  g.save();
+  if (hyper) { g.shadowColor = 'rgba(255, 210, 90, 0.95)'; g.shadowBlur = r * 1.3; }
+  g.fillStyle = hyper ? '#e0a100' : '#b3101c'; // 팔소매
+  g.fillRect(-r * 2.4, -r * 0.62, r * 1.8, r * 1.24);
+  g.shadowBlur = 0;
+  g.fillStyle = '#ffffff'; // 하얀 털 소매단
+  g.beginPath(); g.ellipse(-r * 0.62, 0, r * 0.34, r * 0.85, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(190, 200, 220, 0.8)';
+  for (const y of [-0.5, -0.15, 0.2, 0.55]) { g.beginPath(); g.arc(-r * 0.62, r * y, r * 0.07, 0, Math.PI * 2); g.fill(); }
+  if (hyper) { g.shadowColor = 'rgba(255, 210, 90, 0.95)'; g.shadowBlur = r * 1.0; }
+  const fist = g.createRadialGradient(r * 0.1, -r * 0.35, r * 0.1, r * 0.3, 0, r * 1.1);
+  if (hyper) { fist.addColorStop(0, '#fff3b0'); fist.addColorStop(0.6, '#ffc933'); fist.addColorStop(1, '#c98300'); }
+  else { fist.addColorStop(0, '#ff6b6b'); fist.addColorStop(0.6, '#d62828'); fist.addColorStop(1, '#8f1212'); }
+  g.fillStyle = fist; // 주먹 본체
+  g.beginPath(); g.ellipse(r * 0.3, 0, r * 0.98, r * 0.86, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(r * 0.02, -r * 0.8, r * 0.46, r * 0.28, -0.35, 0, Math.PI * 2); g.fill(); // 엄지
+  g.shadowBlur = 0;
+  g.strokeStyle = 'rgba(60, 0, 0, 0.55)'; g.lineWidth = Math.max(1, r * 0.08); g.lineCap = 'round';
+  for (const y of [-0.38, 0, 0.38]) { g.beginPath(); g.moveTo(r * 0.55, r * y); g.lineTo(r * 1.1, r * y * 0.9); g.stroke(); } // 손가락 구분선
+  g.fillStyle = 'rgba(255, 255, 255, 0.6)'; // 번쩍이는 하이라이트
+  g.beginPath(); g.ellipse(r * 0.1, -r * 0.4, r * 0.3, r * 0.14, -0.5, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+
+// 산타 외형 (g = 그릴 컨텍스트, 몸 중심이 원점, 정면이 위쪽). hyper 이면 황금 털/눈 반짝임/모자 별과 빛
+function drawSantaG(g, R, t, hyper) {
+  const pulse = 0.5 + 0.5 * Math.sin(t * (hyper ? 9 : 3));
+  g.save();
+  g.save();
+  g.beginPath(); g.arc(0, 0, R - 0.5, 0, Math.PI * 2); g.clip();
+  const body = g.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.1, 0, 0, R * 1.1); // 빨간 옷
+  body.addColorStop(0, '#ff5a5a'); body.addColorStop(0.65, '#d62828'); body.addColorStop(1, '#8f1212');
+  g.fillStyle = body; g.fillRect(-R, -R, R * 2, R * 2);
+  g.fillStyle = hyper ? '#ffe9a0' : '#ffffff'; // 하얀 털 옷깃
+  g.beginPath(); g.moveTo(-R, R * 0.35); g.quadraticCurveTo(0, R * 0.62, R, R * 0.35); g.lineTo(R, R * 0.55); g.quadraticCurveTo(0, R * 0.85, -R, R * 0.55); g.closePath(); g.fill();
+  g.fillStyle = '#1b1b1b'; g.fillRect(-R, R * 0.8, R * 2, R * 0.16); // 검은 허리띠 + 금 버클
+  g.fillStyle = '#ffd23f'; g.fillRect(-R * 0.14, R * 0.77, R * 0.28, R * 0.22);
+  g.fillStyle = '#1b1b1b'; g.fillRect(-R * 0.07, R * 0.82, R * 0.14, R * 0.12);
+  // 얼굴
+  g.fillStyle = '#f6cfa3';
+  g.beginPath(); g.ellipse(0, -R * 0.3, R * 0.46, R * 0.34, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255, 120, 130, 0.55)'; // 발그레한 볼
+  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * R * 0.32, -R * 0.2, R * 0.12, R * 0.08, 0, 0, Math.PI * 2); g.fill(); }
+  // 눈
+  const ey = -R * 0.36;
+  if (hyper) {
+    g.fillStyle = '#fff6c8';
+    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * R * 0.2, ey, R * 0.1, R * 0.08, s * 0.25, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#c1121f';
+    for (const s of [-1, 1]) { g.beginPath(); g.arc(s * R * 0.2, ey, R * 0.05, 0, Math.PI * 2); g.fill(); }
+    for (const s of [-1, 1]) drawStar4(g, s * R * 0.2, ey, R * (0.14 + 0.07 * pulse), 'rgba(255, 255, 255, 0.95)');
+    g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1.8, R * 0.09); g.lineCap = 'round'; // 자신감 넘치는 하얀 눈썹
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * R * 0.4, ey - R * 0.16); g.lineTo(s * R * 0.08, ey - R * 0.08); g.stroke(); }
+  } else {
+    g.fillStyle = '#2b1608';
+    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * R * 0.2, ey, R * 0.05, R * 0.075, 0, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#fff';
+    for (const s of [-1, 1]) { g.beginPath(); g.arc(s * R * 0.19, ey - R * 0.025, R * 0.02, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1.6, R * 0.08); g.lineCap = 'round'; // 하얀 눈썹
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * R * 0.32, ey - R * 0.13); g.quadraticCurveTo(s * R * 0.2, ey - R * 0.2, s * R * 0.08, ey - R * 0.12); g.stroke(); }
+  }
+  g.fillStyle = '#f0907f'; // 동그란 코
+  g.beginPath(); g.arc(0, -R * 0.24, R * 0.1, 0, Math.PI * 2); g.fill();
+  // 풍성한 하얀 수염 + 콧수염
+  g.fillStyle = hyper ? '#fff6d0' : '#ffffff';
+  g.strokeStyle = 'rgba(160, 170, 190, 0.8)'; g.lineWidth = 1.2;
+  g.beginPath();
+  g.moveTo(-R * 0.62, -R * 0.12);
+  g.quadraticCurveTo(-R * 0.7, R * 0.45, -R * 0.3, R * 0.62);
+  g.quadraticCurveTo(-R * 0.15, R * 0.76, 0, R * 0.7);
+  g.quadraticCurveTo(R * 0.15, R * 0.76, R * 0.3, R * 0.62);
+  g.quadraticCurveTo(R * 0.7, R * 0.45, R * 0.62, -R * 0.12);
+  g.quadraticCurveTo(R * 0.3, R * 0.02, 0, R * 0.0);
+  g.quadraticCurveTo(-R * 0.3, R * 0.02, -R * 0.62, -R * 0.12);
+  g.closePath(); g.fill(); g.stroke();
+  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * R * 0.17, -R * 0.07, R * 0.2, R * 0.1, s * -0.3, 0, Math.PI * 2); g.fill(); g.stroke(); } // 콧수염
+  g.fillStyle = '#c9544a'; // 살짝 보이는 웃는 입
+  g.beginPath(); g.ellipse(0, R * 0.12, R * 0.1, R * 0.05, 0, 0, Math.PI); g.fill();
+  g.restore();
+  // 산타 모자 (몸 밖으로 솟음): 하얀 털 띠 + 한쪽으로 늘어진 빨간 모자 + 통통 튀는 방울
+  const hatTop = hyper ? '#ffc933' : '#d62828';
+  if (hyper) { g.shadowColor = 'rgba(255, 210, 90, 0.95)'; g.shadowBlur = R * 0.5; }
+  const hg = g.createLinearGradient(0, -R * 1.9, 0, -R * 0.8);
+  if (hyper) { hg.addColorStop(0, '#fff3b0'); hg.addColorStop(1, '#e0a100'); } else { hg.addColorStop(0, '#ff5a5a'); hg.addColorStop(1, '#a4111f'); }
+  g.fillStyle = hg;
+  g.beginPath();
+  g.moveTo(-R * 0.58, -R * 0.78);
+  g.quadraticCurveTo(-R * 0.5, -R * 1.5, R * 0.05, -R * 1.62);
+  g.quadraticCurveTo(R * 0.55, -R * 1.7, R * 0.85, -R * 1.25);
+  g.quadraticCurveTo(R * 0.55, -R * 1.35, R * 0.4, -R * 1.2);
+  g.quadraticCurveTo(R * 0.55, -R * 0.95, R * 0.58, -R * 0.78);
+  g.closePath(); g.fill();
+  g.shadowBlur = 0;
+  g.strokeStyle = 'rgba(80, 0, 0, 0.5)'; g.lineWidth = 1.2; g.stroke();
+  g.fillStyle = '#ffffff'; // 털 띠
+  g.beginPath();
+  if (g.roundRect) g.roundRect(-R * 0.68, -R * 0.96, R * 1.36, R * 0.3, R * 0.15); else g.rect(-R * 0.68, -R * 0.96, R * 1.36, R * 0.3);
+  g.fill(); g.strokeStyle = 'rgba(160, 170, 190, 0.8)'; g.stroke();
+  const bounce = Math.sin(t * (hyper ? 9 : 4)) * R * 0.06;
+  g.fillStyle = '#ffffff'; // 방울
+  g.beginPath(); g.arc(R * 0.86, -R * 1.22 + bounce, R * 0.2, 0, Math.PI * 2); g.fill(); g.stroke();
+  if (hyper) drawStar4(g, -R * 0.05, -R * 1.25, R * (0.2 + 0.08 * pulse), '#ffffff'); // 모자의 별
+  g.restore();
+}
+
+// 하이퍼 차지 중 상시 연출: 황금/빨강 후광 + 바닥의 회전하는 황금 별 고리 + 몸 주위를 도는 사탕 지팡이 3개 + 떨어지는 선물/눈송이. 도약 중에는 리본 꼬리
+function drawSantaHyperFx(p) {
+  if (!p.alive || !(p.hyperLeft > 0)) return;
+  const t = Date.now() / 1000;
+  const R = PLAYER_RADIUS;
+  const fade = Math.min(1, p.hyperLeft / 0.8);
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.globalCompositeOperation = 'lighter';
+  const pulse = 0.75 + 0.25 * Math.sin(t * 8);
+  const glow = ctx.createRadialGradient(p.x, p.y, R * 0.4, p.x, p.y, R * 2.8);
+  glow.addColorStop(0, `rgba(255, 90, 90, ${0.5 * pulse})`);
+  glow.addColorStop(0.5, `rgba(255, 210, 90, ${0.28 * pulse})`);
+  glow.addColorStop(1, 'rgba(255, 150, 60, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(p.x, p.y, R * 2.8, 0, Math.PI * 2); ctx.fill();
+  // 바닥에서 회전하는 황금 별 고리 (오각 별 + 원)
+  ctx.strokeStyle = 'rgba(255, 225, 120, 0.85)';
+  ctx.lineWidth = 2.2;
+  const rr = R * 1.9;
+  ctx.beginPath();
+  for (let i = 0; i < 6; i += 1) {
+    const a = t * 1.6 + (i * Math.PI * 4) / 5;
+    const px = p.x + Math.cos(a) * rr, py = p.y + Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 90, 90, 0.7)';
+  ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalCompositeOperation = 'source-over';
+  // 도는 사탕 지팡이 3개 (똑바로 서서)
+  for (let i = 0; i < 3; i += 1) {
+    const a = -t * 2.4 + (i / 3) * Math.PI * 2;
+    const ox = p.x + Math.cos(a) * R * 2.0;
+    const oy = p.y + Math.sin(a) * R * 2.0 * 0.62;
+    ctx.save();
+    uprightAt(oy);
+    ctx.translate(ox, oy - R * 0.4);
+    ctx.rotate(Math.sin(t * 3 + i) * 0.3);
+    ctx.lineCap = 'round';
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.9)'; ctx.shadowBlur = 8;
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(0, R * 0.5); ctx.lineTo(0, -R * 0.3); ctx.arc(R * 0.18, -R * 0.3, R * 0.18, Math.PI, 0, false); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#e63946'; ctx.setLineDash([4, 5]);
+    ctx.beginPath(); ctx.moveTo(0, R * 0.5); ctx.lineTo(0, -R * 0.3); ctx.arc(R * 0.18, -R * 0.3, R * 0.18, Math.PI, 0, false); ctx.stroke();
+    ctx.restore();
+  }
+  // 위에서 떨어지는 작은 선물 상자와 눈송이
+  for (let i = 0; i < 7; i += 1) {
+    const k = (t * 0.6 + i * 0.29) % 1;
+    const sx = p.x + Math.sin(i * 12.3) * R * 2.2 + Math.sin(t * 2 + i) * 5;
+    const sy = p.y - R * 2.6 + k * R * 3.8;
+    ctx.globalAlpha = fade * Math.sin(k * Math.PI);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(t * 2 + i);
+    if (i % 2 === 0) drawGiftBoxShape(ctx, R * 0.2, i, false);
+    else { ctx.fillStyle = '#fff'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('❄', 0, 0); }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// 도약(궁극기) 중 꼬리: 출발 지점에서 지금 위치까지 빨강-하양 리본 + 별가루 (하이퍼면 황금)
+function drawSantaLeapTrail(p) {
+  if (!p.alive || !p.leaping || p.samjang || typeof p.leapStartX !== 'number') return;
+  const hyper = p.hyperLeft > 0;
+  const dx = p.x - p.leapStartX, dy = p.y - p.leapStartY;
+  const len = Math.hypot(dx, dy);
+  if (len <= 6) return;
+  const R = PLAYER_RADIUS;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createLinearGradient(p.leapStartX, p.leapStartY, p.x, p.y);
+  g.addColorStop(0, 'rgba(255, 60, 60, 0)');
+  g.addColorStop(1, hyper ? 'rgba(255, 225, 110, 0.8)' : 'rgba(255, 90, 90, 0.7)');
+  ctx.strokeStyle = g; ctx.lineCap = 'round'; ctx.lineWidth = R * 1.1;
+  ctx.beginPath(); ctx.moveTo(p.leapStartX, p.leapStartY); ctx.lineTo(p.x, p.y); ctx.stroke();
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+  ctx.beginPath(); ctx.moveTo(p.leapStartX, p.leapStartY); ctx.lineTo(p.x, p.y); ctx.stroke();
+  const t = Date.now() / 1000;
+  const nx = -dy / len, ny = dx / len;
+  for (let i = 0; i < 12; i += 1) {
+    const k = ((i / 12) + t * 0.8) % 1;
+    const off = Math.sin(i * 5.3 + t * 7) * R * 0.9;
+    ctx.globalAlpha = k;
+    drawStar4(ctx, p.leapStartX + dx * k + nx * off, p.leapStartY + dy * k + ny * off, 3 + (i % 3) * 1.5, i % 2 ? '#ffe08a' : '#ffffff');
+  }
+  ctx.restore();
+}
+
+function drawSantaFx(p) {
+  drawSantaHyperFx(p);
+  drawSantaLeapTrail(p);
+}
+
+// 기본공격 산타 주먹 이펙트(santaPunch): 왼손/오른손(e.side)이 번갈아 뻗는 빨간 글러브 + 눈가루 궤적 + 가장 멀리 뻗은 순간 별/눈송이 타격 (hyper = 황금 글러브 + 불꽃 궤적 + 큰 충격)
+function drawSantaPunchEffect(e, hyper) {
+  const maxLife = e.maxLife || 0.2;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const reach = t < 0.4 ? 1 - Math.pow(1 - t / 0.4, 3) : 1 - Math.pow((t - 0.4) / 0.6, 2);
+  const startD = PLAYER_RADIUS * 0.6;
+  const tipD = startD + reach * (e.radius - startD);
+  const lat = (e.side || 1) * 10;
+  const fade = t < 0.7 ? 1 : Math.max(0, (1 - t) / 0.3);
+  const dx = Math.cos(e.angle), dy = Math.sin(e.angle);
+  const nx = -dy, ny = dx;
+  const tx = e.x + dx * tipD + nx * lat, ty = e.y + dy * tipD + ny * lat;
+  const sx = e.x + dx * startD + nx * lat, sy = e.y + dy * startD + ny * lat;
+  // 바닥 궤적 (눈가루/불꽃)
+  if (tipD - startD > 4) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = fade;
+    const grad = ctx.createLinearGradient(sx, sy, tx, ty);
+    grad.addColorStop(0, hyper ? 'rgba(255, 120, 40, 0)' : 'rgba(255, 90, 90, 0)');
+    grad.addColorStop(1, hyper ? 'rgba(255, 225, 110, 0.95)' : 'rgba(255, 255, 255, 0.9)');
+    ctx.strokeStyle = grad; ctx.lineCap = 'round'; ctx.lineWidth = hyper ? 9 : 6;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(tx, ty); ctx.stroke();
+    for (let i = 0; i < 4; i += 1) {
+      const k = (i + 1) / 5;
+      drawStar4(ctx, sx + (tx - sx) * k + nx * Math.sin(i * 4 + t * 9) * 7, sy + (ty - sy) * k + ny * Math.sin(i * 4 + t * 9) * 7, 3, hyper ? '#fff3b0' : '#ffffff');
+    }
+    ctx.restore();
+  }
+  // 글러브 (똑바로 서서)
+  ctx.save();
+  ctx.globalAlpha = fade;
+  uprightAt(ty);
+  ctx.translate(tx, ty - PLAYER_RADIUS * 0.45);
+  ctx.rotate(projAngle(e.angle));
+  drawSantaGlove(ctx, hyper ? 11 : 9, hyper);
+  ctx.restore();
+  // 가장 멀리 뻗은 순간: 별 + 눈송이 타격
+  const peak = 1 - Math.abs(t - 0.4) / 0.25;
+  if (peak > 0) {
+    ctx.save();
+    uprightAt(ty);
+    ctx.translate(tx + dx * 12, ty - PLAYER_RADIUS * 0.45);
+    ctx.globalAlpha = peak;
+    const n = hyper ? 8 : 6;
+    for (let i = 0; i < n; i += 1) {
+      const a = (i / n) * Math.PI * 2 + 0.3;
+      const r1 = 6 + (1 - peak) * 10, r2 = r1 + (hyper ? 20 : 13) * peak;
+      ctx.strokeStyle = i % 2 ? (hyper ? '#ffe08a' : '#ffffff') : '#ff4d4d';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); ctx.stroke();
+    }
+    drawStar4(ctx, 0, 0, (hyper ? 16 : 11) * peak + 3, '#ffffff');
+    if (hyper) { ctx.strokeStyle = 'rgba(255, 220, 100, 1)'; ctx.lineWidth = 3 * peak + 1; ctx.beginPath(); ctx.arc(0, 0, 14 + (1 - peak) * 22, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.fillStyle = '#ffffff'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('❄', Math.cos(0.9) * 22 * (2 - peak), Math.sin(0.9) * 22 * (2 - peak));
+    ctx.restore();
+  }
+}
+
+// 궁극기 착지 선물 폭발(giftBlast): 착지 지점에 큰 선물 상자가 떨어져 흔들리다가(앞 25%) 펑! 하고 터지며 선물/리본/색종이/눈송이가 사방으로 흩어짐. 충격파는 피해 범위(e.radius)까지 퍼짐
+// hyper = 황금 상자 + 하늘로 솟는 빛기둥 + 더 많은 선물 + "HO HO HO!" 글자
+function drawGiftBlast(e, hyper) {
+  const maxLife = e.maxLife || (hyper ? 1.6 : 1.0);
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const R = e.radius;
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const easeOut = (v) => 1 - (1 - clamp01(v)) * (1 - clamp01(v)) * (1 - clamp01(v));
+  const T0 = 0.22; // 폭발 시작 시점
+  const k = clamp01((t - T0) / (1 - T0));
+  const fade = k < 0.6 ? 1 : Math.max(0, (1 - k) / 0.4);
+  // 1) 바닥: 폭발 전 예고 원(피해 범위) + 폭발 후 충격파와 리본 소용돌이
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  if (t < T0) {
+    ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t * 60);
+    ctx.strokeStyle = hyper ? '#ffd23f' : '#ff4d4d';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.9, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  } else {
+    ctx.globalCompositeOperation = 'lighter';
+    const rings = hyper ? [['255, 90, 90', 0], ['255, 225, 110', 0.1], ['90, 255, 160', 0.2]] : [['255, 90, 90', 0], ['255, 225, 110', 0.12]];
+    for (const [rgb, d] of rings) {
+      const q = clamp01((k - d) / 0.6);
+      ctx.globalAlpha = 1 - q;
+      ctx.lineWidth = 7 * (1 - q) + 1.5;
+      ctx.strokeStyle = `rgba(${rgb}, 1)`;
+      ctx.beginPath(); ctx.arc(0, 0, R * (0.15 + 0.9 * easeOut(q)), 0, Math.PI * 2); ctx.stroke();
+    }
+    const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+    pool.addColorStop(0, hyper ? 'rgba(255, 235, 150, 0.6)' : 'rgba(255, 120, 120, 0.5)');
+    pool.addColorStop(1, 'rgba(255, 120, 120, 0)');
+    ctx.globalAlpha = fade * 0.9;
+    ctx.fillStyle = pool;
+    ctx.beginPath(); ctx.arc(0, 0, R * (0.3 + 0.7 * easeOut(k)), 0, Math.PI * 2); ctx.fill();
+    // 리본 소용돌이 (빨강/초록/금 곡선이 바깥으로 휘감김)
+    ctx.lineCap = 'round';
+    const rcols = ['255, 70, 70', '80, 220, 130', '255, 215, 90', '120, 180, 255'];
+    for (let i = 0; i < 4; i += 1) {
+      ctx.globalAlpha = fade * 0.85;
+      ctx.strokeStyle = `rgba(${rcols[i]}, 0.9)`;
+      ctx.lineWidth = 5 * (1 - k * 0.6);
+      ctx.beginPath();
+      for (let s = 0; s <= 14; s += 1) {
+        const q = s / 14;
+        const a = (i * Math.PI) / 2 + q * 2.4 + k * 2.5;
+        const rad = R * 0.9 * easeOut(k) * q;
+        if (s === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad); else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  // 2) 똑바로 선 물체들: 큰 선물 상자(폭발 전) / 사방으로 튀는 선물·색종이·눈송이(폭발 후) / 빛기둥 / 글자
+  ctx.save();
+  uprightAt(e.y);
+  if (t < T0) {
+    const q = t / T0;
+    const drop = (1 - easeOut(q * 1.6)) * -90; // 위에서 떨어지듯
+    const shake = q > 0.6 ? Math.sin(q * 90) * 3 : 0;
+    const sz = 20 + q * 6;
+    ctx.save();
+    ctx.translate(e.x + shake, e.y - sz * 0.6 + drop);
+    ctx.globalAlpha = Math.min(1, q * 4);
+    drawGiftBoxShape(ctx, sz, 0, hyper);
+    ctx.restore();
+  } else {
+    // 빛기둥 (하이퍼)
+    if (hyper && k < 0.7) {
+      const h = R * 2.2 * easeOut(k / 0.25);
+      const w = R * 0.22;
+      const gx = ctx.createLinearGradient(e.x - w, 0, e.x + w, 0);
+      gx.addColorStop(0, 'rgba(255, 120, 60, 0)'); gx.addColorStop(0.5, 'rgba(255, 250, 220, 0.95)'); gx.addColorStop(1, 'rgba(255, 120, 60, 0)');
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 1 - k / 0.7;
+      ctx.fillStyle = gx;
+      ctx.fillRect(e.x - w, e.y - h, w * 2, h);
+      ctx.restore();
+    }
+    // 폭발 중심의 번쩍임
+    if (k < 0.25) {
+      const q = k / 0.25;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 1 - q;
+      const fl = ctx.createRadialGradient(e.x, e.y - 14, 0, e.x, e.y - 14, R * 0.7 * (0.4 + q));
+      fl.addColorStop(0, 'rgba(255, 255, 255, 1)'); fl.addColorStop(0.5, hyper ? 'rgba(255, 220, 100, 0.7)' : 'rgba(255, 120, 120, 0.6)'); fl.addColorStop(1, 'rgba(255, 100, 100, 0)');
+      ctx.fillStyle = fl;
+      ctx.beginPath(); ctx.arc(e.x, e.y - 14, R * 0.7 * (0.4 + q), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    const n = hyper ? 18 : 12;
+    for (let i = 0; i < n; i += 1) {
+      const a = (i / n) * Math.PI * 2 + 0.25 * (i % 3);
+      const sp = R * (0.55 + 0.5 * (((i * 37) % 7) / 7));
+      const px = e.x + Math.cos(a) * sp * easeOut(k);
+      const py = e.y - 12 + Math.sin(a) * sp * 0.55 * easeOut(k) - Math.sin(Math.min(1, k * 1.2) * Math.PI) * (40 + (i % 4) * 14) + k * k * 36;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(px, py);
+      ctx.rotate(k * 7 + i);
+      if (i % 3 === 0) drawGiftBoxShape(ctx, 8 + (i % 2) * 3, i, hyper);
+      else if (i % 3 === 1) { // 색종이 조각
+        ctx.fillStyle = RUDOLPH_GIFT_COLORS[i % RUDOLPH_GIFT_COLORS.length][i % 2];
+        ctx.fillRect(-4, -2, 8, 4);
+      } else { ctx.fillStyle = '#fff'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(i % 2 ? '❄' : '✦', 0, 0); }
+      ctx.restore();
+    }
+    if (hyper && k > 0.05) { // "HO HO HO!" 글자
+      const q = clamp01((k - 0.05) / 0.9);
+      const pop = q < 0.2 ? easeOut(q / 0.2) : 1;
+      ctx.save();
+      ctx.globalAlpha = q > 0.7 ? (1 - q) / 0.3 : 1;
+      ctx.translate(e.x, e.y - 40 - q * 30);
+      ctx.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop);
+      ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 6; ctx.strokeStyle = '#8f1212'; ctx.strokeText('HO HO HO!', 0, 0);
+      ctx.fillStyle = '#ffe08a'; ctx.fillText('HO HO HO!', 0, 0);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+// 하이퍼 차지 발동 순간(산타): 하늘에서 선물 비가 쏟아지며 터지고, 빨강·하양·황금 충격파 + 황금 빛기둥 + 사탕 지팡이 소용돌이 + "HO HO HO! 메리 크리스마스!" 글자
+function drawSantaHyperActivate(e) {
+  const maxLife = e.maxLife || 1.6;
+  const prog = 1 - Math.max(0, Math.min(1, e.life / maxLife));
+  const R = e.radius || PLAYER_RADIUS * 3.2;
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const easeOut = (v) => 1 - (1 - clamp01(v)) * (1 - clamp01(v));
+  // 바닥: 충격파 3겹 + 회전하는 황금 마법진
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [rgb, delay] of [['255, 80, 80', 0], ['255, 255, 255', 0.08], ['255, 215, 90', 0.16]]) {
+    const k = clamp01((prog - delay) / 0.55);
+    if (k <= 0 || k >= 1) continue;
+    ctx.globalAlpha = 1 - k;
+    ctx.lineWidth = 8 * (1 - k) + 1.5;
+    ctx.strokeStyle = `rgba(${rgb}, 1)`;
+    ctx.beginPath(); ctx.arc(e.x, e.y, R * (0.25 + 1.3 * easeOut(k)), 0, Math.PI * 2); ctx.stroke();
+  }
+  if (prog < 0.85) {
+    ctx.globalAlpha = Math.sin((prog / 0.85) * Math.PI) * 0.85;
+    ctx.strokeStyle = 'rgba(255, 225, 120, 1)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let i = 0; i < 9; i += 1) { // 여덟 갈래 별
+      const a = -prog * 4 + (i * Math.PI * 3) / 4;
+      const px = e.x + Math.cos(a) * R * 0.95, py = e.y + Math.sin(a) * R * 0.95;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(e.x, e.y, R * 0.95, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save();
+  uprightAt(e.y);
+  // 황금 빛기둥
+  const rise = easeOut(prog / 0.2);
+  const pillarA = prog < 0.2 ? 1 : Math.max(0, 1 - (prog - 0.2) / 0.45);
+  if (pillarA > 0) {
+    const h = R * 4.4 * rise, w = R * 0.4 * (1 - 0.3 * prog);
+    const gx = ctx.createLinearGradient(e.x - w, 0, e.x + w, 0);
+    gx.addColorStop(0, 'rgba(255, 90, 70, 0)'); gx.addColorStop(0.4, 'rgba(255, 215, 100, 0.8)'); gx.addColorStop(0.5, 'rgba(255, 255, 245, 1)'); gx.addColorStop(0.6, 'rgba(255, 215, 100, 0.8)'); gx.addColorStop(1, 'rgba(255, 90, 70, 0)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = pillarA;
+    ctx.fillStyle = gx;
+    ctx.fillRect(e.x - w, e.y - h, w * 2, h);
+    ctx.restore();
+  }
+  // 사탕 지팡이 소용돌이 (기둥을 감싸며 올라감)
+  if (prog > 0.05 && prog < 0.75) {
+    const k = (prog - 0.05) / 0.7;
+    for (let i = 0; i < 4; i += 1) {
+      const a = k * 9 + (i / 4) * Math.PI * 2;
+      const h = k * R * 2.8 + (i % 2) * 14;
+      ctx.save();
+      ctx.globalAlpha = Math.sin(k * Math.PI);
+      ctx.translate(e.x + Math.cos(a) * R * 0.75, e.y - h + Math.sin(a) * 8);
+      ctx.rotate(Math.cos(a) * 0.5);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(0, -6); ctx.arc(5, -6, 5, Math.PI, 0, false); ctx.stroke();
+      ctx.strokeStyle = '#e63946'; ctx.lineWidth = 5; ctx.setLineDash([3, 4]);
+      ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(0, -6); ctx.arc(5, -6, 5, Math.PI, 0, false); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  // 하늘에서 떨어져 터지는 선물 비
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i / 12) * Math.PI * 2 + 0.4;
+    const gx0 = e.x + Math.cos(a) * R * (0.6 + 0.5 * ((i * 53) % 5) / 5);
+    const gy0 = e.y + Math.sin(a) * R * 0.5 * (0.6 + 0.5 * ((i * 53) % 5) / 5);
+    const start = 0.1 + (i % 6) * 0.06;
+    const land = start + 0.25;
+    if (prog < start) continue;
+    if (prog < land) { // 떨어지는 중
+      const q = (prog - start) / 0.25;
+      ctx.save();
+      ctx.translate(gx0, gy0 - (1 - q * q) * 150);
+      ctx.rotate((1 - q) * 3 + i);
+      drawGiftBoxShape(ctx, 9, i, true);
+      ctx.restore();
+    } else { // 땅에 닿아 터지는 중: 별 + 색종이
+      const q = clamp01((prog - land) / 0.25);
+      ctx.save();
+      ctx.globalAlpha = 1 - q;
+      ctx.translate(gx0, gy0 - 6);
+      for (let j = 0; j < 6; j += 1) {
+        const aj = (j / 6) * Math.PI * 2 + i;
+        ctx.fillStyle = RUDOLPH_GIFT_COLORS[(i + j) % RUDOLPH_GIFT_COLORS.length][j % 2];
+        ctx.fillRect(Math.cos(aj) * q * 24 - 3, Math.sin(aj) * q * 18 - q * 12 - 2, 6, 4);
+      }
+      drawStar4(ctx, 0, 0, 12 * (1 - q) + 2, '#fff3b0');
+      ctx.restore();
+    }
+  }
+  // 글자
+  if (prog > 0.15) {
+    const k = clamp01((prog - 0.15) / 0.85);
+    const pop = k < 0.2 ? easeOut(k / 0.2) : 1;
+    ctx.save();
+    ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+    ctx.translate(e.x, e.y - R * 1.55 - k * 26);
+    ctx.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop);
+    ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 6; ctx.strokeStyle = '#8f1212';
+    ctx.strokeText('🎅 HO HO HO! 🎁', 0, 0);
+    ctx.fillStyle = '#ffe08a';
+    ctx.fillText('🎅 HO HO HO! 🎁', 0, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// 상점 미리보기: 산타 모카 + 번갈아 뻗는 산타 주먹. 2초마다 평소 <-> 하이퍼 차지(황금 연출)를 번갈아 보여줌
+function drawSantaPreview(canvasEl) {
+  const g = canvasEl.getContext('2d');
+  const W = canvasEl.width, H = canvasEl.height;
+  const t = Date.now() / 1000;
+  const R = W * 0.17;
+  const hyper = Math.floor(t / 2) % 2 === 1;
+  g.clearRect(0, 0, W, H);
+  const cx = W * 0.4, cy = H * 0.6;
+  if (hyper) {
+    const gl = g.createRadialGradient(cx, cy, R * 0.4, cx, cy, R * 3.3);
+    gl.addColorStop(0, 'rgba(255, 215, 100, 0.55)'); gl.addColorStop(0.6, 'rgba(255, 80, 60, 0.22)'); gl.addColorStop(1, 'rgba(255, 60, 60, 0)');
+    g.fillStyle = gl; g.fillRect(0, 0, W, H);
+  }
+  // 산타 몸
+  g.save();
+  g.translate(cx, cy + Math.sin(t * 4) * 2);
+  g.fillStyle = '#c1121f'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+  drawSantaG(g, R, t, hyper);
+  g.strokeStyle = '#5a0a10'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+  g.restore();
+  // 번갈아 뻗는 주먹 (0.6초 주기로 쭉 뻗었다 회수)
+  const cyc = (t % 0.6) / 0.6;
+  const reach = cyc < 0.4 ? 1 - Math.pow(1 - cyc / 0.4, 3) : 1 - Math.pow((cyc - 0.4) / 0.6, 2);
+  const side = Math.floor(t / 0.6) % 2 ? 1 : -1;
+  g.save();
+  g.translate(cx + R * 0.9 + reach * R * 1.5, cy + side * R * 0.35);
+  drawSantaGlove(g, R * 0.34, hyper);
+  g.restore();
+  if (cyc > 0.3 && cyc < 0.55) { // 타격 별
+    const pk = 1 - Math.abs(cyc - 0.4) / 0.15;
+    g.save(); g.globalAlpha = Math.max(0, pk);
+    drawStar4(g, cx + R * 2.9, cy + side * R * 0.35, R * 0.5 * pk + 4, '#ffffff');
+    g.restore();
+  }
+  if (hyper) { // 궤도를 도는 선물 상자
+    for (let i = 0; i < 3; i += 1) {
+      const a = t * 2.6 + (i / 3) * Math.PI * 2;
+      g.save();
+      g.translate(cx + Math.cos(a) * R * 1.9, cy + Math.sin(a) * R * 1.25);
+      g.rotate(a);
+      drawGiftBoxShape(g, R * 0.2, i, true);
+      g.restore();
+    }
+  }
+  g.fillStyle = '#ffffff'; g.font = '20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i < 9; i += 1) {
+    g.globalAlpha = 0.85;
+    g.fillText(i % 3 === 0 ? '✦' : '❄', (i * 97 + 31) % W, (t * 40 + i * 53) % H);
+  }
+  g.globalAlpha = 1;
+  g.font = 'bold 22px sans-serif'; g.textBaseline = 'alphabetic'; g.fillStyle = '#ffd23f';
+  g.fillText(hyper ? '✨ 하이퍼 차지 발동 ✨' : '🎅 산타 🎁', W / 2, H - 12);
+}
+
 // ===== 캐릭터 스킨 외형 =====
 // 서버가 플레이어 정보에 skin(장착한 스킨 id)을 담아 보내므로, 상대방의 스킨도 모두에게 똑같이 보인다.
 // body: 몸통 색 (없으면 기본 색), draw: 바라보는 방향이 +x 가 되도록 회전된 좌표계에서 추가로 그리는 함수
@@ -9049,6 +10219,15 @@ const SKIN_LOOKS = {
       ctx.restore();
     },
   },
+  mocha_santa: {
+    // 산타 (히든, 크리스마스 이벤트): 빨간 옷 + 하얀 수염 + 방울 달린 산타 모자. 항상 정면으로 똑바로 서 있음.
+    // drawFx: 도약(궁극기) 중 빨강/하양 리본 꼬리, 하이퍼 차지 중 황금 후광 + 별 고리 + 도는 사탕 지팡이 + 떨어지는 선물
+    body: '#c1121f',
+    avatarRing: '#ffffff',
+    upright: true,
+    draw(R, p) { drawSantaG(ctx, R, Date.now() / 1000, !!(p && p.hyperLeft > 0)); },
+    drawFx(p) { drawSantaFx(p); },
+  },
   mocha_shadow: {
     // 섀도우: 후드를 깊게 눌러쓴 그림자 암살자. 어두운 망토 + 붉게 빛나는 눈 + 휘날리는 진홍 목도리 + 등 뒤에 교차한 쌍단검 + 어깨의 가시 갑옷.
     // 몸 주위로 보랏빛 어둠의 기운이 일렁이고, 도약(궁극기) 중에는 drawFx 가 그림자 꼬리를 길게 끌며 날아감
@@ -9220,6 +10399,15 @@ const SKIN_LOOKS = {
       }
       ctx.restore();
     },
+  },
+  gwari_rudolph: {
+    // 루돌프 (히든, 크리스마스 이벤트): 갈색 루돌프 + 뿔/귀 + 반짝이는 빨간 코 + 빨강·초록 목도리와 방울. 항상 정면으로 똑바로 서 있음.
+    // 기본공격 돌진 중에는 drawFx 가 코의 붉은 빛줄기와 별가루를 그리고(썰매는 서버의 sleighDash 이펙트), 하이퍼 차지 중에는 황금 오로라/선물 상자 궤도/눈송이를 그림
+    body: '#9c6a3a',
+    avatarRing: '#ff3b30',
+    upright: true,
+    draw(R, p) { drawRudolphG(ctx, R, Date.now() / 1000, !!(p && p.hyperLeft > 0)); },
+    drawFx(p) { drawRudolphFx(p); },
   },
   gwari_car: {
     // 자동차: 위에서 내려다본 빨간 스포츠카. 조준 방향을 향해 차 앞부분이 돌아감. 타이어 4개 + 흰 레이싱 줄무늬 + 전조등/후미등 + 뒤쪽 스포일러.
@@ -13064,7 +14252,7 @@ function drawJiujitsuBlast(e) {
 function isAllyOwner(o) {
   return o.ownerId === myId || (myTeam && o.team === myTeam);
 }
-const SKIN_TEAM_BULLETS = { footKick: 1, fist: 1, fireFist: 1, stormOrb: 1, stormOrbHyper: 1, fireball: 1, iceShard: 1, poisonVial: 1, tire: 1, chip: 1, battery: 1, machine: 1, powTwo: 1, reflectLetter: 1, myeongbo: 1, redLight: 1 };
+const SKIN_TEAM_BULLETS = { footKick: 1, fist: 1, fireFist: 1, stormOrb: 1, stormOrbHyper: 1, fireball: 1, iceShard: 1, poisonVial: 1, tire: 1, giftBox: 1, giftBoxHyper: 1, chip: 1, battery: 1, machine: 1, powTwo: 1, reflectLetter: 1, myeongbo: 1, redLight: 1 };
 function drawTeamHalo(b) {
   const ally = isAllyOwner(b);
   ctx.save();
@@ -13121,6 +14309,8 @@ const SKIN_HIT_FIT = {
   battery: [1.15, 1.15],     // 시스템 배터리
   machine: [1.0, 1.5],       // 시스템 날아가는 기계
   tire: [2.2, 2.2],          // 꽈리 타이어
+  giftBox: [1.9, 1.9],       // 꽈리 루돌프 선물 상자
+  giftBoxHyper: [1.9, 1.9],  // 꽈리 루돌프 (하이퍼) 황금 선물 상자
   iceShard: [1.7, 0.95],     // 여똥이 얼음 조각
   iceVortex: [1.95, 1.95],   // 여똥이 얼음 소용돌이
   microphone: [2.2, 1.05],   // 진우Park 마이크
@@ -14886,6 +16076,12 @@ function drawBulletShape(b) {
     return;
   }
 
+  if (b.visual === 'giftBox' || b.visual === 'giftBoxHyper') {
+    // 루돌프 스킨 궁극기: 빙글빙글 도는 선물 상자 (하이퍼 차지 중에는 황금 상자 + 무지개 꼬리)
+    drawGiftBoxBullet(b, b.visual === 'giftBoxHyper');
+    return;
+  }
+
   if (b.visual === 'tire') {
     // 자동차 스킨 궁극기: 굴러가는 타이어 (진행 방향 뒤로 먼지 꼬리 + 빙글빙글 도는 바퀴 무늬)
     const ang = Math.atan2(b.vy || 0, b.vx || 1);
@@ -16098,6 +17294,8 @@ function drawEffect(e) {
     drawSlipperExplosion(e);
   } else if (e.type === 'leapLand' && e.visual === 'shoot') {
     drawShootLand(e);
+  } else if (e.type === 'sleighDash') {
+    drawSleighDashEffect(e); // 루돌프 스킨 기본공격: 산타 썰매가 뒤에서 따라붙음
   } else if (e.type === 'carDash') {
     // 자동차 스킨 돌진: 바닥에 타이어 자국 두 줄 + 출발 지점의 먼지 구름과 불꽃 + 도착 지점의 번쩍임
     const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.8)));
@@ -16251,6 +17449,10 @@ function drawEffect(e) {
       ctx.beginPath(); ctx.arc(e.x, e.y, e.radius * (0.3 + 0.9 * prog) * k, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.restore();
+  } else if (e.type === 'hyperActivate' && e.skin === 'mocha_santa') {
+    drawSantaHyperActivate(e); // 산타 스킨: 선물 비/황금 빛기둥 전용 발동 연출
+  } else if (e.type === 'hyperActivate' && e.skin === 'gwari_rudolph') {
+    drawRudolphHyperActivate(e); // 루돌프 스킨: 황금 빛기둥/썰매/선물 폭죽 전용 발동 연출
   } else if (e.type === 'hyperActivate') {
     // 하이퍼 차지 발동 순간: 보랏빛 충격파가 퍼지고 불꽃 불씨가 사방으로 튐
     const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.7)));
@@ -16344,6 +17546,8 @@ function drawEffect(e) {
     ctx.textBaseline = 'middle';
     ctx.fillText('💥', e.x, e.y);
     ctx.restore();
+  } else if (e.type === 'leapLand' && (e.visual === 'giftBlast' || e.visual === 'giftBlastHyper')) {
+    drawGiftBlast(e, e.visual === 'giftBlastHyper'); // 산타 스킨 궁극기 착지: 선물 폭발
   } else if (e.type === 'leapLand' && e.visual === 'shadowLand') {
     drawShadowLand(e);
   } else if (e.type === 'leapLand') {
@@ -16371,6 +17575,8 @@ function drawEffect(e) {
     drawHealAuraEffect(e);
   } else if (e.type === 'healPlus') {
     drawHealPlusEffect(e);
+  } else if (e.type === 'melee' && (e.visual === 'santaPunch' || e.visual === 'santaPunchHyper')) {
+    drawSantaPunchEffect(e, e.visual === 'santaPunchHyper'); // 산타 스킨 기본공격: 산타 주먹 펀치
   } else if (e.type === 'melee' && e.visual === 'shadowStab') {
     drawShadowStabEffect(e);
   } else if (e.type === 'melee' && e.visual === 'stab') {
