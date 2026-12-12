@@ -2578,7 +2578,12 @@ const EVENTS = [
 // 사람과 하는 모든 모드(1:1, 2:2, 경쟁전, 쏘우다운 등)에서 '사람'을 처치한 킬이 누적되고, 킬 20개마다 1단계씩 오른다.
 // AI전 / 훈련장 / 보스전 / AI 짝꿍·소환수 킬은 세지 않는다. 20단계 보상을 받으면 칭호 '앙기모찌'가 지급된다.
 // 끝내려면 enabled 를 false 로 바꾸고 재배포 (이미 쌓인 킬/받은 보상/칭호는 그대로 남음).
-const TITLES = { anggimochi: { id: 'anggimochi', name: '앙기모찌' } };
+const TITLES = {
+  anggimochi: { id: 'anggimochi', name: '앙기모찌' },
+  // 🎄 크리스마스 이벤트 상점 한정 칭호 (눈꽃으로 구매)
+  xmas_merry: { id: 'xmas_merry', name: '메리 크리스마스' },
+  xmas_snow: { id: 'xmas_snow', name: '눈꽃 수집가' },
+};
 // 캐릭터 트로피 칭호: 그 캐릭터의 트로피가 TROPHY_TITLE_REQUIRED 이상이 되면 자동으로 지급된다. 한 번 얻으면 트로피가 줄어도 유지된다.
 // 칭호는 칭호 설정에서 캐릭터마다 장착한다. (여기 없는 캐릭터는 칭호가 없음)
 const TROPHY_TITLE_REQUIRED = 1000;
@@ -2726,6 +2731,61 @@ function peperoView(u) {
   };
 }
 
+// ===== 🎄 크리스마스 이벤트 상점 =====
+// 새 화폐 🎄 눈꽃: 이벤트 기간 동안 하루에 한 번(한국 시간 자정 기준) XMAS_DAILY_SNOW 개를 메인화면에서 받을 수 있고, 눈꽃으로 상점의 칭호/스킨을 산다.
+// 구매한 칭호/스킨은 이벤트가 끝나도 계속 쓸 수 있다. (상점은 endsAt 이후 닫힘)
+// 끝내려면: enabled 를 false 로 바꾸거나 endsAt 을 바꾸고 재배포. 가격/품목은 아래 표만 고치면 된다. (id 는 한 번 정하면 바꾸지 말 것)
+const XMAS_EVENT = { id: 'xmas_2026', enabled: true, endsAt: new Date('2026-12-31T23:59:59+09:00').getTime() };
+const XMAS_DAILY_SNOW = 200; // 하루에 받는 눈꽃 (12/12~12/31 매일 받으면 총 4,000개 = 아래 품목을 전부 살 수 있는 양)
+const XMAS_ITEMS = [
+  { id: 'xmas_item_merry', kind: 'title', refId: 'xmas_merry', price: 500 },
+  { id: 'xmas_item_snow', kind: 'title', refId: 'xmas_snow', price: 1000 },
+  { id: 'xmas_item_cookie', kind: 'skin', refId: 'byeongitong_cookie', price: 2500 },
+];
+function xmasActive() { return !!XMAS_EVENT.enabled && (!XMAS_EVENT.endsAt || Date.now() < XMAS_EVENT.endsAt); }
+function xmasDayKey() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); } // 한국 시간 기준 오늘 날짜 (YYYY-MM-DD)
+// 🎟️ 눈꽃 뽑기: AI 쏘우다운에서 1등을 하면 뽑기권 1장을 받고, 상점에서 뽑으면 눈꽃 100~1000개가 나온다 (이벤트 기간 중에만).
+// 등급/확률/범위는 이 표만 고치면 된다. 눈꽃은 min~max 사이에서 10 단위로 뽑힘. 기대값은 한 번에 평균 약 300개. 결과는 항상 서버가 정한다.
+const SNOW_DRAW_TIERS = [
+  { id: 'common',    name: '일반', min: 100, max: 200,  weight: 50 },
+  { id: 'rare',      name: '희귀', min: 250, max: 400,  weight: 30 },
+  { id: 'epic',      name: '영웅', min: 450, max: 600,  weight: 13 },
+  { id: 'legendary', name: '전설', min: 650, max: 800,  weight: 5 },
+  { id: 'mythic',    name: '신화', min: 850, max: 1000, weight: 2 },
+];
+const SNOW_DRAW_TOTAL_WEIGHT = SNOW_DRAW_TIERS.reduce((a, t) => a + t.weight, 0);
+const SNOW_DRAW_TIERS_PUBLIC = SNOW_DRAW_TIERS.map((t) => ({ id: t.id, name: t.name, min: t.min, max: t.max, chance: Math.round((t.weight / SNOW_DRAW_TOTAL_WEIGHT) * 1000) / 10 }));
+function rollSnowDraw() {
+  let r = crypto.randomInt(SNOW_DRAW_TOTAL_WEIGHT);
+  let tier = SNOW_DRAW_TIERS[SNOW_DRAW_TIERS.length - 1];
+  for (const t of SNOW_DRAW_TIERS) {
+    if (r < t.weight) { tier = t; break; }
+    r -= t.weight;
+  }
+  const steps = Math.floor((tier.max - tier.min) / 10);
+  return { tier: tier.id, tierName: tier.name, snow: tier.min + 10 * crypto.randomInt(steps + 1) };
+}
+function xmasItemInfo(it, u) {
+  if (it.kind === 'skin') {
+    const sk = SKINS[it.refId];
+    return { id: it.id, kind: 'skin', refId: it.refId, name: sk.name, desc: sk.desc, tier: sk.tier || '', characterId: sk.characterId, price: it.price, owned: (u.skins || []).includes(it.refId) };
+  }
+  const t = TITLES[it.refId];
+  return { id: it.id, kind: 'title', refId: it.refId, name: t.name, desc: '', tier: '', characterId: '', price: it.price, owned: (u.titles || []).includes(it.refId) };
+}
+function xmasView(u) {
+  if (!xmasActive()) return null;
+  return {
+    snow: u.snow || 0,
+    dailyAmount: XMAS_DAILY_SNOW,
+    claimedToday: u.snowClaimDay === xmasDayKey(),
+    tickets: u.snowTickets || 0, // 🎟️ 눈꽃 뽑기권 (AI 쏘우다운 1등)
+    drawTiers: SNOW_DRAW_TIERS_PUBLIC,
+    endsAt: XMAS_EVENT.endsAt || null,
+    items: XMAS_ITEMS.map((it) => xmasItemInfo(it, u)),
+  };
+}
+
 // ===== 계정 / 코인 / 캐릭터 잠금해제 시스템 =====
 // 가격이 0인 캐릭터는 모든 계정이 처음부터 사용할 수 있고, 나머지는 코인으로 잠금해제해야 함 (가격은 여기서 자유롭게 수정)
 const CHARACTER_PRICES = {
@@ -2851,6 +2911,17 @@ const SKINS = {
     desc: '기본공격은 뚫어뻥 대신 멋진 검을 휘둘러 번쩍이는 검기를 그리고, 변기 돌진은 검을 앞세운 푸른 돌진 베기로 바뀌어요. 검사의 모습으로 변신! (외형만 바뀌고 성능은 그대로예요)',
     // 근접 공격 연출(plunger)을 검 휘두르기로 바꿈. 돌진 연출과 겉모습은 클라이언트의 스킨 외형(SKIN_LOOKS)이 담당. 피해/범위/넉백/돌진 성능은 그대로
     visuals: { plunger: 'heroSword' },
+  },
+  byeongitong_cookie: {
+    id: 'byeongitong_cookie',
+    characterId: 'byeongitong',
+    name: '쿠키 왕자',
+    price: null,
+    eventOnly: true, // 🎄 크리스마스 이벤트 상점에서 눈꽃으로만 살 수 있음 (코인/보석 상점에는 안 나옴)
+    tier: 'hidden',  // 히든 등급
+    desc: '[히든] 겉모습이 쿠키 왕자로 변해요! 금빛 왕관과 하얀 털 망토를 두른 쿠키 왕자가 기본공격으로 쿠키로 만든 크리스마스 트리를 휘두르고, 궁극기 돌진은 눈송이와 사탕 지팡이가 휘날리는 크리스마스 돌진이 돼요. 하이퍼 차지가 발동되면 표정이 화난 표정으로 바뀌어요. (외형만 바뀌고 성능은 그대로예요)',
+    // 근접 공격 연출(plunger)을 쿠키 트리 휘두르기로 바꿈. 겉모습/돌진 연출/화난 표정은 클라이언트의 스킨 외형(SKIN_LOOKS)이 담당. 피해/범위/넉백/돌진 성능은 그대로
+    visuals: { plunger: 'cookieTree' },
   },
   seongseureopda_poop: {
     id: 'seongseureopda_poop',
@@ -2990,7 +3061,7 @@ function getSkin(id) {
   return typeof id === 'string' && Object.prototype.hasOwnProperty.call(SKINS, id) ? SKINS[id] : null;
 }
 function skinCatalogPublic() {
-  return Object.values(SKINS).map((k) => ({ id: k.id, characterId: k.characterId, name: k.name, price: k.price, gemPrice: k.gemPrice || 0, tier: k.tier || '', desc: k.desc }));
+  return Object.values(SKINS).map((k) => ({ id: k.id, characterId: k.characterId, name: k.name, price: k.price, gemPrice: k.gemPrice || 0, tier: k.tier || '', eventOnly: !!k.eventOnly, desc: k.desc }));
 }
 function ownedSkinsOf(u) {
   return (u && u.skins ? u.skins : []).filter((id) => SKINS[id]);
@@ -3224,6 +3295,28 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-12-xmas-event',
+    date: '2026-12-12',
+    tag: 'new',
+    title: '🎄 크리스마스 이벤트 상점 오픈!',
+    items: [
+      '메인 화면의 🎄 크리스마스 이벤트 상점에서 하루에 한 번 🎄 눈꽃 200개를 받을 수 있어요. (12월 31일까지)',
+      '눈꽃으로 크리스마스 한정 칭호 「메리 크리스마스」「눈꽃 수집가」와 히든 등급 변기통 스킨 「쿠키 왕자」를 살 수 있어요.',
+      '「쿠키 왕자」: 기본공격은 쿠키로 만든 크리스마스 트리를 휘두르고, 궁극기 돌진은 크리스마스 연출로 바뀌어요. 하이퍼 차지가 발동되면 화난 표정이 돼요. (외형만 바뀌고 성능은 그대로, 변기통을 잠금해제해야 살 수 있어요)',
+      '🎟️ AI 쏘우다운에서 1등을 하면 눈꽃 뽑기권 1장을 받아요! 상점에서 뽑으면 🎄 눈꽃 100~1,000개가 나와요.',
+      '이벤트가 끝나도 구매한 칭호와 스킨은 계속 쓸 수 있어요.',
+    ],
+  },
+  {
+    id: '2026-12-12-danghwang-gem',
+    date: '2026-12-12',
+    tag: 'balance',
+    title: '당황 쨍그랩 수정',
+    items: [
+      '[쨍그랩] 당황의 AI 짝꿍이 먹은 보석이 이제 플레이어(당황 본인)에게 들어와요.',
+    ],
+  },
   {
     id: '2026-12-12-jungan-crit-fix',
     date: '2026-12-12',
@@ -4604,6 +4697,7 @@ function publicProfile(u) {
     skinCatalog: skinCatalogPublic(), skins: ownedSkinsOf(u), equippedSkins, hypers: ownedHypersOf(u), gears: ownedGearsOf(u), gearShop: gearShopView(u), gearCatalog: GEAR_CATALOG.map((g) => ({ id: g.id, name: g.name, rarity: g.rarity, desc: g.desc, excludeChars: Object.keys(CHARACTERS).filter((cid) => !gearAllowedOn(g.id, cid)) })), gearRarities: Object.values(GEAR_RARITIES), gearMax: GEAR_MAX_PER_CHARACTER, gearMaxByChar, gearExtraSlotLevel: GEAR_EXTRA_SLOT_LEVEL, starPowers: ownedStarPowersOf(u), equippedStarPowers: equippedStarPowersMapOf(u), starPowerCatalog: starPowerCatalogPublic(), starPowerPrice: STAR_POWER_PRICE, starPowerRequiredLevel: STAR_POWER_REQUIRED_LEVEL, gearSellRatio: GEAR_SELL_RATIO, hyperPrice: HYPER_PRICE, hyperRequiredLevel: HYPER_REQUIRED_LEVEL, buffies: ownedBuffiesOf(u), buffyCatalog: buffyCatalogPublic(), buffyPrice: BUFFY_PRICE, trophyRoad: trophyRoadView(u), trophyRoadPlus: trophyRoadPlusView(u), rankedRoad: rankedRoadView(u), trophies, streaks, missions: missionsView(u), repeatMissions: repeatMissionsView(u), ranks: TROPHY_RANKS, characters: buildCharacterInfo(levels), levels, levelTable: LEVEL_TABLE_PUBLIC, maxLevel: MAX_CHARACTER_LEVEL, isAdmin: u.key === ADMIN_KEY, announcements: allAnnouncements(), dailyDraw: dailyDrawView(u), pepero: peperoView(u), boss: bossView(u),
     aiBonusEvent: halloweenBonusView(),
     pass: passView(u), titles: titlesView(u),
+    xmas: xmasView(u), // 🎄 크리스마스 이벤트 상점 (진행 중이 아니면 null)
     gemExchange: GEM_EXCHANGE,
     rankedEligibility: rankedEligibility(u),
     duoEligibility: duoEligibility(u), // 2:2 참가 조건(캐릭터 8개 이상) 충족 여부와 현재 보유 수 - 클라이언트가 안내에 사용
@@ -4698,6 +4792,45 @@ function createFileDb() {
       if ((u[field] || 0) < price) return { ok: false, reason: 'coins', user: cloneUser(u) };
       u[field] = (u[field] || 0) - price;
       u.skins.push(skinId);
+      scheduleSave();
+      return { ok: true, user: cloneUser(u) };
+    },
+    // 🎟️ 눈꽃 뽑기권 지급 / 뽑기 (뽑기권 1장 사용 + 눈꽃 지급을 한 번에)
+    async addSnowTicket(key, n = 1) {
+      const u = users[key];
+      if (!u) return null;
+      u.snowTickets = (u.snowTickets || 0) + n;
+      scheduleSave();
+      return cloneUser(u);
+    },
+    async drawSnow(key, snow) {
+      const u = users[key];
+      if (!u) return { ok: false, reason: 'noUser' };
+      if ((u.snowTickets || 0) < 1) return { ok: false, reason: 'noTicket', user: cloneUser(u) };
+      u.snowTickets -= 1;
+      u.snow = (u.snow || 0) + snow;
+      scheduleSave();
+      return { ok: true, user: cloneUser(u) };
+    },
+    // 🎄 크리스마스 이벤트: 하루 한 번 눈꽃 받기 / 눈꽃으로 칭호·스킨 구매
+    async claimSnow(key, dayKey, amount) {
+      const u = users[key];
+      if (!u) return { ok: false, reason: 'noUser' };
+      if (u.snowClaimDay === dayKey) return { ok: false, reason: 'already', user: cloneUser(u) };
+      u.snow = (u.snow || 0) + amount;
+      u.snowClaimDay = dayKey;
+      scheduleSave();
+      return { ok: true, user: cloneUser(u) };
+    },
+    async buyXmasItem(key, kind, refId, price) {
+      const u = users[key];
+      if (!u) return { ok: false, reason: 'noUser' };
+      const field = kind === 'skin' ? 'skins' : 'titles';
+      u[field] = u[field] || [];
+      if (u[field].includes(refId)) return { ok: false, reason: 'already', user: cloneUser(u) };
+      if ((u.snow || 0) < price) return { ok: false, reason: 'snow', user: cloneUser(u) };
+      u.snow -= price;
+      u[field].push(refId);
       scheduleSave();
       return { ok: true, user: cloneUser(u) };
     },
@@ -5181,6 +5314,46 @@ function createMongoDb(uri) {
       if (!user) return { ok: false, reason: 'noUser' };
       if ((user.skins || []).includes(skinId)) return { ok: false, reason: 'already', user };
       return { ok: false, reason: 'coins', user };
+    },
+    // 🎟️ 눈꽃 뽑기권 지급 / 뽑기 (뽑기권 1장 사용 + 눈꽃 지급을 한 번의 원자적 연산으로 처리해서, 연타해도 뽑기권보다 많이 뽑을 수 없음)
+    async addSnowTicket(key, n = 1) {
+      return col.findOneAndUpdate({ key }, { $inc: { snowTickets: n } }, { returnDocument: 'after', projection });
+    },
+    async drawSnow(key, snow) {
+      const updated = await col.findOneAndUpdate(
+        { key, snowTickets: { $gte: 1 } },
+        { $inc: { snowTickets: -1, snow } },
+        { returnDocument: 'after', projection }
+      );
+      if (updated) return { ok: true, user: updated };
+      const user = await col.findOne({ key }, { projection });
+      if (!user) return { ok: false, reason: 'noUser' };
+      return { ok: false, reason: 'noTicket', user };
+    },
+    // 🎄 크리스마스 이벤트: 하루 한 번 눈꽃 받기 / 눈꽃으로 칭호·스킨 구매 (한 번의 원자적 연산이라 중복 클릭/동시 요청으로 두 번 받거나 이중 차감되지 않음)
+    async claimSnow(key, dayKey, amount) {
+      const updated = await col.findOneAndUpdate(
+        { key, snowClaimDay: { $ne: dayKey } },
+        { $inc: { snow: amount }, $set: { snowClaimDay: dayKey } },
+        { returnDocument: 'after', projection }
+      );
+      if (updated) return { ok: true, user: updated };
+      const user = await col.findOne({ key }, { projection });
+      if (!user) return { ok: false, reason: 'noUser' };
+      return { ok: false, reason: 'already', user };
+    },
+    async buyXmasItem(key, kind, refId, price) {
+      const field = kind === 'skin' ? 'skins' : 'titles'; // kind 는 서버 품목표에서만 옴
+      const updated = await col.findOneAndUpdate(
+        { key, snow: { $gte: price }, [field]: { $ne: refId } },
+        { $inc: { snow: -price }, $push: { [field]: refId } },
+        { returnDocument: 'after', projection }
+      );
+      if (updated) return { ok: true, user: updated };
+      const user = await col.findOne({ key }, { projection });
+      if (!user) return { ok: false, reason: 'noUser' };
+      if ((user[field] || []).includes(refId)) return { ok: false, reason: 'already', user };
+      return { ok: false, reason: 'snow', user };
     },
     // 하이퍼 차지 구매: 레벨 확인 + 코인 차감 + 지급을 한 번의 원자적 연산으로 처리 (중복 클릭/동시 요청으로 이중 차감되지 않음)
     // 기어 상점 칸이 아직 없으면 만들어 줌
@@ -6266,6 +6439,7 @@ function registerAuthHandlers(socket) {
       const skin = getSkin(data && data.skinId);
       if (!skin) return ack({ ok: false, message: '존재하지 않는 스킨입니다.' });
       if (skin.gemPrice) return ack({ ok: false, message: '이 스킨은 💎 스킨 상점에서 보석으로만 살 수 있어요.' });
+      if (skin.eventOnly) return ack({ ok: false, message: '이 스킨은 이벤트 상점에서만 살 수 있어요.' });
       if (!socket.data.unlocked.has(skin.characterId)) return ack({ ok: false, message: '먼저 캐릭터를 잠금해제해야 합니다.' });
 
       const r = await db.buySkin(key, skin.id, skin.price);
@@ -6320,6 +6494,72 @@ function registerAuthHandlers(socket) {
       ack({ ok: false, message, profile: r.user ? publicProfile(r.user) : undefined });
     } catch (e) {
       console.error('buyGemSkin 오류', e);
+      ack({ ok: false, message: '서버 오류가 발생했습니다.' });
+    }
+  });
+
+  // 🎄 크리스마스 이벤트: 오늘의 눈꽃 받기 (하루 1회, 진행 중인지/오늘 받았는지는 항상 서버가 판단)
+  socket.on('xmasClaim', async (data, ack) => {
+    if (typeof ack !== 'function') return;
+    try {
+      const key = socket.data.userKey;
+      if (!key) return ack({ ok: false, message: '로그인이 필요합니다.' });
+      if (!xmasActive()) return ack({ ok: false, message: '진행 중인 이벤트가 아닙니다.' });
+      const r = await db.claimSnow(key, xmasDayKey(), XMAS_DAILY_SNOW);
+      if (r.ok) {
+        console.log(`[크리스마스] ${socket.data.displayName} 님이 눈꽃 ${XMAS_DAILY_SNOW}개 수령`);
+        return ack({ ok: true, message: `🎄 눈꽃 ${XMAS_DAILY_SNOW.toLocaleString()}개를 받았어요! 내일 또 받을 수 있어요.`, profile: publicProfile(r.user) });
+      }
+      ack({ ok: false, message: r.reason === 'already' ? '오늘 눈꽃은 이미 받았어요. 내일 또 받을 수 있어요!' : '눈꽃을 받지 못했습니다.', profile: r.user ? publicProfile(r.user) : undefined });
+    } catch (e) {
+      console.error('xmasClaim 오류', e);
+      ack({ ok: false, message: '서버 오류가 발생했습니다.' });
+    }
+  });
+
+  // 🎟️ 눈꽃 뽑기: 뽑기권 1장을 쓰고 눈꽃 100~1000개를 받는다. 뽑기권 보유/이벤트 진행 여부는 항상 서버가 판단하고, 결과도 서버가 정한다
+  socket.on('xmasDraw', async (data, ack) => {
+    if (typeof ack !== 'function') return;
+    try {
+      const key = socket.data.userKey;
+      if (!key) return ack({ ok: false, message: '로그인이 필요합니다.' });
+      if (!xmasActive()) return ack({ ok: false, message: '크리스마스 이벤트가 끝났어요.' });
+      const roll = rollSnowDraw();
+      const r = await db.drawSnow(key, roll.snow);
+      if (r.ok) {
+        console.log(`[눈꽃 뽑기] ${socket.data.displayName}: ${roll.tierName} 🎄${roll.snow}`);
+        return ack({ ok: true, snow: roll.snow, tier: roll.tier, tierName: roll.tierName, message: `🎄 눈꽃 ${roll.snow.toLocaleString()}개를 뽑았어요!`, profile: publicProfile(r.user) });
+      }
+      ack({ ok: false, message: r.reason === 'noTicket' ? '눈꽃 뽑기권이 없어요. AI 쏘우다운에서 1등을 하면 받을 수 있어요!' : '뽑기에 실패했습니다.', profile: r.user ? publicProfile(r.user) : undefined });
+    } catch (e) {
+      console.error('xmasDraw 오류', e);
+      ack({ ok: false, message: '서버 오류가 발생했습니다.' });
+    }
+  });
+
+  // 🎄 크리스마스 이벤트 상점: 눈꽃으로 칭호/스킨 구매. 품목/가격/보유 여부/눈꽃 잔액은 항상 서버 기준
+  socket.on('xmasBuy', async (data, ack) => {
+    if (typeof ack !== 'function') return;
+    try {
+      const key = socket.data.userKey;
+      if (!key) return ack({ ok: false, message: '로그인이 필요합니다.' });
+      if (!xmasActive()) return ack({ ok: false, message: '크리스마스 이벤트 상점이 닫혔어요.' });
+      if (socketToMatch[socket.id] || isQueued(socket.id)) return ack({ ok: false, message: '매치 중이거나 대기 중에는 구매할 수 없습니다.' });
+      const item = XMAS_ITEMS.find((it) => it.id === (data && data.itemId));
+      if (!item) return ack({ ok: false, message: '존재하지 않는 상품입니다.' });
+      const skin = item.kind === 'skin' ? getSkin(item.refId) : null;
+      if (item.kind === 'skin' && !skin) return ack({ ok: false, message: '존재하지 않는 스킨입니다.' });
+      if (skin && !socket.data.unlocked.has(skin.characterId)) return ack({ ok: false, message: `먼저 ${CHARACTERS[skin.characterId].name} 캐릭터를 잠금해제해야 합니다.` });
+      const r = await db.buyXmasItem(key, item.kind, item.refId, item.price);
+      if (r.ok) {
+        const name = item.kind === 'skin' ? skin.name : TITLES[item.refId].name;
+        console.log(`[크리스마스 상점] ${socket.data.displayName}: ${name} 구매 (🎄${item.price})`);
+        return ack({ ok: true, message: item.kind === 'skin' ? `${name} 스킨을 구매했어요! 캐릭터 선택 화면에서 장착하면 적용돼요.` : `'${name}' 칭호를 구매했어요! 칭호 설정에서 장착하세요.`, profile: publicProfile(r.user) });
+      }
+      const message = r.reason === 'snow' ? '눈꽃이 부족합니다.' : r.reason === 'already' ? '이미 보유한 상품입니다.' : '구매에 실패했습니다.';
+      ack({ ok: false, message, profile: r.user ? publicProfile(r.user) : undefined });
+    } catch (e) {
+      console.error('xmasBuy 오류', e);
       ack({ ok: false, message: '서버 오류가 발생했습니다.' });
     }
   });
@@ -6664,6 +6904,10 @@ async function settleAiMatch(match, winnerTeam, reason) {
       if (blingReward > 0) {
         const withBling = await db.addBling(key, blingReward);
         if (withBling) user = withBling;
+      }
+      if (reason === 'showdownWon' && xmasActive()) { // 🎟️ AI 쏘우다운 1등: 눈꽃 뽑기권 1장 (프로필 갱신보다 먼저 지급해서 새 뽑기권 수가 같이 내려감)
+        const withTicket = await db.addSnowTicket(key, 1);
+        if (withTicket) user = withTicket;
       }
       const s = io.sockets.sockets.get(pid);
       if (s && user) {
@@ -7415,7 +7659,13 @@ function updateGemGrab(match, now) {
       if (now < g.pickableAt) continue;
       if (Math.hypot(g.x - p.x, g.y - p.y) > PLAYER_RADIUS + GEM_RADIUS + GEM_PICKUP_EXTRA) continue;
       match.gems.splice(i, 1);
-      p.gems = (p.gems || 0) + 1;
+      // 당황의 AI 짝꿍이 먹은 보석은 소환한 주인(플레이어)에게 들어감 (주인이 죽어서 없으면 짝꿍이 가짐)
+      let gemOwner = p;
+      if (p.isCompanion && p.ownerId) {
+        const summoner = match.players[p.ownerId];
+        if (summoner && summoner.alive) gemOwner = summoner;
+      }
+      gemOwner.gems = (gemOwner.gems || 0) + 1;
       match.gemsDirty = true;
     }
   }
@@ -9513,6 +9763,7 @@ function finalizeShowdownPlayer(match, p, rank) {
     reason: 'showdownEnd', showdown: true, rank, total: Object.values(match.players).filter((q) => !q.isCompanion && !q.minion).length,
     winnerTeam: rank === 1 ? p.team : null, teamScore: match.teamScore, kills: p.score || 0, trophyDelta: match.ai ? 0 : trophyDelta,
     coinReward: match.ai && rank === 1 ? diff.coinReward : 0, ai: !!match.ai, aiDifficultyName: diff ? diff.name : undefined, aiTrophyReward: match.ai && rank === 1 ? diff.trophyReward : 0,
+    snowTicket: !!(match.ai && rank === 1 && xmasActive()), // 🎟️ 눈꽃 뽑기권 1장 획득 안내 (실제 지급은 settleAiMatch)
   };
   const s = io.sockets.sockets.get(p.id);
   if (s) { s.emit('matchOver', payload); s.leave(match.id); }
