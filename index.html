@@ -252,7 +252,7 @@
   #joinOverlay > :last-child, #modeOverlay > :last-child { margin-bottom: auto; }
 
   /* ----- 창(모달) 메뉴 (계정 설정 / 랭킹 / 미션 / 코드 입력) 과 대기·결과·대결 화면: 게임 화면 위에 어둡게 깔린다 ----- */
-  #accountOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #starPowerOverlay, #codeOverlay, #adminOverlay, #noticeOverlay,
+  #accountOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #xmasOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #starPowerOverlay, #codeOverlay, #adminOverlay, #noticeOverlay,
   #matchingOverlay, #matchResultOverlay, #versusOverlay {
     position: fixed; inset: 0; display: none;
     flex-direction: column; align-items: center; justify-content: flex-start;
@@ -261,12 +261,12 @@
     background: rgba(10, 11, 30, 0.86);
     -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
   }
-  #accountOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #starPowerOverlay, #codeOverlay, #adminOverlay, #noticeOverlay { z-index: 40; }
+  #accountOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #xmasOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #starPowerOverlay, #codeOverlay, #adminOverlay, #noticeOverlay { z-index: 40; }
   #matchingOverlay, #matchResultOverlay { z-index: 10; }
   #versusOverlay { z-index: 30; background: rgba(10, 11, 30, 0.92); justify-content: center; }
-  #accountOverlay.open, #rankingOverlay.open, #missionOverlay.open, #passOverlay.open, #titleOverlay.open, #trophyRoadOverlay.open, #rankedRoadOverlay.open, #gemSkinOverlay.open, #trophyPlusOverlay.open, #gearShopOverlay.open, #buffyOverlay.open, #starPowerOverlay.open, #codeOverlay.open, #adminOverlay.open, #noticeOverlay.open,
+  #accountOverlay.open, #rankingOverlay.open, #missionOverlay.open, #passOverlay.open, #titleOverlay.open, #trophyRoadOverlay.open, #rankedRoadOverlay.open, #gemSkinOverlay.open, #xmasOverlay.open, #trophyPlusOverlay.open, #gearShopOverlay.open, #buffyOverlay.open, #starPowerOverlay.open, #codeOverlay.open, #adminOverlay.open, #noticeOverlay.open,
   #matchingOverlay.open, #matchResultOverlay.open, #versusOverlay.open { display: flex; }
-  #accountOverlay > .panel, #rankingOverlay > .panel, #missionOverlay > .panel, #passOverlay > .panel, #titleOverlay > .panel, #trophyRoadOverlay > .panel, #rankedRoadOverlay > .panel, #gemSkinOverlay > .panel, #trophyPlusOverlay > .panel, #gearShopOverlay > .panel, #buffyOverlay > .panel, #starPowerOverlay > .panel, #codeOverlay > .panel, #adminOverlay > .panel, #noticeOverlay > .panel,
+  #accountOverlay > .panel, #rankingOverlay > .panel, #missionOverlay > .panel, #passOverlay > .panel, #titleOverlay > .panel, #trophyRoadOverlay > .panel, #rankedRoadOverlay > .panel, #gemSkinOverlay > .panel, #xmasOverlay > .panel, #trophyPlusOverlay > .panel, #gearShopOverlay > .panel, #buffyOverlay > .panel, #starPowerOverlay > .panel, #codeOverlay > .panel, #adminOverlay > .panel, #noticeOverlay > .panel,
   #matchingOverlay > .panel, #matchResultOverlay > .panel { margin: auto; }
 
   /* ----- 버피 상점 ----- */
@@ -875,6 +875,37 @@
   #rankingMe { min-height: 20px; font-size: 14px; color: var(--sun); }
   #rankingMsg { min-height: 18px; font-size: 13px; color: var(--berry); }
 
+  /* ----- 🎄 크리스마스 이벤트 상점 ----- */
+  #xmasCard:empty { display: none; }
+  #xmasCard { width: min(420px, 100%); margin-top: 18px; }
+  .xmas-card { box-sizing: border-box; padding: 14px 16px; border-radius: 18px; border: 3px solid #fff; background: linear-gradient(135deg, #b3202f, #1f6b3a); box-shadow: 0 0 18px rgba(255, 255, 255, 0.35); text-align: center; color: #fff; }
+  .xmas-card .xmas-title { font-family: var(--font-display); font-size: 20px; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); }
+  .xmas-card .xmas-sub { font-size: 13px; line-height: 1.5; margin: 4px 0 10px; }
+  .xmas-card button { width: 100%; }
+  #xmasOverlay > .panel { width: min(420px, 100%); }
+  #xmasBalance { text-align: center; font-family: var(--font-display); font-size: 22px; color: #bfe9ff; margin: 6px 0 8px; }
+  #xmasDaily { margin-bottom: 10px; }
+  #xmasDaily button { width: 100%; }
+  #xmasList { display: flex; flex-direction: column; gap: 14px; max-height: 46vh; overflow-y: auto; padding: 2px; -webkit-overflow-scrolling: touch; }
+  #xmasDrawBox { margin-bottom: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(0, 0, 0, 0.28); border: 2px dashed #bfe9ff; text-align: center; }
+  #xmasDrawBox .xmas-ticket-line { font-family: var(--font-display); font-size: 17px; color: #ffe9a8; margin-bottom: 6px; }
+  #xmasDrawBox .xmas-odds { font-size: 11px; line-height: 1.5; color: #b9d2c3; margin-top: 6px; }
+  #xmasDrawBox button { width: 100%; }
+  #xmasDrawResult { min-height: 0; text-align: center; font-family: var(--font-display); }
+  #xmasDrawResult .xmas-pop { margin: 8px 0 4px; font-size: 34px; color: #fff; text-shadow: 0 0 14px rgba(255, 255, 255, 0.8); animation: xmasPop 0.6s ease-out; }
+  #xmasDrawResult .xmas-shake { margin: 8px 0 4px; font-size: 30px; animation: xmasShake 0.18s linear infinite; }
+  #xmasDrawResult .xmas-tier { font-size: 16px; color: #ffd23f; }
+  @keyframes xmasPop { 0% { transform: scale(0.2) rotate(-12deg); opacity: 0; } 70% { transform: scale(1.25) rotate(4deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
+  @keyframes xmasShake { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+  .xmas-item { box-sizing: border-box; padding: 12px; text-align: center; background: linear-gradient(160deg, #1f3a2c, #12281d); border: 3px solid #e8f5ff; border-radius: 18px; }
+  .xmas-item.hidden-tier { border: 3px solid transparent; background: linear-gradient(160deg, #2b1530, #140a1c) padding-box, linear-gradient(120deg, #ff4d4d, #ffd23f, #4dff9d, #4dc3ff, #ff4d4d) border-box; box-shadow: 0 0 20px rgba(255, 210, 63, 0.4); }
+  .xmas-item canvas { width: 160px; height: 160px; display: block; margin: 0 auto 4px; }
+  .xmas-item .xmas-title-icon { font-size: 40px; line-height: 1.2; }
+  .xmas-hidden-badge { display: inline-block; margin-bottom: 6px; padding: 3px 14px; border-radius: 999px; font-family: var(--font-display); font-size: 15px; letter-spacing: 1px; color: #fff; background: linear-gradient(90deg, #6a1b9a, #1a1a2e); border: 2px solid #ffd23f; }
+  .xmas-item .xmas-name { font-family: var(--font-display); font-size: 22px; color: #ffd23f; }
+  .xmas-item .xmas-char { font-size: 13px; color: #bfe9ff; margin-bottom: 4px; }
+  .xmas-item .xmas-desc { font-size: 13px; line-height: 1.55; color: #d5e8dc; margin: 4px 0 10px; }
+  .xmas-item button { width: 100%; }
   /* ----- 이벤트 카드 (메인화면) ----- */
   #eventList { width: min(420px, 100%); display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
   #eventList:empty { display: none; }
@@ -1420,6 +1451,7 @@
   </div>
   <div id="passCard"></div>
   <div id="peperoCard"></div>
+  <div id="xmasCard"></div>
   <div id="eventList"></div>
   <div id="presenceCard" class="presence-card">
     <div class="presence-head">
@@ -1612,6 +1644,20 @@
     <div id="gemSkinList"></div>
     <div id="gemSkinMsg" class="panel-msg"></div>
     <button id="gemSkinCloseBtn" class="btn btn-ghost">닫기</button>
+  </div>
+</div>
+
+<div id="xmasOverlay">
+  <div class="panel">
+    <h2 class="panel-title">🎄 크리스마스 이벤트 상점</h2>
+    <p class="panel-sub">매일 눈꽃을 받아서 크리스마스 한정 칭호와 히든 스킨을 얻어요! 구매한 상품은 이벤트가 끝나도 계속 쓸 수 있어요.</p>
+    <div id="xmasBalance"></div>
+    <div id="xmasDaily"></div>
+    <div id="xmasDrawBox"></div>
+    <div id="xmasDrawResult"></div>
+    <div id="xmasList"></div>
+    <div id="xmasMsg" class="panel-msg"></div>
+    <button id="xmasCloseBtn" class="btn btn-ghost">닫기</button>
   </div>
 </div>
 
@@ -2765,6 +2811,8 @@ function updateProfileUI() {
   renderPeperoCard();
   if (pEl('peperoOverlay') && pEl('peperoOverlay').classList.contains('open')) renderPeperoDialog();
   renderEventCards();
+  renderXmasCard(); // 🎄 크리스마스 이벤트 상점 카드
+  if (pEl('xmasOverlay') && pEl('xmasOverlay').classList.contains('open')) renderXmasShop();
   renderPassCard();
   renderPassDialog();
   renderTitleDialog();
@@ -3566,6 +3614,134 @@ function closeGemSkinDialog() {
 }
 document.getElementById('openGemSkinBtn').addEventListener('click', openGemSkinDialog);
 document.getElementById('gemSkinCloseBtn').addEventListener('click', closeGemSkinDialog);
+
+// ===== 🎄 크리스마스 이벤트 상점 =====
+// 눈꽃 잔액/오늘 받았는지/품목/가격/보유 여부는 전부 서버가 판단한다 (profile.xmas). 클라이언트는 보여주고 요청만 보낸다.
+let xmasPreviewTimer = null;
+function xmasInfo() { return (currentProfile && currentProfile.xmas) || null; }
+function renderXmasCard() {
+  const box = document.getElementById('xmasCard');
+  if (!box) return;
+  const x = xmasInfo();
+  if (!x) { box.innerHTML = ''; return; }
+  const endText = x.endsAt ? `~ ${new Date(x.endsAt).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' })}까지` : '';
+  box.innerHTML = `<div class="xmas-card">
+    <div class="xmas-title">🎄 크리스마스 이벤트 상점</div>
+    <div class="xmas-sub">보유 눈꽃 🎄 <b>${Number(x.snow).toLocaleString()}</b>개 · ${x.claimedToday ? '오늘의 눈꽃을 받았어요 ✅' : '오늘의 눈꽃을 받을 수 있어요!'}${x.tickets > 0 ? `<br>🎟️ 눈꽃 뽑기권 <b>${x.tickets}</b>장 있어요!` : ''}<br>${endText}</div>
+    <button class="btn" id="openXmasBtn">${x.claimedToday ? '🎁 상점 구경하기' : '🎁 눈꽃 받고 상점 가기'}</button>
+  </div>`;
+  document.getElementById('openXmasBtn').addEventListener('click', openXmasDialog);
+}
+function setXmasMsg(text, ok) {
+  const el = document.getElementById('xmasMsg');
+  el.textContent = text || '';
+  el.classList.toggle('ok', !!ok);
+}
+function renderXmasShop() {
+  const balEl = document.getElementById('xmasBalance');
+  const dailyEl = document.getElementById('xmasDaily');
+  const listEl = document.getElementById('xmasList');
+  const x = xmasInfo();
+  if (!x) {
+    balEl.textContent = '';
+    dailyEl.innerHTML = '';
+    document.getElementById('xmasDrawBox').innerHTML = '';
+    listEl.innerHTML = '<div class="rank-empty">이벤트가 끝났어요. 구매한 칭호와 스킨은 계속 쓸 수 있어요!</div>';
+    return;
+  }
+  balEl.textContent = `🎄 눈꽃 ${Number(x.snow).toLocaleString()}개`;
+  dailyEl.innerHTML = `<button id="xmasClaimBtn" class="btn" ${x.claimedToday ? 'disabled' : ''}>${x.claimedToday ? '✅ 오늘의 눈꽃을 받았어요 (내일 또 받을 수 있어요)' : `🎁 오늘의 눈꽃 ${Number(x.dailyAmount).toLocaleString()}개 받기`}</button>`;
+  document.getElementById('xmasClaimBtn').addEventListener('click', (e) => {
+    e.currentTarget.disabled = true;
+    socket.timeout(8000).emit('xmasClaim', {}, (err, res) => {
+      if (err || !res) { setXmasMsg('서버 응답이 없습니다. 잠시 후 다시 시도해주세요.'); renderXmasShop(); return; }
+      if (res.profile) { currentProfile = res.profile; updateProfileUI(); }
+      setXmasMsg(res.message || (res.ok ? '받았어요!' : '받지 못했습니다.'), res.ok);
+      renderXmasShop();
+    });
+  });
+  const drawBox = document.getElementById('xmasDrawBox');
+  const tiers = (x.drawTiers || []).map((t) => `${t.name} ${t.min}~${t.max} (${t.chance}%)`).join(' · ');
+  drawBox.innerHTML = `<div class="xmas-ticket-line">🎟️ 눈꽃 뽑기권 ${Number(x.tickets || 0).toLocaleString()}장</div>
+    <button id="xmasDrawBtn" class="btn" ${x.tickets > 0 ? '' : 'disabled'}>${x.tickets > 0 ? '🎁 눈꽃 뽑기! (🎄 100~1,000개)' : 'AI 쏘우다운 1등 → 뽑기권 1장!'}</button>
+    <div class="xmas-odds">${escapeHtml(tiers)}</div>`;
+  document.getElementById('xmasDrawBtn').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const resEl = document.getElementById('xmasDrawResult');
+    resEl.innerHTML = '<div class="xmas-shake">🎁</div><div class="xmas-tier">두근두근...</div>';
+    const startedAt = Date.now();
+    socket.timeout(8000).emit('xmasDraw', {}, (err, res) => {
+      const reveal = () => {
+        if (err || !res) { resEl.innerHTML = ''; setXmasMsg('서버 응답이 없습니다. 잠시 후 다시 시도해주세요.'); renderXmasShop(); return; }
+        if (res.profile) { currentProfile = res.profile; updateProfileUI(); }
+        if (res.ok) {
+          resEl.innerHTML = `<div class="xmas-pop">🎄 +${Number(res.snow).toLocaleString()}</div><div class="xmas-tier">${escapeHtml(res.tierName || '')} 등급!</div>`;
+          setXmasMsg(res.message, true);
+        } else {
+          resEl.innerHTML = '';
+          setXmasMsg(res.message || '뽑기에 실패했습니다.');
+        }
+        renderXmasShop();
+      };
+      setTimeout(reveal, Math.max(0, 900 - (Date.now() - startedAt))); // 최소 0.9초는 두근두근 연출
+    });
+  });
+  const unlocked = (currentProfile && currentProfile.unlocked) || [];
+  listEl.innerHTML = x.items.map((it) => {
+    const ch = it.characterId ? CHARACTERS.find((cc) => cc.id === it.characterId) : null;
+    const hasChar = !it.characterId || unlocked.includes(it.characterId);
+    const can = x.snow >= it.price;
+    const btn = it.owned ? `<button disabled>✅ 보유 중 — ${it.kind === 'skin' ? '캐릭터 선택 화면에서 장착하세요' : '칭호 설정에서 장착하세요'}</button>`
+      : !hasChar ? `<button disabled>🔒 먼저 ${escapeHtml(ch ? ch.name : '캐릭터')}를 잠금해제하세요</button>`
+      : `<button data-xmas-buy="${escapeHtml(it.id)}" ${can ? '' : 'disabled'}>🎄 ${Number(it.price).toLocaleString()} 구매${can ? '' : ' (눈꽃 부족)'}</button>`;
+    const hidden = it.tier === 'hidden';
+    const desc = it.kind === 'title' ? '크리스마스 한정 칭호예요. 칭호 설정에서 캐릭터마다 장착할 수 있어요.' : it.desc;
+    return `<div class="xmas-item${hidden ? ' hidden-tier' : ''}">
+      ${hidden ? '<div class="xmas-hidden-badge">🕶️ 히든 🕶️</div>' : ''}
+      ${it.kind === 'skin' ? `<canvas width="320" height="320" data-xmas-preview="${escapeHtml(it.refId)}"></canvas>` : '<div class="xmas-title-icon">🏷️</div>'}
+      <div class="xmas-name">${it.kind === 'title' ? '칭호 · ' : ''}${escapeHtml(it.name)}</div>
+      ${it.kind === 'skin' ? `<div class="xmas-char">${escapeHtml(ch ? ch.name : '')} 전용 스킨</div>` : ''}
+      <div class="xmas-desc">${escapeHtml(desc)}</div>
+      ${btn}
+    </div>`;
+  }).join('');
+  listEl.querySelectorAll('button[data-xmas-buy]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-xmas-buy');
+      const it = x.items.find((q) => q.id === id);
+      if (!it) return;
+      if (!confirm(`${it.kind === 'title' ? "'" + it.name + "' 칭호" : it.name + ' 스킨'}를 🎄 눈꽃 ${Number(it.price).toLocaleString()}개로 구매할까요?`)) return;
+      btn.disabled = true;
+      socket.timeout(8000).emit('xmasBuy', { itemId: id }, (err, res) => {
+        if (err || !res) { setXmasMsg('서버 응답이 없습니다. 잠시 후 다시 시도해주세요.'); renderXmasShop(); return; }
+        if (res.profile) { currentProfile = res.profile; updateProfileUI(); }
+        setXmasMsg(res.message || (res.ok ? '구매 완료!' : '구매에 실패했습니다.'), res.ok);
+        renderXmasShop();
+      });
+    });
+  });
+}
+function animateXmasPreviews() {
+  document.querySelectorAll('#xmasList canvas[data-xmas-preview]').forEach((cv) => {
+    if (cv.getAttribute('data-xmas-preview') === 'byeongitong_cookie') drawCookiePreview(cv);
+  });
+}
+function openXmasDialog() {
+  setXmasMsg('');
+  renderXmasShop();
+  document.getElementById('xmasOverlay').classList.add('open');
+  animateXmasPreviews();
+  clearInterval(xmasPreviewTimer);
+  xmasPreviewTimer = setInterval(animateXmasPreviews, 60);
+}
+function closeXmasDialog() {
+  document.getElementById('xmasOverlay').classList.remove('open');
+  clearInterval(xmasPreviewTimer);
+  xmasPreviewTimer = null;
+}
+document.getElementById('xmasCloseBtn').addEventListener('click', closeXmasDialog);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('xmasOverlay').classList.contains('open')) closeXmasDialog(); });
 
 // ===== 🏅 경쟁전 로드 =====
 // 점수/달성/수령 여부는 전부 서버가 판단하고, 클라이언트는 profile.rankedRoad 를 그대로 보여주기만 한다
@@ -5032,7 +5208,7 @@ function renderCharacterList() {
         ? `<button class="upgrade-btn" data-upgrade-id="${c.id}" ${currentProfile.coins >= next.cost ? '' : 'disabled'}>⬆ 강화 Lv.${lv} → ${lv + 1} · 🪙 ${next.cost.toLocaleString()}${currentProfile.coins >= next.cost ? '' : ' (코인 부족)'}</button>`
         : `<button class="upgrade-btn" disabled>★ 최고 레벨</button>`;
     // 스킨: 서버가 알려준 스킨 목록/보유/장착 상태를 그대로 보여준다 (가격/보유 판단은 서버가 함)
-    const charSkins = owned ? ((currentProfile && currentProfile.skinCatalog) || []).filter((k) => k.characterId === c.id && (!k.gemPrice || ((currentProfile && currentProfile.skins) || []).includes(k.id))) : []; // 💎 보석 스킨은 스킨 상점에서 사고, 보유하면 여기서 장착
+    const charSkins = owned ? ((currentProfile && currentProfile.skinCatalog) || []).filter((k) => k.characterId === c.id && ((!k.gemPrice && !k.eventOnly) || ((currentProfile && currentProfile.skins) || []).includes(k.id))) : []; // 💎 보석 스킨은 스킨 상점에서 사고, 보유하면 여기서 장착
     const ownedSkins = (currentProfile && currentProfile.skins) || [];
     const equippedSkin = (currentProfile && currentProfile.equippedSkins && currentProfile.equippedSkins[c.id]) || null;
     const skinBox = charSkins.length ? `
@@ -5742,6 +5918,7 @@ socket.on('matchOver', (data) => {
   }
 
   if (data.showdown && data.rank === 1 && data.coinReward) descEl.textContent += `  |  🪙 +${data.coinReward} 코인`;
+  if (data.snowTicket) descEl.textContent += '  |  🎟️ 눈꽃 뽑기권 +1';
   else if (iWon && data.coinReward) descEl.textContent += `  |  🪙 +${data.coinReward} 코인`;
   if (iWon && data.blingReward) descEl.textContent += `  |  ✨ +${Number(data.blingReward).toLocaleString()} 블링`;
   if (data.ai) {
@@ -7304,6 +7481,230 @@ function drawLegendBolt(b) {
   ctx.restore();
 }
 
+// ===== 🍪 변기통 [쿠키 왕자] 스킨 (크리스마스 이벤트 · 히든) =====
+// 겉모습: 쿠키 몸통(초코칩) + 붉은 망토와 하얀 털 칼라 + 금빛 왕관. 하이퍼 차지 발동 중에는 화난 표정(angry)으로 바뀐다.
+// g 는 그릴 캔버스 컨텍스트(게임 화면 / 상점 미리보기 공용), 원점이 몸통 중심이고 항상 정면으로 서 있다.
+function drawCookiePrinceG(g, R, t, angry) {
+  g.save();
+  g.beginPath(); g.arc(0, 0, R - 0.5, 0, Math.PI * 2); g.clip();
+  const body = g.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.1, 0, 0, R * 1.1);
+  body.addColorStop(0, '#f2c680'); body.addColorStop(0.65, '#d49a4e'); body.addColorStop(1, '#a8692a');
+  g.fillStyle = body; g.fillRect(-R, -R, R * 2, R * 2);
+  g.fillStyle = '#4a2a14'; // 초코칩
+  for (const [x, y, r] of [[-0.66, -0.12, 0.07], [0.68, -0.26, 0.06], [-0.52, 0.52, 0.08], [0.58, 0.5, 0.07], [0.04, 0.82, 0.06], [-0.8, 0.28, 0.05], [0.82, 0.1, 0.05]]) {
+    g.beginPath(); g.ellipse(x * R, y * R, r * R, r * R * 0.8, 0.5, 0, Math.PI * 2); g.fill();
+  }
+  g.fillStyle = '#c0222f'; // 붉은 왕실 망토
+  g.beginPath(); g.moveTo(-R, R * 0.3); g.quadraticCurveTo(0, R * 0.52, R, R * 0.3); g.lineTo(R, R); g.lineTo(-R, R); g.closePath(); g.fill();
+  g.fillStyle = '#ffffff'; // 하얀 털 칼라
+  g.beginPath(); g.moveTo(-R, R * 0.22); g.quadraticCurveTo(0, R * 0.46, R, R * 0.22); g.lineTo(R, R * 0.42); g.quadraticCurveTo(0, R * 0.68, -R, R * 0.42); g.closePath(); g.fill();
+  g.fillStyle = '#2a2a2a';
+  for (const x of [-0.66, -0.33, 0, 0.33, 0.66]) { g.beginPath(); g.arc(x * R, R * (0.4 + 0.1 * (1 - Math.abs(x))), R * 0.035, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#ffd23f'; // 금단추
+  for (const y of [0.68, 0.86]) { g.beginPath(); g.arc(0, R * y, R * 0.07, 0, Math.PI * 2); g.fill(); }
+  // 얼굴
+  const fy = -R * 0.3;
+  if (angry) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 14);
+    g.fillStyle = `rgba(255, 60, 40, ${0.45 + 0.25 * pulse})`; // 화가 나서 붉어진 볼
+    for (const side of [-1, 1]) { g.beginPath(); g.ellipse(side * R * 0.42, fy + R * 0.2, R * 0.16, R * 0.1, 0, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#fff'; // 쏘아보는 눈 (가늘게 찌푸림)
+    for (const side of [-1, 1]) { g.beginPath(); g.ellipse(side * R * 0.22, fy, R * 0.12, R * 0.07, side * 0.28, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#c1121f';
+    for (const side of [-1, 1]) { g.beginPath(); g.arc(side * R * 0.2, fy, R * 0.055, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = '#3b1a08'; g.lineWidth = Math.max(2, R * 0.1); g.lineCap = 'round'; // 안쪽이 내려간 화난 눈썹
+    for (const side of [-1, 1]) { g.beginPath(); g.moveTo(side * R * 0.42, fy - R * 0.22); g.lineTo(side * R * 0.08, fy - R * 0.06); g.stroke(); }
+    g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1.6, R * 0.07); // 이를 드러낸 찡그린 입
+    g.beginPath(); g.moveTo(-R * 0.26, fy + R * 0.42); g.quadraticCurveTo(0, fy + R * 0.22, R * 0.26, fy + R * 0.42); g.stroke();
+    g.lineWidth = 1.4;
+    for (let i = -2; i <= 2; i += 1) { g.beginPath(); g.moveTo(i * R * 0.1, fy + R * (0.3 + 0.02 * (2 - Math.abs(i)))); g.lineTo(i * R * 0.1, fy + R * 0.4); g.stroke(); }
+    g.strokeStyle = '#ff2a2a'; g.lineWidth = Math.max(1.6, R * 0.06); // 이마의 화난 표시 (✚)
+    g.beginPath(); g.moveTo(R * 0.44, -R * 0.7); g.lineTo(R * 0.6, -R * 0.54); g.moveTo(R * 0.6, -R * 0.7); g.lineTo(R * 0.44, -R * 0.54); g.stroke();
+  } else {
+    g.fillStyle = 'rgba(255, 130, 140, 0.55)'; // 발그레한 볼
+    for (const side of [-1, 1]) { g.beginPath(); g.ellipse(side * R * 0.42, fy + R * 0.2, R * 0.14, R * 0.09, 0, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#2b1608'; // 반짝이는 눈
+    for (const side of [-1, 1]) { g.beginPath(); g.ellipse(side * R * 0.22, fy, R * 0.07, R * 0.1, 0, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#fff';
+    for (const side of [-1, 1]) { g.beginPath(); g.arc(side * R * 0.2, fy - R * 0.03, R * 0.025, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1.6, R * 0.07); g.lineCap = 'round'; // 아이싱으로 그린 웃는 입
+    g.beginPath(); g.arc(0, fy + R * 0.12, R * 0.2, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+  }
+  g.restore();
+  // 금빛 왕관 (몸 밖으로 솟음) + 빨강/파랑 보석
+  g.save();
+  g.translate(0, -R * 0.82);
+  g.fillStyle = '#ffd23f'; g.strokeStyle = '#a67800'; g.lineWidth = Math.max(1.2, R * 0.04);
+  g.beginPath();
+  g.moveTo(-R * 0.5, R * 0.1); g.lineTo(-R * 0.5, -R * 0.3); g.lineTo(-R * 0.25, -R * 0.1); g.lineTo(0, -R * 0.5); g.lineTo(R * 0.25, -R * 0.1); g.lineTo(R * 0.5, -R * 0.3); g.lineTo(R * 0.5, R * 0.1);
+  g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#e63946'; g.beginPath(); g.arc(0, -R * 0.12, R * 0.07, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#3a86ff'; for (const x of [-0.3, 0.3]) { g.beginPath(); g.arc(x * R, 0, R * 0.05, 0, Math.PI * 2); g.fill(); }
+  g.restore();
+}
+
+// 쿠키로 만든 크리스마스 트리 (+x 방향으로 뻗음, from = 줄기 시작 x, to = 꼭대기 별 x)
+function drawCookieTreeShape(g, from, to) {
+  const L = to - from;
+  g.save();
+  g.translate(from, 0);
+  g.fillStyle = '#7a4a22'; g.fillRect(0, -L * 0.05, L * 0.2, L * 0.1); // 줄기
+  const tiers = [[0.16, 0.6, 0.3], [0.38, 0.82, 0.24], [0.6, 0.98, 0.17]]; // [밑변 x, 꼭대기 x, 반폭]
+  for (const [a, b, w] of tiers) {
+    const grad = g.createLinearGradient(L * a, 0, L * b, 0);
+    grad.addColorStop(0, '#c98a3e'); grad.addColorStop(1, '#ebb866');
+    g.fillStyle = grad;
+    g.beginPath(); g.moveTo(L * a, -L * w); g.lineTo(L * b, 0); g.lineTo(L * a, L * w); g.closePath(); g.fill();
+    g.strokeStyle = '#8a5413'; g.lineWidth = Math.max(1.5, L * 0.014); g.stroke();
+    g.save(); // 하얀 아이싱 테두리 (점선)
+    g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1.4, L * 0.012); g.setLineDash([L * 0.035, L * 0.03]);
+    g.beginPath(); g.moveTo(L * (a + 0.03), -L * w * 0.8); g.lineTo(L * (b - 0.05), 0); g.lineTo(L * (a + 0.03), L * w * 0.8); g.closePath(); g.stroke();
+    g.restore();
+    const ox = a + (b - a) * 0.38; // 장식 구슬
+    g.fillStyle = '#e63946'; g.beginPath(); g.arc(L * ox, -L * w * 0.35, L * 0.025, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#3a86ff'; g.beginPath(); g.arc(L * ox, L * w * 0.35, L * 0.025, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(L * (ox + 0.14), 0, L * 0.02, 0, Math.PI * 2); g.fill();
+  }
+  g.fillStyle = '#ffe14d'; g.shadowColor = 'rgba(255, 230, 120, 0.95)'; g.shadowBlur = 10; // 꼭대기 별
+  g.beginPath();
+  for (let i = 0; i < 10; i += 1) {
+    const r = i % 2 === 0 ? L * 0.075 : L * 0.032;
+    const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+    const px = L * 1.02 + Math.cos(ang) * r, py = Math.sin(ang) * r;
+    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+  }
+  g.closePath(); g.fill();
+  g.restore();
+}
+
+// 기본공격: 쿠키 크리스마스 트리 휘두르기. 판정은 서버가 즉시 하고(뚫어뻥과 똑같은 범위/피해/넉백), 이건 연출만 담당한다.
+function drawCookieTreeEffect(e) {
+  const maxLife = e.maxLife || 0.4;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const half = ((e.arcDegrees || 120) * Math.PI) / 180 / 2;
+  const R = e.radius;
+  const WIND = 0.18, SWING = 0.5;
+  const easeIn = (x) => x * x * (3 - 2 * x);
+  let a;
+  if (t < WIND) a = -half - 0.5 * easeIn(t / WIND);
+  else if (t < SWING) { const k = (t - WIND) / (SWING - WIND); a = -half - 0.5 + (2 * half + 0.5 + 0.12) * (k * k); }
+  else a = half + 0.12 - 0.12 * Math.min(1, (t - SWING) / 0.12);
+  const fade = t < 0.65 ? 1 : Math.max(0, 1 - (t - 0.65) / 0.35);
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.rotate(e.angle);
+  ctx.globalAlpha = fade;
+  if (t >= WIND) { // 궤적: 붉은 빛이 번지는 초승달 + 초록/하양 테두리
+    const sweepEnd = Math.min(a, half);
+    const trailStart = Math.max(-half, sweepEnd - 1.5);
+    if (sweepEnd > trailStart) {
+      const g = ctx.createRadialGradient(0, 0, R * 0.25, 0, 0, R);
+      g.addColorStop(0, 'rgba(255, 120, 120, 0)'); g.addColorStop(1, 'rgba(255, 110, 110, 0.5)');
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, trailStart, sweepEnd); ctx.closePath();
+      ctx.fillStyle = g; ctx.fill();
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.shadowColor = 'rgba(255, 255, 255, 0.9)'; ctx.shadowBlur = 12;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.97, trailStart, sweepEnd); ctx.stroke();
+      ctx.strokeStyle = 'rgba(90, 220, 140, 0.85)'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.8, trailStart + 0.25, sweepEnd); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  ctx.save();
+  ctx.rotate(a);
+  ctx.shadowColor = 'rgba(255, 230, 150, 0.85)'; ctx.shadowBlur = 8;
+  drawCookieTreeShape(ctx, R * 0.12, R * 0.96);
+  ctx.restore();
+  if (t >= SWING) { // 휘두른 끝에서 눈송이가 흩날림
+    const k = Math.min(1, (t - SWING) / 0.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `${Math.max(12, R * 0.14)}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 7; i += 1) {
+      const aa = half - i * (half * 0.32) - k * 0.2;
+      const rr = R * (0.72 + 0.28 * Math.abs(Math.sin(i * 12.9898))) + k * 22;
+      ctx.globalAlpha = fade * (1 - k * 0.7);
+      ctx.fillText(i % 2 ? '❄' : '✦', Math.cos(aa) * rr, Math.sin(aa) * rr - k * 10);
+    }
+  }
+  ctx.restore();
+}
+
+// 궁극기(변기 돌진)/가젯 질주: 빨강·초록 잔상 + 눈송이가 휘날리는 꼬리 + (궁극기는) 앞세운 사탕 지팡이와 반짝이는 트리 전구
+function drawCookieDashFx(p) {
+  if (!p.alive || !p.dashing) return;
+  const harmless = !!p.dashHarmless;
+  const t = Date.now() / 45;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(p.angle);
+  const ghosts = harmless ? 2 : 4;
+  for (let i = 1; i <= ghosts; i += 1) {
+    ctx.globalAlpha = 0.32 * (1 - i / (ghosts + 1));
+    ctx.fillStyle = i % 2 ? '#ff5a5a' : '#58d68d';
+    ctx.beginPath(); ctx.arc(-i * 34, 0, PLAYER_RADIUS, 0, Math.PI * 2); ctx.fill();
+  }
+  const len = harmless ? 110 : 210;
+  const trail = ctx.createLinearGradient(0, 0, -len, 0);
+  trail.addColorStop(0, 'rgba(255, 255, 255, 0.85)'); trail.addColorStop(0.5, 'rgba(255, 120, 120, 0.45)'); trail.addColorStop(1, 'rgba(255, 90, 90, 0)');
+  ctx.globalAlpha = 1; ctx.fillStyle = trail;
+  ctx.beginPath(); ctx.moveTo(0, -PLAYER_RADIUS * 0.9); ctx.lineTo(-len, 0); ctx.lineTo(0, PLAYER_RADIUS * 0.9); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; // 뒤로 흩날리는 눈송이
+  for (let k = 0; k < (harmless ? 5 : 9); k += 1) {
+    const back = ((t * 4 + k * 41) % len);
+    ctx.globalAlpha = 1 - back / len;
+    ctx.fillText(k % 3 === 0 ? '✦' : '❄', -PLAYER_RADIUS - back, Math.sin(k * 2.3 + t * 0.08) * PLAYER_RADIUS * 1.5);
+  }
+  ctx.globalAlpha = 1;
+  if (!harmless) {
+    ctx.save(); // 앞세운 사탕 지팡이 (빨강/하양 줄무늬)
+    ctx.lineCap = 'round';
+    const x0 = PLAYER_RADIUS * 0.4, x1 = PLAYER_RADIUS + 66, hr = 13;
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.9)'; ctx.shadowBlur = 12;
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x1, 0); ctx.arc(x1, -hr, hr, Math.PI / 2, Math.PI * 1.5, false); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#e63946'; ctx.lineWidth = 10; ctx.setLineDash([9, 12]);
+    ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x1, 0); ctx.arc(x1, -hr, hr, Math.PI / 2, Math.PI * 1.5, false); ctx.stroke();
+    ctx.restore();
+    const lights = ['#ff4d4d', '#ffd23f', '#4dff9d', '#4dc3ff']; // 반짝이는 트리 전구
+    for (let i = 0; i < 8; i += 1) {
+      const on = (Math.floor(t / 4) + i) % 3 !== 0;
+      ctx.globalAlpha = on ? 0.95 : 0.25;
+      ctx.fillStyle = lights[i % lights.length];
+      ctx.beginPath(); ctx.arc(PLAYER_RADIUS + 18 + i * 9, Math.sin(i * 1.7 + t * 0.1) * 22, 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// 상점 미리보기: 쿠키 왕자 모습 (2초마다 평소 표정 <-> 하이퍼 차지 화난 표정으로 번갈아 보여줌) + 눈송이
+function drawCookiePreview(canvasEl) {
+  const g = canvasEl.getContext('2d');
+  const W = canvasEl.width, H = canvasEl.height;
+  const t = Date.now() / 1000;
+  const R = W * 0.2;
+  const angry = Math.floor(t / 2) % 2 === 1;
+  g.clearRect(0, 0, W, H);
+  g.save();
+  g.translate(W / 2, H * 0.6);
+  g.fillStyle = '#c98a3e'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+  drawCookiePrinceG(g, R, t, angry);
+  g.strokeStyle = '#7a4a22'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+  g.restore();
+  g.fillStyle = '#ffffff'; g.font = '20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i < 9; i += 1) {
+    const x = ((i * 97 + 31) % W);
+    const y = ((t * 40 + i * 53) % H);
+    g.globalAlpha = 0.85;
+    g.fillText(i % 3 === 0 ? '✦' : '❄', x, y);
+  }
+  g.globalAlpha = 1;
+  g.font = 'bold 22px sans-serif'; g.textBaseline = 'alphabetic'; g.fillStyle = '#ffd23f';
+  g.fillText(angry ? '🔥 하이퍼 차지 발동 🔥' : '🍪 쿠키 왕자 🎄', W / 2, H - 12);
+}
+
 // ===== 캐릭터 스킨 외형 =====
 // 서버가 플레이어 정보에 skin(장착한 스킨 id)을 담아 보내므로, 상대방의 스킨도 모두에게 똑같이 보인다.
 // body: 몸통 색 (없으면 기본 색), draw: 바라보는 방향이 +x 가 되도록 회전된 좌표계에서 추가로 그리는 함수
@@ -7647,6 +8048,15 @@ const SKIN_LOOKS = {
       }
       ctx.restore();
     },
+  },
+  byeongitong_cookie: {
+    // 쿠키 왕자 (히든, 크리스마스 이벤트): 쿠키 몸통 + 붉은 망토/하얀 털 칼라 + 금빛 왕관. 항상 정면으로 똑바로 서 있고, 하이퍼 차지 발동 중에는 화난 표정.
+    // 돌진(궁극기/가젯)할 때는 drawFx 가 빨강·초록 잔상 + 눈송이 꼬리 + 사탕 지팡이를 그림
+    body: '#c98a3e',
+    avatarRing: '#e63946',
+    upright: true,
+    draw(R, p) { drawCookiePrinceG(ctx, R, Date.now() / 1000, !!(p && p.hyperLeft > 0)); },
+    drawFx(p) { drawCookieDashFx(p); },
   },
   byeongitong_hero: {
     // 용사(검사): 파란 튜닉 + 은빛 흉갑/어깨 갑옷 + 갈색 벨트 + 붉은 머리띠와 뾰족한 갈색 머리 + 어깨 위로 솟은 등 뒤의 검 + 붉은 목도리.
@@ -15977,6 +16387,8 @@ function drawEffect(e) {
     drawJinjeongFanEffect(e);
   } else if (e.type === 'melee' && e.visual === 'heroSword') {
     drawHeroSwordEffect(e);
+  } else if (e.type === 'melee' && e.visual === 'cookieTree') {
+    drawCookieTreeEffect(e);
   } else if (e.type === 'melee' && e.visual === 'haemulPajeon') {
     drawHaemulPajeonEffect(e);
   } else if (e.type === 'melee') {
