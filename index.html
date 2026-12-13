@@ -2150,7 +2150,7 @@ const CHARACTERS = [
     maxHp: 5500,
     basic: { name: '돌진 박치기', damage: 2000, desc: '바라보는 방향으로 약 198px를 돌진, 적을 관통하며 지나간 모든 적에게 2,000 피해, 재장전 시간 30% 증가' },
     ultimate: { name: '고추 발사', desc: '조준한 방향으로 고추 3개를 연달아 발사 (개당 1,500 피해, 사거리 약 960)' },
-    gadget: { name: '쌈장 변신', desc: '조준한 방향으로 몸이 쌈장(스킨을 장착하면 먹구름)으로 변해 2초 동안 이동, 변해 있는 동안 어떤 피해도 받지 않고 벽을 통과함 (맵 끝은 넘지 못함) (15초마다 사용 가능)' },
+    gadget: { name: '쌈장 변신', desc: '조준한 방향으로 몸이 쌈장(스킨을 장착하면 먹구름, 루돌프 스킨은 산타 썰매)으로 변해 2초 동안 이동, 변해 있는 동안 어떤 피해도 받지 않고 벽을 통과함 (맵 끝은 넘지 못함) (15초마다 사용 가능)' },
   },
   {
     id: 'mocha',
@@ -11589,6 +11589,42 @@ function drawSamjangForm(p) {
   const R = PLAYER_RADIUS;
   const t = performance.now() / 1000;
   const dirX = p.samjangDirX || 0, dirY = p.samjangDirY || 0;
+  if (p.samjangForm === 'sleigh') {
+    // 루돌프 스킨: 산타 썰매로 변신해 이동 방향으로 미끄러져 감 (모양만 바뀌고 성능은 그대로). 하이퍼 차지 중이면 황금 썰매
+    const hyper = !!(p.hyperLeft > 0);
+    const ang = Math.atan2(dirY, dirX);
+    const bx = Math.cos(ang), by = Math.sin(ang);
+    const nx = -by, ny = bx;
+    ctx.save();
+    // 뒤로 길게 남는 눈 자국 + 흩날리는 눈가루
+    ctx.lineCap = 'round';
+    for (const side of [-1, 1]) {
+      const g2 = ctx.createLinearGradient(-bx * R * 3.2, -by * R * 3.2, -bx * R * 0.6, -by * R * 0.6);
+      g2.addColorStop(0, 'rgba(255,255,255,0)');
+      g2.addColorStop(1, hyper ? 'rgba(255, 235, 150, 0.7)' : 'rgba(255,255,255,0.7)');
+      ctx.strokeStyle = g2;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-bx * R * 3.2 + nx * side * R * 0.45, -by * R * 3.2 + ny * side * R * 0.45);
+      ctx.lineTo(-bx * R * 0.6 + nx * side * R * 0.45, -by * R * 0.6 + ny * side * R * 0.45);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 6; i++) {
+      const k = ((t * 2.2 + i / 6) % 1);
+      const px = -bx * R * (0.8 + k * 2.4) + nx * Math.sin(i * 4.7 + t * 3) * R * 0.7;
+      const py = -by * R * (0.8 + k * 2.4) + ny * Math.sin(i * 4.7 + t * 3) * R * 0.7;
+      ctx.fillStyle = `rgba(255,255,255,${0.6 * (1 - k)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 1.5 + 2.5 * (1 - k), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 썰매 본체 (살짝 위아래로 덜컹거림)
+    ctx.translate(0, Math.sin(t * 14) * 1.2);
+    ctx.rotate(ang);
+    drawSleighShape(ctx, R * 0.62, hyper, t);
+    ctx.restore();
+    return;
+  }
   if (p.samjangForm === 'cloud') {
     ctx.save();
     ctx.translate(0, -8); // 구름은 땅에서 살짝 떠 있음
@@ -11729,7 +11765,7 @@ function drawPlayer(p, isMe) {
     ctx.rotate(aim);
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    const warnRange = p.basic.range * (p.buffyBasicRangeMult > 1 ? p.buffyBasicRangeMult : 1) * (p.hyperLeft > 0 && p.hyper && p.hyper.basicRangeMultiplier ? p.hyper.basicRangeMultiplier : 1); // 버피/하이퍼 사거리 증가 반영 (서버 판정과 같게)
+    const warnRange = p.basic.range * (p.buffyBasicRangeMult > 1 ? p.buffyBasicRangeMult : 1) * (p.hyperLeft > 0 && p.hyper && p.hyper.basicRangeMultiplier ? p.hyper.basicRangeMultiplier : 1) * (p.starLowHpRatio > 0 && p.hp <= p.maxHp * p.starLowHpRatio ? p.starLowHpRangeMult : 1); // 버피/하이퍼/스타파워(변기통 '강타') 사거리 증가 반영 (서버 판정과 같게)
     ctx.arc(0, 0, warnRange, -half, half);
     ctx.closePath();
     ctx.fillStyle = 'rgba(231, 76, 60, 0.12)';
@@ -12795,7 +12831,7 @@ function drawSuGuns(R, p) {
   ctx.save();
   ctx.rotate(p.angle || 0);
   for (const side of [-1, 1]) {
-    const y = side * R * 0.75;
+    const y = side * R * 0.35; // 양팔이 가운데로 모이게 (기존 0.75) - 서버 handOffset(7)과 맞춤
     ctx.fillStyle = '#343a40';
     ctx.fillRect(R * 0.55, y - R * 0.14, R * 0.85, R * 0.28); // 총열
     ctx.fillStyle = '#adb5bd';
@@ -20696,6 +20732,7 @@ function drawAimRangeIndicator() {
       range = me.basic.range || me.basic.distance || me.basic.speed * me.basic.lifetime; // 근접 공격(찌르기 등)은 range, 투척(나이)은 distance
       if (me.gearRangeBonus > 0 && me.ammo >= 3 && !me.basic.range && !me.basic.distance && me.basic.speed && me.basic.lifetime) range *= 1 + me.gearRangeBonus; // 기어: 탄창이 3개일 때 발사체 기본공격 사거리 증가
       if (me.buffyBasicRangeMult > 1 && me.basic.range) range *= me.buffyBasicRangeMult; // 버피(기본공격, 중간): 사거리 증가
+      if (me.starLowHpRatio > 0 && me.hp <= me.maxHp * me.starLowHpRatio && me.basic.range) range *= me.starLowHpRangeMult; // 스타파워(변기통 '강타'): 체력이 낮을 때 사거리 증가 (서버 판정과 같게)
       if (me.hyperLeft > 0 && me.hyper && me.hyper.basicRangeMultiplier && me.basic.range) range *= me.hyper.basicRangeMultiplier; // 하이퍼 차지 발동 중 근접 기본공격 사거리 증가 (중간/모카) - 서버 판정과 같은 배율
       if (me.hyperLeft > 0 && me.hyper && me.hyper.dashDistanceMultiplier) range *= me.hyper.dashDistanceMultiplier; // 하이퍼 차지 발동 중 돌진 거리 증가 (꽈리)
     }
