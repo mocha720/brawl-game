@@ -316,6 +316,11 @@ const MAP_LAYOUTS = [
     id: 'crossroads',
     name: '사거리',
     walls: [
+      // [벽 추가] 4방향 대칭 엄폐 벽
+      ...mirrorAcrossCenter([
+        { x: 240, y: 130, width: 20, height: 80 },
+        { x: 110, y: 150, width: 60, height: 20 },
+      ]),
       ...mirrorAcrossCenter([
         { x: 60, y: 250, width: 130, height: 20 }, // 좌/상단 쪽 가로 벽 (중앙 통로를 감싸는 형태)
         // (세로 벽 { x: 330, y: 60, width: 20, height: 130 } 은 벽 수를 줄이기 위해 제거)
@@ -337,6 +342,11 @@ const MAP_LAYOUTS = [
     id: 'pillars',
     name: '기둥 숲',
     walls: [
+      // [벽 추가] 4방향 대칭 엄폐 벽
+      ...mirrorAcrossCenter([
+        { x: 255, y: 170, width: 30, height: 30 },
+        { x: 80, y: 290, width: 30, height: 30 },
+      ]),
       ...mirrorAcrossCenter([
         { x: 150, y: 200, width: 30, height: 30 }, // 바깥쪽 기둥
         { x: 250, y: 300, width: 30, height: 30 }, // 안쪽 기둥
@@ -354,6 +364,11 @@ const MAP_LAYOUTS = [
     id: 'bunkers',
     name: '벙커',
     walls: [
+      // [벽 추가] 4방향 대칭 엄폐 벽
+      ...mirrorAcrossCenter([
+        { x: 80, y: 185, width: 18, height: 70 },
+        { x: 225, y: 285, width: 60, height: 18 },
+      ]),
       ...mirrorAcrossCenter([
         { x: 170, y: 150, width: 110, height: 20 }, // ㄱ자 엄폐물의 가로 벽
         { x: 170, y: 150, width: 20, height: 70 },  // ㄱ자 엄폐물의 세로 벽
@@ -371,6 +386,11 @@ const MAP_LAYOUTS = [
     id: 'lanes',
     name: '세 갈래 길',
     walls: [
+      // [벽 추가] 4방향 대칭 엄폐 벽
+      ...mirrorAcrossCenter([
+        { x: 90, y: 150, width: 70, height: 18 },
+        { x: 290, y: 250, width: 18, height: 70 },
+      ]),
       ...mirrorAcrossCenter([
         { x: 200, y: 200, width: 18, height: 100 }, // 좌/우 길을 나누는 세로 벽 (위쪽 절반)
       ]),
@@ -387,6 +407,11 @@ const MAP_LAYOUTS = [
     id: 'ring',
     name: '고리',
     walls: [
+      // [벽 추가] 4방향 대칭 엄폐 벽
+      ...mirrorAcrossCenter([
+        { x: 165, y: 215, width: 18, height: 70 },
+        { x: 240, y: 160, width: 70, height: 16 },
+      ]),
       ...mirrorAcrossCenter([
         { x: 90, y: 110, width: 70, height: 16 }, // 코너 쪽 가로 벽
       ]),
@@ -406,6 +431,10 @@ const MAP_LAYOUTS = [
     id: 'lake',
     name: '고요한 호수',
     walls: [
+      // [벽 추가] 4방향 대칭 엄폐 벽
+      ...mirrorAcrossCenter([
+        { x: 120, y: 150, width: 60, height: 18 },
+      ]),
       ...mirrorAcrossCenter([
         { x: 230, y: 170, width: 70, height: 16 }, // 호수 위쪽 엄폐 벽
       ]),
@@ -425,6 +454,11 @@ const MAP_LAYOUTS = [
     id: 'river',
     name: '강가',
     walls: [
+      // [벽 추가] 4방향 대칭 엄폐 벽
+      ...mirrorAcrossCenter([
+        { x: 105, y: 140, width: 70, height: 18 },
+        { x: 265, y: 110, width: 18, height: 60 },
+      ]),
       ...mirrorAcrossCenter([
         { x: 180, y: 230, width: 90, height: 16 }, // 강둑 엄폐 벽
         { x: 330, y: 215, width: 20, height: 20 }, // 중앙 다리 앞 기둥
@@ -446,6 +480,10 @@ const MAP_LAYOUTS = [
     id: 'islands',
     name: '물의 섬',
     walls: [
+      // [벽 추가] 4방향 대칭 엄폐 벽
+      ...mirrorAcrossCenter([
+        { x: 325, y: 130, width: 18, height: 70 },
+      ]),
       // 중앙 쪽 작은 기둥: 4개 → 2개로 축소 (대각선 2개만 남겨 180도 회전 대칭 유지)
       { x: 300, y: 255, width: 20, height: 20 }, // 좌상단 기둥
       { x: ARENA_WIDTH - 300 - 20, y: ARENA_HEIGHT - 255 - 20, width: 20, height: 20 }, // 우하단 기둥 (좌상단의 180도 반전)
@@ -1824,6 +1862,54 @@ const CHARACTERS = {
       pushDistance: 200,   // 밀려나는 거리(px)
     },
   },
+  // 수: 쌍권총 딜러. 모든 연사는 왼손/오른손을 번갈아 가며 발사 (handOffset = 조준선에서 손까지의 옆 거리)
+  su: {
+    id: 'su',
+    name: '수',
+    moveSpeedTier: 'normal',
+    maxHp: 5000, // 1레벨 기준
+    ultimateChargePerHit: 4, // 6발을 다 맞히면 24% (약 25발 적중 시 궁극기 완충)
+    basic: {
+      name: '쌍권총 연사',
+      type: 'burstShot',
+      bulletCount: 6,
+      interval: 0.09,      // 총알 사이 간격(초)
+      handOffset: 13,
+      damage: 500,         // 총알 1개당 (1레벨 기준)
+      speed: 800,
+      radius: 6,
+      lifetime: 0.75,      // 사거리 ≈ 600px
+      visual: 'rifleBullet',
+      noOverlap: true,               // 연사가 끝나기 전에는 다음 연사를 시작할 수 없음
+      noReloadWhileAttacking: true,  // 연사 중에는 재장전 정지
+      showAmmoGauge: true,
+    },
+    ultimate: {
+      name: '거대탄 난사',
+      type: 'burst',
+      bulletCount: 10,
+      interval: 0.11,
+      handOffset: 16,
+      projectileName: '거대한 총알',
+      damage: 750,         // 총알 1개당 (1레벨 기준)
+      speed: 750,
+      radius: 16,
+      lifetime: 0.93,      // 사거리 ≈ 700px
+      visual: 'rifleBullet',
+    },
+    gadget: {
+      name: '관통탄',
+      type: 'burst',
+      bulletCount: 1,
+      interval: 0,
+      pierceWalls: true,   // 벽을 관통
+      damage: 1200,        // 1레벨 기준
+      speed: 1000,
+      radius: 8,
+      lifetime: 0.85,      // 사거리 ≈ 850px
+      visual: 'rifleBullet',
+    },
+  },
 };
 
 // ===== 캐릭터 설명(캐릭터 선택 화면용) 자동 생성 =====
@@ -1885,6 +1971,8 @@ function describeBasic(b) {
     const sr = Math.round(b.split.speed * b.split.lifetime);
     parts.push(`돌을 던져 사거리 약 ${rangeOf(b)}까지 날아가며, 갈라지기 전에 적에게 맞으면 ${fmtNum(b.damage)} 피해`);
     parts.push(`사거리 끝에서 돌이 ${b.split.count}개의 조각으로 탄퍼짐 ${b.split.spreadDegrees}도로 퍼지며 약 ${sr}px를 더 날아가고, 조각에 맞으면 조각 1개당 ${fmtNum(b.split.damage)} 피해 (벽에 먼저 닿으면 갈라지지 않고 부서짐)`);
+  } else if (b.type === 'burstShot') {
+    parts.push(`${b.handOffset ? '양손으로 번갈아 가며 ' : ''}총알 ${b.bulletCount}발을 연사 (발당 ${fmtNum(b.damage)} 피해, 사거리 약 ${rangeOf(b)})`);
   } else if (b.type === 'multiStab') {
     damage = b.damage;
     parts.push(`양손으로 ${b.stabCount}번 빠르게 찌름 (한 번당 ${fmtNum(b.damage)} 피해, 전방 ${b.angleDegrees}도, 사거리 ${b.range}로 짧음)`);
@@ -2005,7 +2093,7 @@ function describeUltimate(u) {
       break;
     case 'burst': {
       const r = rangeOf(u);
-      desc = `조준한 방향으로 ${u.projectileName || '고추'} ${u.bulletCount}개를 연달아 발사 (개당 ${fmtNum(u.damage)} 피해${r ? `, 사거리 약 ${r}` : ''})`;
+      desc = `조준한 방향으로 ${u.handOffset ? '양손으로 번갈아 ' : ''}${u.projectileName || '고추'} ${u.bulletCount}개를 연달아 발사 (개당 ${fmtNum(u.damage)} 피해${r ? `, 사거리 약 ${r}` : ''})`;
       break;
     }
     case 'leap':
@@ -2052,7 +2140,9 @@ function describeGadget(g) {
     case 'burst': {
       if (g.bulletCount === 1) {
         const r = rangeOf(g);
-        if (g.knockback) {
+        if (g.pierceWalls) {
+          desc = `조준한 방향으로 벽을 관통하는 총알 1발을 발사${r ? ` (사거리 약 ${r})` : ''}, ${fmtNum(g.damage)} 피해`;
+        } else if (g.knockback) {
           desc = `조준한 방향으로 큼직한 감자칩 1개를 던져 ${fmtNum(g.damage)} 피해를 주고, 맞은 적을 ${fmtNum(g.knockback)}px 뒤로 밀쳐냄${r ? ` (사거리 약 ${r})` : ''}`;
         } else {
           desc = `조준한 방향으로 탄속이 매우 빠른 총알 1발을 발사${r ? ` (사거리 약 ${r})` : ''}, ${fmtNum(g.damage)} 피해`;
@@ -2652,7 +2742,7 @@ const CHARACTER_TITLE_NAMES = {
   yeoddongi: '손가락에 묻어', bobae: '엄...', ekhe: '달걀노른자', gwari: '쌈장', mocha: '골드커피',
   uphal: 'UP', jinwoopark: 'sodaPOP', system: '올백!', ddongpari: '탱커', nai: '인공지능',
   geunsuni: '여자', jjapsae: '경찰', dol: '알파메일', chacha: '이서서서', guji: '국밥',
-  baechu: '63빌딩', jinjeong: 'calm down', jungan: '찢어', minmulgogi: '성대결절', danghwang: '스럽네', syu: '초인', maxim: '펑!',
+  baechu: '63빌딩', jinjeong: 'calm down', jungan: '찢어', minmulgogi: '성대결절', danghwang: '스럽네', syu: '초인', maxim: '펑!', su: '쌍권총',
 };
 const TROPHY_TITLE_LIST = [];
 for (const charId of Object.keys(CHARACTER_TITLE_NAMES)) {
@@ -2881,6 +2971,7 @@ const CHARACTER_PRICES = {
   minmulgogi: 300,
   danghwang: 300,
   maxim: 300,
+  su: 300,
 };
 CHARACTER_PRICES[DEFAULT_CHARACTER_ID] = 0; // 기본 캐릭터는 항상 무료 (사용 가능한 캐릭터가 하나도 없는 상황 방지)
 function priceOf(id) {
@@ -3555,6 +3646,17 @@ const ANNOUNCEMENTS = [
     title: '당황 밸런스 패치',
     items: [
       'AI가 조종하는 당황의 짝꿍(당/황)은 이제 궁극기·하이퍼 차지 게이지를 채울 수 없어요.',
+    ],
+  },
+  {
+    id: '2026-12-13-su',
+    date: '2026-12-13',
+    tag: 'new',
+    title: '새 캐릭터 \"수\"가 나왔어요',
+    items: [
+      '딜러 수는 체력 5000이에요. 기본공격은 양손으로 번갈아 총알 6발을 연사해요 (발당 500 피해). 연사 중에는 재장전이 멈춰요.',
+      '궁극기 \"거대탄 난사\": 거대한 총알 10발을 양손으로 연사해요 (발당 750 피해).',
+      '가젯 \"관통탄\": 벽을 관통하는 총알 1발을 발사해 1200 피해를 줘요.',
     ],
   },
   {
@@ -9165,7 +9267,7 @@ function spawnStoneShards(match, b, out) {
   match.effects.push({ id: effectIdCounter, type: 'stoneBurst', x: sx, y: sy, angle: baseAngle, spread: sp.spreadDegrees || 0, life: 0.35, maxLife: 0.35 });
 }
 
-function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle) {
+function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handSide = 0) { // handSide: -1 왼손 / 1 오른손 / 0 가운데
   // 해골물(원효대사) 스킨: 터진 뒤 남는 웅덩이 모양도 스킨에 따라 바뀜 (스킨이 없으면 spec 그대로)
   // 여똥이 스킨(기가차네): 똥가루 구름도 냉기 구름으로 바뀜
   const poolSkinKey = spec.type === 'skullwater' ? 'skullWater' : spec.type === 'poopgas' ? 'poopGas' : null;
@@ -9216,8 +9318,9 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle) {
     const pelletDamage = !isCenterPellet && spec.sideDamage != null ? spec.sideDamage : spec.damage;
 
     bulletIdCounter += 1;
-    const spawnX = p.x + Math.cos(angle) * (PLAYER_RADIUS + 5);
-    const spawnY = p.y + Math.sin(angle) * (PLAYER_RADIUS + 5);
+    const sideOffset = handSide * (spec.handOffset || 0); // 조준 방향의 수직으로 손만큼 이동
+    const spawnX = p.x + Math.cos(angle) * (PLAYER_RADIUS + 5) - Math.sin(angle) * sideOffset;
+    const spawnY = p.y + Math.sin(angle) * (PLAYER_RADIUS + 5) + Math.cos(angle) * sideOffset;
     match.bullets.push({
       id: bulletIdCounter,
       x: spawnX,
@@ -9973,11 +10076,13 @@ function tryMatchmaking(mode) {
 // 5명이 모두 서로 다른 팀(A~E)인 개인전. 맵은 기존 맵의 가로/세로 4배. 맵 곳곳의 상자(체력 6000)를 부수면 에너지 드링크가 나오고,
 // 드링크 1개를 마실 때마다 체력/공격력이 10%씩 늘어난다. 쓰러지면 부활하지 못하고, 가지고 있던 드링크의 절반을 떨군다.
 // 마지막까지 살아남은 사람이 1등. 순위별 트로피: 1등 +40 / 2등 +15 / 3등 +5 / 4등 -10 / 5등 -25
-const SHOWDOWN_ARENA_W = DEFAULT_ARENA_W * 4;
-const SHOWDOWN_ARENA_H = DEFAULT_ARENA_H * 4;
+const SHOWDOWN_COLS = 3; // 가로로 이어 붙이는 맵 구역 수
+const SHOWDOWN_ROWS = 4; // 세로로 이어 붙이는 맵 구역 수
+const SHOWDOWN_ARENA_W = DEFAULT_ARENA_W * SHOWDOWN_COLS; // 2310
+const SHOWDOWN_ARENA_H = DEFAULT_ARENA_H * SHOWDOWN_ROWS; // 2800 (세로로 긴 맵)
 const SHOWDOWN_BOX_HP = 6000;          // 상자 체력
 const SHOWDOWN_BOX_RADIUS = 30;        // 상자 크기(피격 반경)
-const SHOWDOWN_BOXES_PER_TILE = 2;     // 기존 맵 1장 크기 구역마다 놓는 상자 수 (4x4 구역 = 상자 32개)
+const SHOWDOWN_BOXES_PER_TILE = 2;     // 기존 맵 1장 크기 구역마다 놓는 상자 수 (3x4 구역 = 상자 24개)
 const SHOWDOWN_DRINK_BONUS = 0.1;      // 드링크 1개당 체력/공격력 증가율 (0.1 = 10%)
 const SHOWDOWN_DRINK_RADIUS = 14;      // 드링크 크기
 const SHOWDOWN_DRINK_PICKUP_EXTRA = 8; // 줍는 범위 여유(px)
@@ -9986,14 +10091,14 @@ const SHOWDOWN_TEAMS = ['A', 'B', 'C', 'D', 'E']; // 개인전이라 한 명당 
 const SHOWDOWN_TILE_LAYOUTS = ['temple', 'crossroads', 'pillars', 'bunkers', 'lanes', 'ring']; // 큰 맵을 이어 붙일 때 쓰는 기존 맵 (물 지형 맵은 길이 막힐 수 있어 제외)
 let drinkIdCounter = 0;
 
-// 기존 맵을 4x4로 이어 붙여 큰 맵을 만든다 (구역마다 맵을 무작위로 골라 좌우/상하로 뒤집기도 해서 매번 다른 모양)
+// 기존 맵을 가로 3 x 세로 4로 이어 붙여 큰 맵을 만든다 (구역마다 맵을 무작위로 골라 좌우/상하로 뒤집기도 해서 매번 다른 모양)
 function buildShowdownMap() {
   const W = DEFAULT_ARENA_W, H = DEFAULT_ARENA_H;
   const pool = MAP_LAYOUTS.filter((m) => SHOWDOWN_TILE_LAYOUTS.includes(m.id));
   const walls = [];
   const bushes = [];
-  for (let ty = 0; ty < 4; ty++) {
-    for (let tx = 0; tx < 4; tx++) {
+  for (let ty = 0; ty < SHOWDOWN_ROWS; ty++) {
+    for (let tx = 0; tx < SHOWDOWN_COLS; tx++) {
       const lay = pool[Math.floor(Math.random() * pool.length)];
       const fx = Math.random() < 0.5;
       const fy = Math.random() < 0.5;
@@ -10017,8 +10122,8 @@ function showdownSpawnPoints(walls) {
 function placeShowdownBoxes(match, spawns) {
   const W = DEFAULT_ARENA_W, H = DEFAULT_ARENA_H;
   const R = SHOWDOWN_BOX_RADIUS;
-  for (let ty = 0; ty < 4; ty++) {
-    for (let tx = 0; tx < 4; tx++) {
+  for (let ty = 0; ty < SHOWDOWN_ROWS; ty++) {
+    for (let tx = 0; tx < SHOWDOWN_COLS; tx++) {
       for (let i = 0; i < SHOWDOWN_BOXES_PER_TILE; i++) {
         for (let tries = 0; tries < 60; tries++) {
           const x = tx * W + 90 + Math.random() * (W - 180);
@@ -10279,9 +10384,10 @@ function startMatchInner(mode, entries, opts = {}) {
 
   // 보스전은 항상 벽이 없는 오픈맵 (바닥 무늬/덤불은 무작위 맵 그대로, 벽만 없앰. 원본 MAP_LAYOUTS 는 건드리지 않고 복사본 사용)
   const presetMap = opts.presetMapId ? MAP_LAYOUTS.find((m) => m.id === opts.presetMapId) : null; // 2:2 벤/픽 전에 미리 정해진 맵
-  const tallArena = !opts.boss && !opts.training && (mode === '1v1' || mode === '2v2'); // 1:1/2:2 는 세로로 긴 맵
-  const baseMap = opts.boss ? { ...pickRandomMapLayout(), walls: [] } : (presetMap || pickRandomMapLayout());
-  const map = tallArena ? duelMapOf(baseMap) : baseMap;
+  const tallArena = mode === '1v1' || mode === '2v2'; // 1:1/2:2 (보스전/훈련장 포함)는 세로로 긴 맵
+  const baseMap = presetMap || pickRandomMapLayout();
+  const sizedMap = tallArena ? duelMapOf(baseMap) : baseMap;
+  const map = opts.boss ? { ...sizedMap, walls: [] } : sizedMap; // 늘린 뒤에 벽을 비워야 함 (duelMapOf 는 맵 id 로 결과를 저장해 둠)
 
   const match = {
     id: matchId,
@@ -11202,6 +11308,7 @@ function registerGameplayHandlers(socket) {
     const minShotGapMs = p.basic.shotInterval > 0 ? Math.max(0, p.basic.shotInterval * 1000 - 10) : FIRE_COOLDOWN_MS;
     if (now - p.lastShotAt < minShotGapMs) return;
     if (p.ammo <= 0) return; // 탄창이 비어있으면 발사 불가
+    if (p.basic.noOverlap && p.stabUntil && now < p.stabUntil) return; // 수: 연사 중에는 다음 연사 불가
 
     const ammoBeforeShot = p.ammo;
     p.ammo -= 1;
@@ -11309,7 +11416,7 @@ function registerGameplayHandlers(socket) {
           if (!m || m.over) return;
           const shooter = m.players[shooterId];
           if (!shooter || !shooter.alive || (shooter.stunnedUntil && Date.now() < shooter.stunnedUntil)) return;
-          spawnProjectiles(m, shooter, burstSpec, false, fireAngle);
+          spawnProjectiles(m, shooter, burstSpec, false, fireAngle, i % 2 === 0 ? -1 : 1);
         };
         if (i === 0) fire();
         else setTimeout(fire, i * burstSpec.interval * 1000);
@@ -11891,7 +11998,7 @@ function registerGameplayHandlers(socket) {
           if (!m || m.over) return;
           const shooter = m.players[shooterId];
           if (!shooter || !shooter.alive) return;
-          spawnProjectiles(m, shooter, ult, true, fireAngle);
+          spawnProjectiles(m, shooter, ult, true, fireAngle, i % 2 === 0 ? -1 : 1);
         };
         if (i === 0) fire();
         else setTimeout(fire, i * ult.interval * 1000);
