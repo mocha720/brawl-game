@@ -1772,6 +1772,18 @@ const CHARACTERS = {
       speedMultiplier: 1.2,   // 이동속도 배율 (1.2 = 20% 빨라짐)
       reloadMultiplier: 1.25, // 재장전 속도 배율 (1.25 = 25% 빨라짐)
     },
+    // 하이퍼 차지: 이동속도 +20%, 공격력 +10%, 받는 피해 -10%. 발동 중 적에게 피해를 줄 때마다 탄창 0.25개 즉시 재장전 + 준 피해의 50% 회복, 궁극기(물속 숨기) 은신 +3초
+    hyper: {
+      name: '하이퍼 차지',
+      duration: 10,             // 지속 시간(초)
+      chargeMultiplier: 0.45,   // 게이지 충전량 배율 (0.45 = 궁극기 충전량의 45%). 발동 중에는 충전되지 않음
+      speedMultiplier: 1.2,     // 이동속도 배율 (1.2 = 20% 증가)
+      damageMultiplier: 1.1,    // 공격력 배율 (1.1 = 10% 강화)
+      damageTakenMultiplier: 0.9, // 받는 피해 배율 (0.9 = 10% 감소)
+      hitReloadAmmo: 0.25,      // 발동 중 적에게 피해를 줄 때마다 즉시 재장전되는 탄창 수 (0.25개 = 탄창 1개 재장전 시간의 25%)
+      lifesteal: 0.5,           // 발동 중 적에게 준 피해의 이 비율만큼 체력 회복 (0.5 = 50%)
+      ultimateStealthBonusSec: 3, // 발동 중 궁극기(물속 숨기)를 쓰면 은신 지속시간이 이만큼(초) 늘어남
+    },
   },
   // 당황: 컨트롤러. '당'(투척 공격)으로 시작하고, 궁극기로 AI가 조종하는 '황'(3연사)을 불러 같이 싸움. 가젯으로 당/황이 서로 몸을 바꿈.
   // 플레이어(진짜 사람)가 죽으면 황이 살아 있어도 사망 판정 (황이 사라짐). 황이 쓰러지는 건 사망이 아님
@@ -1874,10 +1886,11 @@ const CHARACTERS = {
       type: 'burstShot',
       bulletCount: 6,
       interval: 0.09,      // 총알 사이 간격(초)
-      handOffset: 13,
+      handOffset: 7,       // 양팔이 가운데로 모이게 (기존 13)
+      convergeDist: 300,   // 양손 총알이 이 거리(px)에서 조준선 한가운데로 모이도록 살짝 안쪽으로 발사
       damage: 500,         // 총알 1개당 (1레벨 기준)
       speed: 800,
-      radius: 6,
+      radius: 4,           // 총알 크기 축소 (기존 6)
       lifetime: 0.75,      // 사거리 ≈ 600px
       visual: 'rifleBullet',
       noOverlap: true,               // 연사가 끝나기 전에는 다음 연사를 시작할 수 없음
@@ -1889,11 +1902,12 @@ const CHARACTERS = {
       type: 'burst',
       bulletCount: 10,
       interval: 0.11,
-      handOffset: 16,
+      handOffset: 8,       // 양팔이 가운데로 모이게 (기존 16)
+      convergeDist: 350,   // 양손 총알이 이 거리(px)에서 조준선 한가운데로 모이도록 살짝 안쪽으로 발사
       projectileName: '거대한 총알',
       damage: 750,         // 총알 1개당 (1레벨 기준)
       speed: 750,
-      radius: 16,
+      radius: 10,          // 총알 크기 축소 (기존 16)
       lifetime: 0.93,      // 사거리 ≈ 700px
       visual: 'rifleBullet',
     },
@@ -2157,7 +2171,7 @@ function describeGadget(g) {
       break;
     case 'samjang': {
       const dist = Math.round((g.speed || 0) * (g.duration || 0));
-      desc = `조준한 방향으로 몸이 쌈장(스킨을 장착하면 먹구름)으로 변해 ${g.duration}초 동안 약 ${dist}px 이동, 변해 있는 동안 어떤 피해도 받지 않고 벽을 통과함 (맵 끝은 넘지 못함)`;
+      desc = `조준한 방향으로 몸이 쌈장(스킨을 장착하면 먹구름, 루돌프 스킨은 산타 썰매)으로 변해 ${g.duration}초 동안 약 ${dist}px 이동, 변해 있는 동안 어떤 피해도 받지 않고 벽을 통과함 (맵 끝은 넘지 못함)`;
       break;
     }
     case 'leap': {
@@ -2350,6 +2364,9 @@ function describeHyper(hy) {
   if (hy.poolHeal) parts.push(`발동 중 기본공격 구름 안의 아군과 자신이 0.2초마다 ${hy.poolHeal} 회복 (1레벨 기준)`);
   if (hy.poolLifetimeMultiplier) parts.push(`발동 중 기본공격 웅덩이 지속시간 ${pct(hy.poolLifetimeMultiplier)}% 증가`);
   if (hy.ultimateSummonAttackSpeedMultiplier) parts.push(`발동 중 궁극기로 소환한 닭의 공격 속도 ${pct(hy.ultimateSummonAttackSpeedMultiplier)}% 증가`);
+  if (hy.hitReloadAmmo) parts.push(`발동 중 적에게 피해를 줄 때마다 즉시 탄창 ${hy.hitReloadAmmo}개를 재장전`);
+  if (hy.lifesteal) parts.push(`발동 중 적에게 준 피해의 ${Math.round(hy.lifesteal * 100)}%만큼 체력을 회복`);
+  if (hy.ultimateStealthBonusSec) parts.push(`발동 중 궁극기(물속 숨기)를 쓰면 은신 지속시간이 ${hy.ultimateStealthBonusSec}초 증가`);
   if (hy.ultimateWallPass) parts.push('발동 중 궁극기(은신)를 쓰면 은신하는 동안 벽을 통과할 수 있고, 은신이 끝났을 때 벽 안에 있으면 밖으로 밀려남');
   if (hy.rangeMultiplier) parts.push(hy.rangeMultiplier >= 2 ? `발동 중 기본공격과 궁극기 사거리 ${hy.rangeMultiplier}배` : `발동 중 기본공격과 궁극기 사거리 ${pct(hy.rangeMultiplier)}% 증가`);
   if (hy.turretFireInterval) parts.push(`발동 중 저격 터렛이 ${hy.turretFireInterval}초마다 한 발씩 발사`);
@@ -2471,6 +2488,20 @@ const STAR_POWER_CATALOG = [
   //  killHealAmount: 적을 처치하면 즉시 회복하는 체력 / ultDamageMult: 궁극기(도약 강습)로 주는 피해 배율
   { id: 'mocha_star1', charId: 'mocha', slot: 1, name: '전리품 커피', desc: '적을 처치하면 즉시 체력 2000 회복', effect: { killHealAmount: 2000 } },
   { id: 'mocha_star2', charId: 'mocha', slot: 2, name: '강습 강화', desc: '궁극기(도약 강습)를 통한 피해가 50% 강해짐', effect: { ultDamageMult: 1.5 } },
+  // 변기통
+  //  fullAmmoLaunch: 탄창이 가득 찬 상태에서 기본공격을 하면 맞은 적을 fullAmmoLaunchSec초 동안 공중에 띄우고, 착지할 때 fullAmmoLaunchLandDamage(1레벨 기준, 레벨 공격력 배율 적용) 추가 피해
+  //  lowHpRatio 이하로 체력이 떨어지면 기본공격 사거리 x lowHpRangeMult, 밀치는 거리 x lowHpKnockbackMult
+  { id: 'byeongitong_star1', charId: 'byeongitong', slot: 1, name: '헛스윙', desc: '탄창이 가득 차 있을 때 기본공격을 하면 맞은 적을 공중에 띄움. 착지할 때 1레벨 기준 500의 추가 피해를 줌', effect: { fullAmmoLaunch: true, fullAmmoLaunchSec: 1, fullAmmoLaunchLandDamage: 500 } },
+  { id: 'byeongitong_star2', charId: 'byeongitong', slot: 2, name: '강타', desc: '체력이 40% 이하로 떨어지면 기본공격 사거리가 15% 증가하고, 밀치는 거리가 50% 증가함', effect: { lowHpRatio: 0.4, lowHpRangeMult: 1.15, lowHpKnockbackMult: 1.5 } },
+  // 슈
+  //  ultKnockback/ultSlowMult/ultSlowSec: 궁극기(메가 샷건)에 맞은 적을 밀쳐내는 거리(px) / 이동속도 배율 / 지속시간(초)
+  //  lowHpSpreadDegrees: 체력이 spreadLowHpRatio 이하로 떨어지면 기본공격(샷건)의 탄퍼짐 각도가 이 값이 됨
+  { id: 'syu_star1', charId: 'syu', slot: 1, name: '충격파 샷건', desc: '궁극기(메가 샷건)에 맞은 적을 밀쳐내고, 2초 동안 이동속도를 20% 느리게 만듦', effect: { ultKnockback: 100, ultSlowMult: 0.8, ultSlowSec: 2 } },
+  { id: 'syu_star2', charId: 'syu', slot: 2, name: '위기의 조준', desc: '체력이 30% 이하가 되면 기본공격의 탄퍼짐 각도가 30도가 됨', effect: { spreadLowHpRatio: 0.3, lowHpSpreadDegrees: 30 } },
+  // 원효대사
+  //  allyHealMult: 자신을 제외한 아군에게 주는 회복량(물웅덩이) 배율 / stealthDamageMult: 은신(궁극기) 중에 주는 피해 배율
+  { id: 'wonhyo_star1', charId: 'wonhyo', slot: 1, name: '자비로운 물', desc: '자신을 제외한 아군에게 주는 회복량이 50% 증가', effect: { allyHealMult: 1.5 } },
+  { id: 'wonhyo_star2', charId: 'wonhyo', slot: 2, name: '그림자 수행', desc: '은신하는 동안 주는 피해가 25% 증가', effect: { stealthDamageMult: 1.25 } },
 ];
 function starPowerById(id) { return STAR_POWER_CATALOG.find((x) => x.id === id) || null; }
 function ownedStarPowersOf(u) { // 보유한 스타파워 id 목록 (카탈로그에 없는 값/중복은 무시)
@@ -2656,6 +2687,12 @@ function gearBonusOf(u, charId) {
     if (se.basicSpeedRampMax) total.basicSpeedRampMax = se.basicSpeedRampMax; // 지기: 기본공격 탄속이 멀어질수록 빨라짐
     if (se.killHealAmount) total.killHealAmount = (total.killHealAmount || 0) + se.killHealAmount; // 모카: 적을 처치하면 즉시 체력 회복
     if (se.ultDamageMult) total.ultDamageMult = (total.ultDamageMult || 1) * se.ultDamageMult; // 모카: 궁극기로 주는 피해 배율
+    if (se.fullAmmoLaunch) { total.starFullLaunchLandDamage = se.fullAmmoLaunchLandDamage || 0; total.starFullLaunchSec = se.fullAmmoLaunchSec || 1; } // 변기통 '헛스윙': 탄창이 가득 찼을 때 기본공격에 맞은 적을 공중에 띄움
+    if (se.allyHealMult) total.starAllyHealMult = (total.starAllyHealMult || 1) * se.allyHealMult; // 원효대사 '자비로운 물': 자신을 제외한 아군에게 주는 회복량 배율
+    if (se.stealthDamageMult) total.starStealthDamageMult = (total.starStealthDamageMult || 1) * se.stealthDamageMult; // 원효대사 '그림자 수행': 은신 중 주는 피해 배율
+    if (se.ultKnockback) { total.starUltKnockback = se.ultKnockback; total.starUltSlowMult = se.ultSlowMult || 1; total.starUltSlowSec = se.ultSlowSec || 2; } // 슈 '충격파 샷건': 궁극기에 맞은 적을 밀쳐내고 느리게 함
+    if (se.lowHpSpreadDegrees) { total.starLowHpSpreadDegrees = se.lowHpSpreadDegrees; total.starSpreadLowHpRatio = se.spreadLowHpRatio || 0.3; } // 슈 '위기의 조준': 체력이 낮을 때 기본공격 탄퍼짐 각도 변경
+    if (se.lowHpRangeMult) { total.starLowHpRatio = se.lowHpRatio || 0.4; total.starLowHpRangeMult = se.lowHpRangeMult; total.starLowHpKnockbackMult = se.lowHpKnockbackMult || 1; } // 변기통 '강타': 체력이 낮을 때 사거리/밀치는 거리 증가
   }
   return total;
 }
@@ -8294,6 +8331,19 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     buffyGadgetTeamRegenSec: (gear && gear.buffyGadgetTeamRegenSec) || 0,           // 위 회복이 이어지는 시간(초)
     buffyDelayGuardMult: (gear && gear.buffyDelayGuardMult) || 1,                   // 버피(기본공격, 중간): 발동을 기다리는 동안 받는 피해 배율 (1 = 효과 없음)
     buffyDelayGuardUntil: 0,                                                       // 이 시각(ms) 전까지 위 피해 감소 유지
+    starAllyHealMult: (gear && gear.starAllyHealMult) || 1,                         // 스타파워(원효대사 '자비로운 물'): 자신을 제외한 아군에게 주는 회복량 배율 (1 = 효과 없음)
+    starStealthDamageMult: (gear && gear.starStealthDamageMult) || 1,               // 스타파워(원효대사 '그림자 수행'): 은신(invisible) 중 주는 피해 배율 (1 = 효과 없음)
+    starUltKnockback: (gear && gear.starUltKnockback) || 0,                         // 스타파워(슈 '충격파 샷건'): 궁극기에 맞은 적을 밀쳐내는 거리(px). 0 = 효과 없음
+    starUltSlowMult: (gear && gear.starUltSlowMult) || 1,                           // ...맞은 적의 이동속도 배율 (1 = 효과 없음)
+    starUltSlowSec: (gear && gear.starUltSlowSec) || 2,                             // ...느려지는 시간(초)
+    starLowHpSpreadDegrees: (gear && gear.starLowHpSpreadDegrees) || 0,             // 스타파워(슈 '위기의 조준'): 체력이 낮을 때 기본공격 탄퍼짐 각도 (0 = 효과 없음)
+    starSpreadLowHpRatio: (gear && gear.starSpreadLowHpRatio) || 0,                 // ...이 비율 이하로 체력이 떨어지면 적용
+    starFullLaunchLandDamage: (gear && gear.starFullLaunchLandDamage) || 0,         // 스타파워(변기통 '헛스윙'): 띄운 적이 착지할 때 주는 추가 피해(1레벨 기준). 0 = 효과 없음
+    starFullLaunchSec: (gear && gear.starFullLaunchSec) || 1,                       // ...공중에 띄우는 시간(초)
+    starFullAmmoShot: false,                                                        // 이번 기본공격을 탄창이 가득 찬 상태에서 쏘았는지 (shoot 에서 기록, performMeleeAttack 에서 사용)
+    starLowHpRatio: (gear && gear.starLowHpRatio) || 0,                             // 스타파워(변기통 '강타'): 이 비율 이하로 체력이 떨어지면 아래 배율 적용 (클라이언트도 조준선에 사용)
+    starLowHpRangeMult: (gear && gear.starLowHpRangeMult) || 1,                     // ...기본공격 사거리 배율
+    starLowHpKnockbackMult: (gear && gear.starLowHpKnockbackMult) || 1,             // ...밀치는 거리 배율
     buffyBasicRangeMult: (gear && gear.buffyBasicRangeMult) || 1,                   // 버피(기본공격, 중간): 기본공격 사거리 배율 (클라이언트도 조준선에 사용)
     buffyAuraReloadMult: (gear && gear.buffyAuraReloadMult) || 1,                   // 버피(가젯, 중간): 주변 적의 재장전 속도 배율
     buffyAuraReloadCur: 1,                                                         // (맞는 쪽) 현재 적용 중인 재장전 배율
@@ -8415,7 +8465,7 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     healCharges: 0,        // 배추의 가젯: 남은 '아군 회복 기본공격' 횟수 (0이면 효과 없음)
     healChargeAmount: 0,   // 그 기본공격 1번당 아군 한 명이 회복하는 양 (1레벨 기준 - 사용 시점에 정해짐)
     leaping: false,       // 모카의 궁극기 점프 중이면 true (공중: 조작 불가, 피격/총알 무시). 꽈리의 쌈장 변신 중에도 같은 상태를 씀
-    samjang: false,        // 꽈리의 가젯 '쌈장 변신' 중이면 true ('sauce' 쌈장 / 'cloud' 먹구름 모양은 samjangForm)
+    samjang: false,        // 꽈리의 가젯 '쌈장 변신' 중이면 true ('sauce' 쌈장 / 'cloud' 먹구름 / 'sleigh' 루돌프 썰매 모양은 samjangForm)
     samjangForm: null,
     leapTimeLeft: 0,
     leapTotal: 0,
@@ -8487,6 +8537,7 @@ function getDamageMultiplier(p) {
   if (p.damageBoostUntil && now >= p.damageBoostFrom && now < p.damageBoostUntil) mult *= p.damageBoostMultiplier || 1;
   if (p.hyperUntil && now < p.hyperUntil && p.hyper) mult *= p.hyper.damageMultiplier || 1; // 하이퍼 차지: 공격력 강화
   if (p.gearLowHpDamageBonus > 0 && p.hp <= p.maxHp * GEAR_LOW_HP_RATIO) mult *= 1 + p.gearLowHpDamageBonus; // 기어: 체력이 50% 이하일 때 공격력 강화
+  if (p.starStealthDamageMult > 1 && p.invisible) mult *= p.starStealthDamageMult; // 스타파워(원효대사): 은신하는 동안 주는 피해 증가
   return mult;
 }
 // 버피(하이퍼차지, 진정): 같은 팀에 하이퍼 차지가 발동 중인 진정이 있으면 자신과 모든 아군의 재장전 속도가 빨라짐 (여러 명이면 가장 큰 배율 하나만 적용)
@@ -8539,6 +8590,18 @@ function chargeGauges(shooter, chargeScale = 1) {
   }
 }
 
+// 하이퍼 차지가 발동 중인지
+function hyperActiveOf(p) { return !!(p && p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil); }
+// 적에게 준 피해 중 체력으로 회복하는 비율: 기어 '흡수' + 하이퍼 차지(보들보들 민물고기: 발동 중 50%)
+function lifestealFracOf(p) { return (p.gearLifesteal || 0) + (hyperActiveOf(p) && p.hyper.lifesteal ? p.hyper.lifesteal : 0); }
+// 탄창 재장전 진행도를 fraction(0.25 = 탄창 0.25개)만큼 즉시 채움. 진행도가 1개 분량을 넘으면 탄창이 1개 차오름 (탄창이 가득 차 있거나 한꺼번에 재장전하는 캐릭터(시스템)는 해당 없음)
+function addReloadProgress(p, fraction) {
+  if (!p || p.reloadAllAtOnce || p.ammo >= p.maxAmmo) return;
+  const regenSec = p.ammoRegenSeconds || AMMO_REGEN_SECONDS;
+  p.ammoRegenElapsed = (p.ammoRegenElapsed || 0) + regenSec * fraction;
+  while (p.ammoRegenElapsed >= regenSec && p.ammo < p.maxAmmo) { p.ammo += 1; p.ammoRegenElapsed -= regenSec; }
+  if (p.ammo >= p.maxAmmo) p.ammoRegenElapsed = 0;
+}
 // 닭/터렛/보스 같은 구조물에 피해를 줄 때 쓰는 공용 함수. 체력을 깎고, '보스'를 때렸을 때만 플레이어를 때릴 때와 같은 효과를 적용한다:
 //  - 기어 '흡수': 준 피해의 일부를 회복 (지속 피해는 noLifesteal 로 제외)
 //  - 궁극기/하이퍼 차지 게이지 충전 (charge: true 일 때. 가젯/궁극기/지속 피해는 플레이어를 때릴 때처럼 충전하지 않음)
@@ -8549,10 +8612,11 @@ function hitChicken(match, target, damage, shooterId, { charge = false, chargeSc
   if (!target.boss || !(damage > 0)) return;
   const shooter = match.players[shooterId];
   if (!shooter || shooter.team === target.team) return;
-  if (!noLifesteal && shooter.gearLifesteal > 0 && shooter.alive) {
+  if (!noLifesteal && lifestealFracOf(shooter) > 0 && shooter.alive) {
     const dealt = Math.min(damage, Math.max(0, before));
-    shooter.hp = Math.min(shooter.maxHp, shooter.hp + Math.round(dealt * shooter.gearLifesteal * (shooter.gearHealMult || 1)));
+    shooter.hp = Math.min(shooter.maxHp, shooter.hp + Math.round(dealt * lifestealFracOf(shooter) * (shooter.gearHealMult || 1)));
   }
+  if (shooter.alive && hyperActiveOf(shooter) && shooter.hyper.hitReloadAmmo > 0) addReloadProgress(shooter, shooter.hyper.hitReloadAmmo); // 하이퍼 차지(보들보들 민물고기): 보스에게 피해를 줘도 탄창 즉시 재장전
   if (charge) chargeGauges(shooter, chargeScale);
 }
 
@@ -8671,10 +8735,12 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
     const hpBeforeHit = target.hp;
     target.hp -= damage;
     // 기어 '흡수': 적에게 실제로 들어간 피해(보호막이 막은 만큼, 남은 체력을 넘는 만큼은 제외)의 일부를 회복. 지속 피해(noLifesteal)는 제외
-    if (!noLifesteal && shooter && shooter.gearLifesteal > 0 && shooter.alive && shooter.id !== target.id && shooter.team !== target.team && !target.isGate) {
+    if (!noLifesteal && shooter && lifestealFracOf(shooter) > 0 && shooter.alive && shooter.id !== target.id && shooter.team !== target.team && !target.isGate) {
       const dealt = Math.min(damage, Math.max(0, hpBeforeHit));
-      shooter.hp = Math.min(shooter.maxHp, shooter.hp + Math.round(dealt * shooter.gearLifesteal * (shooter.gearHealMult || 1)));
+      shooter.hp = Math.min(shooter.maxHp, shooter.hp + Math.round(dealt * lifestealFracOf(shooter) * (shooter.gearHealMult || 1)));
     }
+    // 하이퍼 차지(보들보들 민물고기): 발동 중 적에게 피해를 줄 때마다 탄창을 즉시 조금씩 재장전
+    if (shooter && shooter.alive && shooter.id !== target.id && shooter.team !== target.team && !target.isGate && hyperActiveOf(shooter) && shooter.hyper.hitReloadAmmo > 0) addReloadProgress(shooter, shooter.hyper.hitReloadAmmo);
     // 기어 '붕대': 살아남은 채로 체력이 20% 이하가 되면 즉시 회복 (목숨당 1번)
     if (target.gearBandageHeal > 0 && !target.bandageUsed && target.hp > 0 && target.hp <= target.maxHp * GEAR_BANDAGE_RATIO) {
       target.bandageUsed = true;
@@ -9277,7 +9343,8 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
   const hyperUltPelletsOn = isUltimate && p.buffyHyperUltPellets > 0 && p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil; // 버피(하이퍼차지, 시스템): 하이퍼 중 궁극기가 여러 개 퍼져서 발사
   const pelletCount = hyperUltPelletsOn ? p.buffyHyperUltPellets : (spec.pelletCount || 1);
   const buffySpreadOn = !isUltimate && p.gadget !== spec && p.buffyHyperSpreadDegrees > 0 && p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil; // 버피(하이퍼차지): 발동 중 기본공격 탄퍼짐 각도 변경
-  const spreadRad = (((hyperUltPelletsOn ? p.buffyHyperUltSpreadDegrees : buffySpreadOn ? p.buffyHyperSpreadDegrees : spec.spreadDegrees) || 0) * Math.PI) / 180;
+  const starSpreadOn = !isUltimate && p.gadget !== spec && p.starLowHpSpreadDegrees > 0 && p.hp <= p.maxHp * p.starSpreadLowHpRatio; // 스타파워(슈 '위기의 조준'): 체력이 낮으면 기본공격 탄퍼짐 각도를 정해진 값으로 (버피의 하이퍼 탄퍼짐보다 우선)
+  const spreadRad = (((hyperUltPelletsOn ? p.buffyHyperUltSpreadDegrees : starSpreadOn ? p.starLowHpSpreadDegrees : buffySpreadOn ? p.buffyHyperSpreadDegrees : spec.spreadDegrees) || 0) * Math.PI) / 180;
   const halfSpread = spreadRad / 2;
   // 버피(기본공격): 이번에 나간 총알을 모두 맞혔는지 세기 위해 발사마다 번호를 붙임 (총알이 2개 이상인 기본공격만)
   let buffyShotId = 0;
@@ -9319,21 +9386,23 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
 
     bulletIdCounter += 1;
     const sideOffset = handSide * (spec.handOffset || 0); // 조준 방향의 수직으로 손만큼 이동
+    // 양손 총알이 모여서 나가게: 손이 있는 쪽의 반대(조준선 쪽)로 살짝 꺾어서 발사 (수). convergeDist 가 없으면 평행하게 나감
+    const convergeAngle = handSide && spec.handOffset && spec.convergeDist ? -handSide * Math.atan2(spec.handOffset, spec.convergeDist) : 0;
     const spawnX = p.x + Math.cos(angle) * (PLAYER_RADIUS + 5) - Math.sin(angle) * sideOffset;
     const spawnY = p.y + Math.sin(angle) * (PLAYER_RADIUS + 5) + Math.cos(angle) * sideOffset;
     match.bullets.push({
       id: bulletIdCounter,
       x: spawnX,
       y: spawnY,
-      knockback: spec.knockback || 0, // 0보다 크면 맞은 적을 날아온 방향으로 이 거리(px)만큼 밀쳐냄 (여똥이의 가젯 '프링글스')
+      knockback: spec.knockback || (isUltimate && p.starUltKnockback > 0 ? p.starUltKnockback : 0), // (스타파워 슈 '충격파 샷건': 궁극기 총알도 밀쳐냄) 0보다 크면 맞은 적을 날아온 방향으로 이 거리(px)만큼 밀쳐냄 (여똥이의 가젯 '프링글스')
       sweep: true, // 모든 발사체: 이전 위치~현재 위치 선분 전체로 적중/벽 충돌을 판정 (빠른 탄이 대상/얇은 벽을 건너뛰지 않게)
       prevX: p.x,
       prevY: p.y,
       originX: p.x,
       originY: p.y,
       fresh: true,
-      vx: Math.cos(angle) * spec.speed * gearProjSpeed,
-      vy: Math.sin(angle) * spec.speed * gearProjSpeed,
+      vx: Math.cos(angle + convergeAngle) * spec.speed * gearProjSpeed,
+      vy: Math.sin(angle + convergeAngle) * spec.speed * gearProjSpeed,
       ownerId: p.id,
       team: p.team,
       life: bounceTime > 0 ? bounceTime : bulletLife,
@@ -9345,7 +9414,7 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
       currentHpRatio: spec.currentHpRatio > 0 && !isUltimate && !isGadgetShot && p.hasHyper && p.hyper && p.hyper.basicCurrentHpRatio && p.hyperUntil && Date.now() < p.hyperUntil ? p.hyper.basicCurrentHpRatio : (spec.currentHpRatio || 0), // 0보다 크면 고정 피해 대신 대상 현재 체력(+보호막)의 비율만큼 피해 (진우Park의 하트). 하이퍼 차지 발동 중에는 하이퍼의 비율(40%)을 씀
       radius: spec.radius * hyperUltRadius * buffyBasicRadius * hyperProjRadius, // 하이퍼 차지 발동 중 궁극기(시스템)는 크기가 커짐 / 버피(기본공격)는 기본공격 투사체가 커짐
       buffyShot: buffyShotId ? { id: buffyShotId, total: pelletCount } : null, // 버피(기본공격): 이 발사의 총알 번호/전체 개수
-      slowOnHit: isGadgetShot && p.buffyGadgetSlowMult < 1 ? { mult: p.buffyGadgetSlowMult, sec: p.buffyGadgetSlowSec || 1 } : (!isGadgetShot && !isUltimate && p.buffyBasicSlowMult < 1 ? { mult: p.buffyBasicSlowMult, sec: p.buffyBasicSlowSec || 0.5 } : null), // 버피(가젯): 맞은 적을 잠깐 느리게 함 / 버피(기본공격, 진우Park): 기본공격에 맞은 적을 잠깐 느리게 함
+      slowOnHit: isGadgetShot && p.buffyGadgetSlowMult < 1 ? { mult: p.buffyGadgetSlowMult, sec: p.buffyGadgetSlowSec || 1 } : (!isGadgetShot && !isUltimate && p.buffyBasicSlowMult < 1 ? { mult: p.buffyBasicSlowMult, sec: p.buffyBasicSlowSec || 0.5 } : (isUltimate && p.starUltSlowMult < 1 ? { mult: p.starUltSlowMult, sec: p.starUltSlowSec || 2 } : null)), // 스타파워(슈): 궁극기에 맞은 적을 느리게 함 / 버피(가젯): 맞은 적을 잠깐 느리게 함 / 버피(기본공격, 진우Park): 기본공격에 맞은 적을 잠깐 느리게 함
       isUltimate,
       chain: !isUltimate && p.gadget !== spec && !!p.gearChainOn, // 파죽지세: 이 발사체가 '0.5초 안에 이어진 기본공격'에서 나왔는지 (궁극기/가젯 제외)
       visual: skinVisual(p, spec.visual), // 스킨이 있으면 발사체 모양만 바뀜 (피해/속도/사거리는 spec 그대로)
@@ -9545,7 +9614,13 @@ function performMeleeAttack(match, p, spec, isUltimate, angle = p.angle, stabInd
   const hyperUltOmni = isUltimate && p.hasHyper && p.hyper && p.hyper.ultimateOmni && p.hyperUntil && Date.now() < p.hyperUntil;
   const arcDegrees = hyperUltOmni ? 360 : (spec.angleDegrees || 90) * hyperBasicAngle;
   const halfAngle = (arcDegrees * Math.PI) / 180 / 2;
-  const range = (spec.range || 120) * hyperBasicRange * (!isUltimate && p.buffyBasicRangeMult > 1 ? p.buffyBasicRangeMult : 1); // 버피(기본공격, 중간): 사거리 증가
+  // 스타파워(변기통 '강타'): 체력이 starLowHpRatio 이하이면 기본공격 사거리/밀치는 거리 증가. 스타파워(변기통 '헛스윙'): 탄창이 가득 찼을 때의 기본공격이면 맞은 적을 공중에 띄움
+  const starLowHpOn = !isUltimate && p.starLowHpRatio > 0 && p.hp <= p.maxHp * p.starLowHpRatio;
+  const starKnockback = (spec.knockback || 0) * (starLowHpOn ? p.starLowHpKnockbackMult : 1);
+  const starLaunchOn = !isUltimate && !!p.starFullAmmoShot && p.starFullLaunchLandDamage > 0;
+  p.starFullAmmoShot = false; // 한 번의 공격에만 적용
+  const starLaunchLandDamage = starLaunchOn ? roundTo(p.starFullLaunchLandDamage * LEVEL_TABLE[clampLevel(p.level)].atk, 5) : 0; // 1레벨 기준 수치에 캐릭터 레벨의 공격력 배율을 곱함
+  const range = (spec.range || 120) * hyperBasicRange * (!isUltimate && p.buffyBasicRangeMult > 1 ? p.buffyBasicRangeMult : 1) * (starLowHpOn ? p.starLowHpRangeMult : 1); // 버피(기본공격, 중간): 사거리 증가 / 스타파워(변기통): 체력이 낮을 때 사거리 증가
   // 판정 보정(모카): 상대 몸통 크기만큼 각도를 너그럽게 보고, 위치 오차를 감안해 판정 거리를 조금 더 준다
   const reachPad = spec.hitAssist ? (spec.hitPadding || 0) : 0;
   const angleSlack = (distance, bodyRadius) => {
@@ -9605,6 +9680,9 @@ function performMeleeAttack(match, p, spec, isUltimate, angle = p.angle, stabInd
     }
     if (match.over) break;
 
+    // 스타파워(변기통 '헛스윙'): 탄창이 가득 찬 상태의 기본공격에 맞은 적을 공중에 띄움 (착지할 때 추가 피해)
+    if (starLaunchOn && target.alive) launchTarget(match, target, { launchDuration: p.starFullLaunchSec, landDamage: starLaunchLandDamage, landStun: 0, ownerId: p.id });
+
     // 기절(업할의 지진): 점프 중이거나 무적인 대상은 피해와 마찬가지로 기절도 받지 않는다. 죽은 대상은 리스폰 시 기절이 초기화됨
     if (spec.stunDuration > 0 && target.alive && !target.leaping && !(target.invincibleUntil && Date.now() < target.invincibleUntil)) {
       target.stunnedUntil = Math.max(target.stunnedUntil || 0, Date.now() + spec.stunDuration * 1000);
@@ -9612,10 +9690,10 @@ function performMeleeAttack(match, p, spec, isUltimate, angle = p.angle, stabInd
 
     // 넉백: 즉시 순간이동시키지 않고, 방향/거리만 기록해서 이후 updateMatch 틱마다
     // 점점 감속하며 자연스럽게 날아가도록 처리한다 (실제 이동은 아래 넉백 처리 루프에서 수행)
-    if (spec.knockback && dist > 0.001 && !(target.invincibleUntil && Date.now() < target.invincibleUntil)) {
+    if (starKnockback && dist > 0.001 && !(target.invincibleUntil && Date.now() < target.invincibleUntil)) {
       target.knockbackDirX = dx / dist;
       target.knockbackDirY = dy / dist;
-      target.knockbackDistance = spec.knockback;
+      target.knockbackDistance = starKnockback; // 스타파워(변기통 '강타')가 켜져 있으면 늘어난 밀치는 거리
       target.knockbackTimeLeft = KNOCKBACK_DURATION;
       target.knockbackTotalTime = KNOCKBACK_DURATION;
     }
@@ -11311,6 +11389,7 @@ function registerGameplayHandlers(socket) {
     if (p.basic.noOverlap && p.stabUntil && now < p.stabUntil) return; // 수: 연사 중에는 다음 연사 불가
 
     const ammoBeforeShot = p.ammo;
+    p.starFullAmmoShot = p.starFullLaunchLandDamage > 0 && ammoBeforeShot >= p.maxAmmo; // 스타파워(변기통 '헛스윙'): 탄창이 가득 찬 상태에서 쏜 공격인지
     p.ammo -= 1;
     p.lastShotAt = now;
     markBasicAttack(p, now); // 기어 '파죽지세': 직전 기본공격 후 0.5초 안인지 기록
@@ -11637,7 +11716,7 @@ function registerGameplayHandlers(socket) {
       const dur = gadget.duration || 2;
       p.leaping = true;
       p.samjang = true;
-      p.samjangForm = p.skin ? 'cloud' : 'sauce'; // 스킨을 장착했으면 먹구름 모양
+      p.samjangForm = p.skin === 'gwari_rudolph' ? 'sleigh' : p.skin ? 'cloud' : 'sauce'; // 루돌프 스킨은 산타 썰매 / 그 밖의 스킨은 먹구름 / 스킨이 없으면 쌈장 (모양만 바뀌고 성능은 같음)
       p.samjangDirX = Math.cos(p.angle);
       p.samjangDirY = Math.sin(p.angle);
       p.samjangSpeed = gadget.speed || 260;
@@ -11939,13 +12018,14 @@ function registerGameplayHandlers(socket) {
       }
     } else if (ult.type === 'stealth') {
       // 조준 불필요: 즉시 일정 시간 동안 적에게 보이지 않는 은신 상태가 됨
-      startStealth(match, p, ult.duration || 5);
+      const stealthSec = (ult.duration || 5) + (hyperActiveOf(p) && p.hyper.ultimateStealthBonusSec ? p.hyper.ultimateStealthBonusSec : 0); // 하이퍼 차지(보들보들 민물고기): 발동 중 궁극기 은신 지속시간 증가
+      startStealth(match, p, stealthSec);
       if (ult.stealthStrikeHpPercent > 0) { p.stealthStrikePct = ult.stealthStrikeHpPercent; p.stealthStrikeReady = true; } // 보들보들 민물고기: 은신 후 첫 기본공격에 현재 체력 비례 추가피해
       // 버피(하이퍼차지): 하이퍼 차지 발동 중에 은신하면, 은신하는 동안 이동속도 추가 증가
-      if (p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil && p.buffyHyperUltSpeedMult > 1) p.buffyUltSpeedUntil = Date.now() + (ult.duration || 5) * 1000;
+      if (p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil && p.buffyHyperUltSpeedMult > 1) p.buffyUltSpeedUntil = Date.now() + stealthSec * 1000;
       // 하이퍼 차지 발동 중이면 은신하는 동안 벽 통과 (원효대사)
       if (p.hasHyper && p.hyper && p.hyper.ultimateWallPass && p.hyperUntil && Date.now() < p.hyperUntil) {
-        p.wallPassUntil = Date.now() + (ult.duration || 5) * 1000;
+        p.wallPassUntil = Date.now() + stealthSec * 1000;
       }
     } else if (ult.type === 'dash') {
       // 변기통의 돌진: 바라보는 방향으로 매우 빠르게 이동하며, 이후 updateMatch 틱에서
@@ -13194,7 +13274,9 @@ function updateMatch(match, dt, now) {
 
         if (target.team === pool.team) {
           // 물을 만든 사람의 아군(자신 포함) -> 체력 회복
-          target.hp = Math.min(target.maxHp, target.hp + pool.heal * (target.gearHealMult || 1)); // 회복 기어: 회복받는 쪽의 회복량 증가
+          const poolOwner = match.players[pool.ownerId];
+          const allyHealMult = pid !== pool.ownerId && poolOwner && poolOwner.starAllyHealMult > 1 ? poolOwner.starAllyHealMult : 1; // 스타파워(원효대사 '자비로운 물'): 자신을 제외한 아군에게 주는 회복량 증가
+          target.hp = Math.min(target.maxHp, target.hp + pool.heal * allyHealMult * (target.gearHealMult || 1)); // 회복 기어: 회복받는 쪽의 회복량 증가
         } else {
           // 적 -> 대미지 (궁극기 게이지는 충전하지 않음)
           applyDamage(match, target, poolDamageFor(pool, 'p:' + pid), pool.ownerId, { chargeShooter: !!pool.chargesUlt, chargeScale: pool.chargeScale, noLifesteal: true }); // 지속 피해는 기어 '흡수' 제외. 엑헤의 흰자는 궁극기도 충전
@@ -14807,7 +14889,7 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  players: new Set(["starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
   bullets: new Set(["mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
