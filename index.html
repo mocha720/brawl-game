@@ -638,6 +638,10 @@
   .screen-head .screen-title { margin: 0; }
   #characterOverlay > .profile-line { margin-bottom: 22px; }
   #characterList { width: 100%; max-width: 1080px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; text-align: center; }
+  .char-pager { display: flex; justify-content: center; gap: 12px; flex-shrink: 0; }
+  .char-pager .btn { min-width: 110px; }
+  #charPagerTop { margin-bottom: 18px; }
+  #charPagerBottom { margin-top: 22px; }
   .char-card {
     position: relative; display: flex; flex-direction: column; box-sizing: border-box; padding: 38px 16px 18px; /* 위쪽 여백: 우측 상단 역할군 배지 자리 */
     background: var(--dusk); border: 3px solid var(--lift); border-radius: 22px; box-shadow: 0 7px 0 var(--ink);
@@ -1799,7 +1803,9 @@
     <span></span>
   </div>
   <div class="profile-line"></div>
+  <div id="charPagerTop" class="char-pager"></div>
   <div id="characterList"></div>
+  <div id="charPagerBottom" class="char-pager"></div>
 </div>
 
 <div id="matchingOverlay">
@@ -2053,7 +2059,7 @@ const CHARACTER_ROLES = {
   byeongitong: 'tank', uphal: 'tank', baechu: 'tank',
   bobae: 'controller', geunsuni: 'controller', chacha: 'controller',
   ekhe: 'thrower', nai: 'thrower',
-  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower',
+  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower', su: 'dealer',
 };
 
 // ===== 캐릭터 정의 (선택 화면 표시용 - 실제 능력치는 서버가 검증/적용) =====
@@ -2297,6 +2303,15 @@ const CHARACTERS = [
     basic: { name: '삼각 폭탄 투척', damage: 1200, desc: '[투척수] 폭탄을 멀리(최대 700px) 포물선으로 던져요. 벽을 넘어가고, 착지 지점에 폭탄 3개가 정삼각형 모양으로 설치돼요. 폭탄은 0.75초 뒤에 터지며 개당 1200 피해를 주고, 적이 닿으면 즉시 터져요.' },
     ultimate: { name: '추격 폭탄', desc: '조준 불필요, 적을 자동으로 쫓아가는 폭탄(체력 4500)을 설치해요. 적에게 닿아 터지면 즉시 2500 피해를 줘요. 10초가 지나면 사라지고, 적이 부수면 터지지 않아요.' },
     gadget: { name: '자폭 신호', desc: '즉시 발동, 1초 동안 받는 피해 50% 감소. 1초 뒤 폭발해서 주변 적에게 1500 피해를 주고 밀쳐내요.' },
+  },
+  {
+    id: 'su',
+    name: '수',
+    color: '#7048e8',
+    maxHp: 5000,
+    basic: { name: '쌍권총 연사', damage: 500, desc: '양손으로 번갈아 가며 총알 6발을 연사 (발당 500 피해, 사거리 약 600). 연사하는 동안에는 재장전이 멈춰요.' },
+    ultimate: { name: '거대탄 난사', desc: '조준한 방향으로 거대한 총알 10발을 양손으로 연사 (발당 750 피해, 사거리 약 700)' },
+    gadget: { name: '관통탄', desc: '벽을 관통하는 총알 1발을 발사 (1200 피해, 사거리 약 850)' },
   },
 ];
 let selectedCharacterId = CHARACTERS[0].id;
@@ -5188,10 +5203,29 @@ function applyServerCharacterInfo() {
 function fmtPct(m) { return `+${Math.round((m - 1) * 1000) / 10}%`; } // 배율 1.035 -> '+3.5%'
 
 const expandedCharIds = new Set(); // '자세한 설명'을 펼쳐 둔 캐릭터 id (목록이 다시 그려져도 유지)
+const CHARACTER_PAGE_COUNT = 2; // 캐릭터 선택 화면의 페이지 수
+let characterPage = 0;          // 지금 보는 페이지 (0 = 1페이지). 목록이 다시 그려져도 유지
+function renderCharacterPager() {
+  for (const id of ['charPagerTop', 'charPagerBottom']) {
+    const pager = document.getElementById(id);
+    pager.innerHTML = Array.from({ length: CHARACTER_PAGE_COUNT }, (_, i) =>
+      `<button type="button" class="btn btn-sm${i === characterPage ? '' : ' btn-ghost'}" data-page="${i}"${i === characterPage ? ' aria-current="page"' : ''}>${i + 1}페이지</button>`).join('');
+    pager.querySelectorAll('button[data-page]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        characterPage = Number(btn.getAttribute('data-page'));
+        renderCharacterList();
+        document.getElementById('characterOverlay').scrollTop = 0; // 페이지를 넘기면 맨 위부터 보이게
+      });
+    });
+  }
+}
+
 function renderCharacterList() {
   applyServerCharacterInfo();
+  renderCharacterPager();
   const list = document.getElementById('characterList');
-  list.innerHTML = CHARACTERS.map((c) => {
+  const perPage = Math.ceil(CHARACTERS.length / CHARACTER_PAGE_COUNT); // 캐릭터가 늘어나도 두 페이지에 반씩 나눔
+  list.innerHTML = CHARACTERS.slice(characterPage * perPage, (characterPage + 1) * perPage).map((c) => {
     const owned = isCharacterUnlocked(c.id);
     const price = (currentProfile && currentProfile.prices && currentProfile.prices[c.id]) || 0;
     const canAfford = !!currentProfile && currentProfile.coins >= price;
@@ -11818,6 +11852,7 @@ function drawPlayer(p, isMe) {
 
   if (p.characterId === 'dol' && !skinLook) drawStoneBody(R3, isMe); // 미지의 돌: 바위 몸통
   if (p.characterId === 'maxim' && !skinLook) drawMaximBody(R3, p); // 맥심: 고글 + 머리 위 불붙은 심지
+  if (p.characterId === 'su' && !skinLook) drawSuGuns(R3, p); // 수: 양손의 권총
   if (p.characterId === 'danghwang') drawDanghwangBody(R3, p); // 당황: 당(분홍, 당황한 얼굴) / 황(노랑, 고글)
 
   // 스킨 외형: upright 스킨은 조준 방향과 상관없이 똑바로 선 모습 (닌자: 머리띠/복면/눈)
@@ -12756,6 +12791,26 @@ function drawMaximCharge(e) {
 }
 
 // 맥심 몸통: 고글 + 머리 위 불붙은 심지
+function drawSuGuns(R, p) {
+  ctx.save();
+  ctx.rotate(p.angle || 0);
+  for (const side of [-1, 1]) {
+    const y = side * R * 0.75;
+    ctx.fillStyle = '#343a40';
+    ctx.fillRect(R * 0.55, y - R * 0.14, R * 0.85, R * 0.28); // 총열
+    ctx.fillStyle = '#adb5bd';
+    ctx.fillRect(R * 0.65, y - R * 0.05, R * 0.7, R * 0.1);
+    ctx.beginPath();
+    ctx.arc(R * 0.6, y, R * 0.24, 0, Math.PI * 2); // 손
+    ctx.fillStyle = '#ffd8a8';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#222';
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawMaximBody(R, p) {
   const t = performance.now() / 1000;
   ctx.save();
