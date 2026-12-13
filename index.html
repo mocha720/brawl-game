@@ -2053,7 +2053,7 @@ const CHARACTER_ROLES = {
   byeongitong: 'tank', uphal: 'tank', baechu: 'tank',
   bobae: 'controller', geunsuni: 'controller', chacha: 'controller',
   ekhe: 'thrower', nai: 'thrower',
-  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller',
+  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower',
 };
 
 // ===== 캐릭터 정의 (선택 화면 표시용 - 실제 능력치는 서버가 검증/적용) =====
@@ -2288,6 +2288,15 @@ const CHARACTERS = [
     basic: { name: '당 투척', damage: 2000, desc: '[컨트롤러] "당"으로 시작해요 (체력 5000). 바라보는 방향으로 덩어리를 던져 2000 피해를 줘요. 내 몸이 "황"일 때는 사거리 300에 600 피해 총알을 3연사해요 (체력 5000).' },
     ultimate: { name: '짝꿍 소환', desc: '조준 불필요, AI가 조종하는 짝꿍을 불러 같이 싸워요. 내가 당이면 황이, 황이면 당이 나와요. 이미 짝꿍이 있으면 쓸 수 없어요. 짝꿍이 쓰러지는 건 사망이 아니지만, 내가 쓰러지면 짝꿍이 살아 있어도 사망이에요.' },
     gadget: { name: '육체 교환', desc: '조준 불필요, 즉시 나와 짝꿍의 위치와 몸이 바뀌어서 이제 반대쪽으로 플레이해요. 사용하면 당과 황 모두 체력 1500 회복 (당과 황이 둘 다 있을 때만 사용 가능, 15초마다 사용 가능)' },
+  },
+  {
+    id: 'maxim',
+    name: '맥심',
+    color: '#e8590c',
+    maxHp: 4500,
+    basic: { name: '삼각 폭탄 투척', damage: 1200, desc: '[투척수] 폭탄을 멀리(최대 700px) 포물선으로 던져요. 벽을 넘어가고, 착지 지점에 폭탄 3개가 정삼각형 모양으로 설치돼요. 폭탄은 0.75초 뒤에 터지며 개당 1200 피해를 주고, 적이 닿으면 즉시 터져요.' },
+    ultimate: { name: '추격 폭탄', desc: '조준 불필요, 적을 자동으로 쫓아가는 폭탄(체력 4500)을 설치해요. 적에게 닿아 터지면 즉시 2500 피해를 줘요. 10초가 지나면 사라지고, 적이 부수면 터지지 않아요.' },
+    gadget: { name: '자폭 신호', desc: '즉시 발동, 1초 동안 받는 피해 50% 감소. 1초 뒤 폭발해서 주변 적에게 1500 피해를 주고 밀쳐내요.' },
   },
 ];
 let selectedCharacterId = CHARACTERS[0].id;
@@ -11808,6 +11817,7 @@ function drawPlayer(p, isMe) {
 
 
   if (p.characterId === 'dol' && !skinLook) drawStoneBody(R3, isMe); // 미지의 돌: 바위 몸통
+  if (p.characterId === 'maxim' && !skinLook) drawMaximBody(R3, p); // 맥심: 고글 + 머리 위 불붙은 심지
   if (p.characterId === 'danghwang') drawDanghwangBody(R3, p); // 당황: 당(분홍, 당황한 얼굴) / 황(노랑, 고글)
 
   // 스킨 외형: upright 스킨은 조준 방향과 상관없이 똑바로 선 모습 (닌자: 머리띠/복면/눈)
@@ -12498,6 +12508,304 @@ function drawSparkle(x, y, s, color) {
 }
 
 // 날아가는 실내화: 착지 지점 표시(점점 차오르는 폭발 범위) + 지면 그림자 + 포물선 잔상 + 빙글빙글 도는 실내화
+// ===== 맥심 (투척수): 폭탄 / 지뢰 / 추격 폭탄 / 폭발 / 몸통 =====
+// 검은 폭탄 본체 (중심 0,0 / 반지름 r). 심지 끝의 불꽃이 깜빡임
+function drawMaximBombShape(r, now, glow) {
+  ctx.save();
+  // 몸통
+  const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r * 1.05);
+  g.addColorStop(0, '#6b7280');
+  g.addColorStop(0.45, '#2b2f36');
+  g.addColorStop(1, '#0d0f12');
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, r * 0.1);
+  ctx.strokeStyle = '#05070a';
+  ctx.stroke();
+  // 주황 띠
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, r - 0.5, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = '#ff7a1a';
+  ctx.fillRect(-r, r * 0.12, r * 2, r * 0.26);
+  ctx.restore();
+  // 하이라이트
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.38, -r * 0.42, r * 0.22, r * 0.13, -0.6, 0, Math.PI * 2);
+  ctx.fill();
+  // 꼭지 + 심지
+  ctx.fillStyle = '#3a3f47';
+  ctx.fillRect(-r * 0.2, -r * 1.18, r * 0.4, r * 0.3);
+  ctx.strokeStyle = '#c9a66b';
+  ctx.lineWidth = Math.max(1.4, r * 0.12);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 1.15);
+  ctx.quadraticCurveTo(r * 0.35, -r * 1.5, r * 0.62, -r * 1.35);
+  ctx.stroke();
+  const fl = 0.6 + 0.4 * Math.sin(now * 40 + r);
+  const fx = r * 0.62, fy = -r * 1.35;
+  ctx.fillStyle = `rgba(255, 210, 80, ${0.5 + 0.5 * fl})`;
+  ctx.beginPath();
+  ctx.arc(fx, fy, r * (0.2 + 0.1 * fl) * (1 + (glow || 0) * 0.6), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = `rgba(255, 90, 30, ${0.55 * fl})`;
+  ctx.beginPath();
+  ctx.arc(fx, fy, r * 0.36 * (1 + (glow || 0)), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+// 바닥에 깔린 맥심의 폭탄(지뢰): 폭발 범위가 점점 차오르고, 터질수록 빠르게 깜빡임
+function drawMaximMine(bomb) {
+  const now = performance.now() / 1000;
+  const total = bomb.fuseMax || 0.75;
+  const frac = Math.max(0, Math.min(1, 1 - bomb.fuseLeft / total));
+  const ally = bomb.ownerId === myId || (myTeam && bomb.team === myTeam);
+  const rgb = ally ? '90, 220, 130' : '255, 80, 60';
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(bomb.x, bomb.y, bomb.radius, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(${rgb}, ${0.04 + 0.1 * frac})`;
+  ctx.fill();
+  ctx.setLineDash([6, 6]);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = `rgba(${rgb}, ${0.3 + 0.5 * frac})`;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(bomb.x, bomb.y, bomb.radius * frac, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(${rgb}, ${0.08 + 0.12 * frac})`;
+  ctx.fill();
+  // 그림자 + 폭탄 본체(세워서)
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(bomb.x, bomb.y + 5, 11, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  uprightAt(bomb.y);
+  ctx.translate(bomb.x, bomb.y - 4);
+  drawMaximBombShape(9, now, frac);
+  const blink = Math.sin(now * (10 + 40 * frac)) > 0;
+  ctx.fillStyle = blink ? '#ff3b30' : '#661510';
+  ctx.beginPath();
+  ctx.arc(0, 3, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+// 맥심의 궁극기: 적을 쫓아가는 폭탄 (세워서 그려지는 컨텍스트에서 호출됨)
+function drawMaximChaser(c) {
+  const now = performance.now() / 1000;
+  const ally = c.ownerId === myId || (myTeam && c.team === myTeam);
+  const r = c.radius;
+  const bob = Math.abs(Math.sin(now * 9 + c.id)) * 3;
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  // 위험 표시 고리 + 남은 시간 호
+  ctx.beginPath();
+  ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+  ctx.strokeStyle = ally ? 'rgba(46,204,113,0.9)' : 'rgba(231,76,60,0.95)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  if (c.maxLife > 0) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, c.life / c.maxLife)));
+    ctx.strokeStyle = 'rgba(255, 200, 80, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  // 그림자
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.9, r * 0.95, r * 0.32, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // 몸통(통통 튀며 이동)
+  ctx.translate(0, -bob);
+  drawMaximBombShape(r, now, 0.6 + 0.4 * Math.sin(now * 12));
+  // 화난 눈
+  ctx.fillStyle = '#fff';
+  for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * r * 0.36, -r * 0.12, r * 0.2, r * 0.24, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = '#c0392b';
+  for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * r * 0.36, -r * 0.08, r * 0.1, 0, Math.PI * 2); ctx.fill(); }
+  ctx.strokeStyle = '#05070a';
+  ctx.lineWidth = Math.max(2, r * 0.14);
+  ctx.lineCap = 'round';
+  for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * r * 0.7, -r * 0.5); ctx.lineTo(sx * r * 0.14, -r * 0.3); ctx.stroke(); }
+  // 체력 막대
+  ctx.translate(0, bob);
+  const w = r * 2.4, hpR = Math.max(0, Math.min(1, c.hp / (c.maxHp || 1)));
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(-w / 2, -r - 24, w, 5);
+  ctx.fillStyle = ally ? '#2ecc71' : '#e74c3c';
+  ctx.fillRect(-w / 2, -r - 24, w * hpR, 5);
+  ctx.restore();
+}
+
+// 맥심 폭발: 섬광 -> 불덩이 -> 충격파 고리 -> 불꽃 줄기 + 연기. big 이면 더 크고 오래감 (가젯/궁극기)
+function drawMaximExplosion(e, big) {
+  const maxLife = e.maxLife || 0.6;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const ease = 1 - Math.pow(1 - t, 3);
+  const R = e.radius;
+  const seed = e.id || 1;
+  ctx.save();
+  // 바닥 그을음
+  ctx.globalAlpha = 0.3 * (1 - t * t) * Math.min(1, t * 6);
+  ctx.fillStyle = '#1b1210';
+  ctx.beginPath();
+  ctx.arc(e.x, e.y, R * 0.85, 0, Math.PI * 2);
+  ctx.fill();
+  // 섬광
+  if (t < 0.25) {
+    ctx.globalAlpha = (1 - t / 0.25) * 0.95;
+    ctx.fillStyle = '#fffbe6';
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, R * (0.35 + t * 2), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 불덩이
+  const fr = R * (0.2 + 0.8 * ease);
+  const fg = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, fr);
+  fg.addColorStop(0, 'rgba(255,245,170,0.95)');
+  fg.addColorStop(0.45, 'rgba(255,150,40,0.8)');
+  fg.addColorStop(1, 'rgba(210,50,20,0)');
+  ctx.globalAlpha = Math.max(0, 1 - t * 1.15);
+  ctx.fillStyle = fg;
+  ctx.beginPath();
+  ctx.arc(e.x, e.y, fr, 0, Math.PI * 2);
+  ctx.fill();
+  // 충격파 고리 (실제 피해 범위까지)
+  ctx.globalAlpha = Math.max(0, 1 - t);
+  ctx.lineWidth = (big ? 9 : 6) * (1 - t) + 1.5;
+  ctx.strokeStyle = big ? 'rgba(255, 220, 140, 1)' : 'rgba(255, 190, 110, 1)';
+  ctx.beginPath();
+  ctx.arc(e.x, e.y, R * ease, 0, Math.PI * 2);
+  ctx.stroke();
+  if (big) {
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255, 90, 40, 0.9)';
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, R * ease * 0.7, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // 불꽃 줄기
+  const rays = big ? 16 : 10;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < rays; i++) {
+    const a = (i / rays) * Math.PI * 2 + seed * 0.7;
+    const len = R * (0.35 + 0.35 * ((i * 7 + seed) % 5) / 5);
+    const d0 = R * 0.2 + ease * R * 0.55;
+    ctx.strokeStyle = i % 2 ? 'rgba(255, 210, 90, 0.95)' : 'rgba(255, 120, 40, 0.95)';
+    ctx.lineWidth = 3 * (1 - t) + 1;
+    ctx.beginPath();
+    ctx.moveTo(e.x + Math.cos(a) * d0, e.y + Math.sin(a) * d0);
+    ctx.lineTo(e.x + Math.cos(a) * (d0 + len * (1 - t)), e.y + Math.sin(a) * (d0 + len * (1 - t)));
+    ctx.stroke();
+  }
+  // 연기
+  for (let i = 0; i < (big ? 7 : 4); i++) {
+    const a = (i * 2.4) + seed;
+    const dd = R * (0.25 + 0.4 * ((i * 3 + seed) % 4) / 4) * (0.5 + ease * 0.5);
+    ctx.globalAlpha = Math.max(0, (t - 0.15) * 0.6) * (1 - t);
+    ctx.fillStyle = '#5b5550';
+    ctx.beginPath();
+    ctx.arc(e.x + Math.cos(a) * dd, e.y + Math.sin(a) * dd - t * 18, R * 0.16 * (0.6 + t), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// 맥심 가젯 '자폭 신호': 몸 주위에 방어막이 생기고, 폭발 범위 안쪽으로 고리가 조여들며 깜빡임 (폭발 직전)
+function drawMaximCharge(e) {
+  const maxLife = e.maxLife || 1;
+  const prog = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const owner = latestState && latestState.players ? latestState.players[e.ownerId] : null;
+  const x = owner ? owner.x : e.x, y = owner ? owner.y : e.y;
+  const now = performance.now() / 1000;
+  ctx.save();
+  // 폭발 범위 경고
+  ctx.beginPath();
+  ctx.arc(x, y, e.radius, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(255, 90, 40, ${0.04 + 0.1 * prog})`;
+  ctx.fill();
+  ctx.setLineDash([8, 7]);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = `rgba(255, 140, 60, ${0.35 + 0.5 * prog})`;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // 안쪽으로 모이는 고리
+  ctx.lineWidth = 4 * (1 - prog) + 1.5;
+  ctx.strokeStyle = `rgba(255, 220, 140, ${0.9 * (1 - prog) + 0.1})`;
+  ctx.beginPath();
+  ctx.arc(x, y, e.radius * (1 - 0.8 * prog), 0, Math.PI * 2);
+  ctx.stroke();
+  // 방어막(피해 50% 감소)
+  const pulse = 0.5 + 0.5 * Math.sin(now * (12 + 30 * prog));
+  ctx.beginPath();
+  ctx.arc(x, y, PLAYER_RADIUS + 9 + pulse * 3, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(255, 170, 70, ${0.16 + 0.2 * pulse})`;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = `rgba(255, 210, 120, ${0.7 + 0.3 * pulse})`;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// 맥심 몸통: 고글 + 머리 위 불붙은 심지
+function drawMaximBody(R, p) {
+  const t = performance.now() / 1000;
+  ctx.save();
+  ctx.lineCap = 'round';
+  // 고글 끈
+  ctx.strokeStyle = '#2b2f36';
+  ctx.lineWidth = R * 0.2;
+  ctx.beginPath();
+  ctx.moveTo(-R * 0.98, -R * 0.12); ctx.lineTo(R * 0.98, -R * 0.12);
+  ctx.stroke();
+  // 렌즈
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(sx * R * 0.36, -R * 0.12, R * 0.3, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd24a';
+    ctx.fill();
+    ctx.lineWidth = R * 0.1;
+    ctx.strokeStyle = '#2b2f36';
+    ctx.stroke();
+    ctx.fillStyle = '#222';
+    ctx.beginPath();
+    ctx.arc(sx * R * 0.36, -R * 0.1, R * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 씩 웃는 입
+  ctx.strokeStyle = '#222';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, R * 0.2, R * 0.32, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+  // 머리 위 심지
+  const fx = R * 0.3, fy = -R * 1.55;
+  ctx.strokeStyle = '#c9a66b';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, -R * 0.98);
+  ctx.quadraticCurveTo(R * 0.05, -R * 1.35, fx, fy);
+  ctx.stroke();
+  const fl = 0.6 + 0.4 * Math.sin(t * 30);
+  ctx.fillStyle = `rgba(255, 210, 80, ${0.6 + 0.4 * fl})`;
+  ctx.beginPath();
+  ctx.arc(fx, fy, R * (0.14 + 0.08 * fl), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = `rgba(255, 90, 30, ${0.5 * fl})`;
+  ctx.beginPath();
+  ctx.arc(fx, fy, R * 0.26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawSlipperBullet(b) {
   const now = performance.now() / 1000;
   const t = Math.max(0, Math.min(1, 1 - b.life / (b.maxLife || 1)));
@@ -12539,6 +12847,28 @@ function drawSlipperBullet(b) {
 
   }
 
+  if (hasTarget && b.visual === 'maximBomb') {
+    // 맥심: 폭탄 3개가 놓일 정삼각형 꼭짓점 표시
+    const ang0 = Math.atan2(ty - sy, tx - sx), tr = R * 0.52;
+    ctx.strokeStyle = `rgba(255, 220, 140, ${0.4 + 0.5 * t})`;
+    ctx.fillStyle = `rgba(255, 140, 60, ${0.5 + 0.4 * t})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) {
+      const a = ang0 + (k * Math.PI * 2) / 3;
+      const vx = tx + Math.cos(a) * tr, vy = ty + Math.sin(a) * tr;
+      if (k === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    for (let k = 0; k < 3; k++) {
+      const a = ang0 + (k * Math.PI * 2) / 3;
+      ctx.beginPath();
+      ctx.arc(tx + Math.cos(a) * tr, ty + Math.sin(a) * tr, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   // 지면 그림자 (높이 올라갈수록 작고 옅어짐)
   const shrink = 1 - Math.min(1, h / (arcH * 1.5));
   ctx.fillStyle = `rgba(0, 0, 0, ${0.12 + 0.2 * shrink})`;
@@ -12572,6 +12902,7 @@ function drawSlipperBullet(b) {
     ctx.restore();
     return;
   }
+  if (b.visual === 'maximBomb') { ctx.rotate(-(now * 11 + b.id)); ctx.rotate(Math.sin(now * 7) * 0.25); drawMaximBombShape(r * 1.35, now, t); ctx.restore(); return; } // 맥심: 날아가는 폭탄
   if (b.visual === 'tray') { drawTrayBody(r, now, t); ctx.restore(); return; } // 나이 주방장: 실내화 대신 은쟁반
   if (b.visual === 'gravitySphere') { drawGravitySphere(r, now); ctx.restore(); return; } // 근수니: 중력 덩어리
   if (b.visual === 'cabbage') { drawCabbageBody(r, now); ctx.restore(); return; } // 배추: 순간이동 배추
@@ -17129,6 +17460,7 @@ function drawRamenPot(bomb) {
 
 // 보배 폭발 설치물 - 터질 때까지 남은 시간에 맞춰 점점 빠르게 깜빡이는 위험 범위 표시
 function drawBomb(bomb) {
+  if (bomb.kind === 'mine') { drawMaximMine(bomb); return; } // 맥심의 폭탄
   if (bomb.visual === 'ramenPot') { drawRamenPot(bomb); return; }
   ctx.save();
   const pulse = 0.5 + 0.5 * Math.sin(Date.now() / Math.max(60, bomb.fuseLeft * 120));
@@ -17379,6 +17711,7 @@ function drawBoss(c) {
 
 function drawChicken(c) {
   if (c.boss) { drawBoss(c); return; }
+  if (c.kamikaze) { drawMaximChaser(c); return; } // 맥심의 추격 폭탄
   if (c.visual === 'blackCat') { drawBlackCat(c); return; }
   const isAlly = c.ownerId === myId || (myTeam && c.team === myTeam);
   const peck = c.peckTimer > 0 ? 4 : 0; // 쪼는 순간 살짝 튀어나오는 연출
@@ -17822,6 +18155,12 @@ function drawEffect(e) {
     ctx.fillStyle = '#fff';
     ctx.fillText('⚡', e.x, e.y);
     ctx.restore();
+  } else if (e.type === 'explosion' && e.visual === 'maximMine') {
+    drawMaximExplosion(e, false);
+  } else if (e.type === 'explosion' && e.visual === 'maximBlast') {
+    drawMaximExplosion(e, true);
+  } else if (e.type === 'maximCharge') {
+    drawMaximCharge(e);
   } else if (e.type === 'explosion' && e.visual === 'trayExplosion') {
     drawTrayExplosion(e);
   } else if (e.type === 'leapLand' && e.visual === 'goldenBlast') {
