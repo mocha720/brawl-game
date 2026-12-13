@@ -1786,8 +1786,9 @@ const CHARACTERS = {
       damage: 0,
       distance: 700,       // 최대 투척 거리(px) - 엑헤(546)/나이보다 길다
       minDistance: 0,
-      flightTime: 0.9,     // 던진 뒤 착지까지 걸리는 시간(초) - 거리와 상관없이 항상 같음
-      arcHeight: 120,      // 포물선 최고 높이(px) - 화면 연출용
+      flightTime: 2,       // 던진 뒤 착지까지 걸리는 시간(초) - 거리와 상관없이 항상 같음
+      ammoRegenSeconds: 3, // 재장전 시간: 탄창 1개당 3초
+      arcHeight: 160,      // 포물선 최고 높이(px) - 화면 연출용
       radius: 12,
       visual: 'maximBomb',
       explodeDamage: 0,    // 착지 자체는 피해 없음 (폭탄이 터질 때 피해)
