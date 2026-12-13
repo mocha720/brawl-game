@@ -1775,6 +1775,54 @@ const CHARACTERS = {
       healAmount: 1500,    // 사용하면 당과 황 모두 이만큼 회복
     },
   },
+  maxim: {
+    id: 'maxim',
+    name: '맥심',
+    moveSpeedTier: 'normal',
+    maxHp: 4500, // 1레벨 기준
+    basic: {
+      name: '삼각 폭탄 투척',
+      type: 'lob',         // 포물선 투척: 사거리가 길고 벽/적에 막히지 않음. 착지하면 폭발 대신 지뢰 폭탄 3개가 정삼각형 꼭짓점 모양으로 깔림
+      damage: 0,
+      distance: 700,       // 최대 투척 거리(px) - 엑헤(546)/나이보다 길다
+      minDistance: 0,
+      flightTime: 0.9,     // 던진 뒤 착지까지 걸리는 시간(초) - 거리와 상관없이 항상 같음
+      arcHeight: 120,      // 포물선 최고 높이(px) - 화면 연출용
+      radius: 12,
+      visual: 'maximBomb',
+      explodeDamage: 0,    // 착지 자체는 피해 없음 (폭탄이 터질 때 피해)
+      explodeRadius: 80,   // 폭탄 한 개의 폭발 반경 (착지 경고 원 / AI 회피 판정에도 쓰임)
+      mine: {
+        count: 3,          // 폭탄 개수 (정삼각형의 꼭짓점)
+        triRadius: 42,     // 착지 지점에서 각 폭탄까지의 거리(px)
+        fuse: 0.75,        // 설치된 뒤 터질 때까지 걸리는 시간(초)
+        damage: 1200,      // 폭탄 한 개의 폭발 피해 (1레벨 기준)
+        radius: 80,        // 폭발 반경(px)
+        triggerRadius: 22, // 적이 이 거리 안(몸 가장자리 기준)에 닿으면 즉시 폭발
+      },
+    },
+    ultimate: {
+      name: '추격 폭탄',
+      type: 'summonBomb',  // 조준 불필요, 즉시 발동. 적을 자동으로 추격하는 폭탄을 설치
+      hp: 4500,            // 폭탄의 체력 (적이 공격하면 터지지 않고 부서짐)
+      damage: 2500,        // 적에게 닿아 터질 때의 피해 (1레벨 기준)
+      explodeRadius: 100,  // 폭발 반경(px)
+      moveSpeed: 210,      // 이동속도(px/초)
+      chaseRange: 700,     // 이 거리 안의 적을 추격
+      radius: 20,
+      duration: 10,        // 폭탄이 남아있는 시간(초). 시간이 다 되면 터지지 않고 사라짐
+    },
+    gadget: {
+      name: '자폭 신호',
+      type: 'maximBlast',  // 즉시 발동: delay초 동안 받는 피해 감소 -> 그 뒤 폭발해서 주변 적에게 피해 + 밀쳐냄
+      instant: true,
+      delay: 1,
+      damageTakenMultiplier: 0.5, // 받는 피해 50% 감소
+      damage: 1500,        // 폭발 피해 (1레벨 기준)
+      pushRadius: 170,     // 폭발 반경(px)
+      pushDistance: 200,   // 밀려나는 거리(px)
+    },
+  },
 };
 
 // ===== 캐릭터 설명(캐릭터 선택 화면용) 자동 생성 =====
@@ -1807,6 +1855,11 @@ function describeBasic(b) {
     if (b.fireCooldown > 0) parts.push(`발사 후 ${b.fireCooldown}초 동안 다음 발사 불가`);
     const r = rangeOf(b);
     if (r) parts.push(`사거리 약 ${r}`);
+  } else if (b.type === 'lob' && b.mine) {
+    // 맥심: 착지 지점에 지뢰 폭탄 여러 개를 정삼각형으로 깔음
+    damage = b.mine.damage;
+    parts.push(`폭탄을 포물선으로 멀리 던져(벽을 넘어감) 착지 지점에 폭탄 ${b.mine.count}개를 정삼각형 꼭짓점 모양으로 설치, 던지는 거리는 조준으로 ${fmtNum(b.minDistance || 0)}~${fmtNum(b.distance)}px 조절 (거리와 상관없이 ${b.flightTime}초 뒤에 착지)`);
+    parts.push(`폭탄은 ${b.mine.fuse}초 뒤 폭발해 반경 ${b.mine.radius} 안의 적에게 개당 ${fmtNum(b.mine.damage)} 피해, 적이 닿으면 즉시 폭발`);
   } else if (b.type === 'lob' && b.eggSplat) {
     // 엑헤: 포물선으로 던져 착지하면 깨지는 계란 (깨진 자리 직접 피해 + 흰자 웅덩이)
     damage = b.directDamage || b.poolFirstDamage;
@@ -1969,6 +2022,9 @@ function describeUltimate(u) {
       damage = u.damage;
       desc = `망치를 매우 강하게 내리쳐 조준 방향 전방 ${u.angleDegrees}도 부채꼴(사거리 ${u.range})의 적에게 ${fmtNum(u.damage)} 피해 + ${u.stunDuration}초 기절`;
       break;
+    case 'summonBomb':
+      desc = `조준 불필요, 체력 ${fmtNum(u.hp)}의 폭탄을 설치. ${u.duration}초 동안 적을 자동으로 추격하다가 적에게 닿으면 폭발해서 반경 ${u.explodeRadius} 안의 적에게 ${fmtNum(u.damage)} 피해 (적이 공격해 체력이 0이 되면 터지지 않고 부서짐)`;
+      break;
     case 'summonChicken':
       desc = `조준 불필요, 체력 ${fmtNum(u.hp)}의 닭을 소환. ${u.duration}초 동안 적을 자동으로 추격하다가 사거리 안에 들어오면 적에게 돌격해서 ${fmtNum(u.damage)} 피해 (${u.attackInterval}초마다 돌격 가능)`;
       break;
@@ -2066,6 +2122,9 @@ function describeGadget(g) {
       break;
     case 'powerCharge':
       desc = `${g.chargeTime}초 동안 이동/공격 불가 상태가 되지만, 이후 ${g.boostDuration}초 동안 공격력 ${fmtMult(g.damageMultiplier)}배`;
+      break;
+    case 'maximBlast':
+      desc = `즉시 발동, ${g.delay}초 동안 받는 피해 ${Math.round((1 - g.damageTakenMultiplier) * 100)}% 감소. ${g.delay}초가 지나면 폭발해서 반경 ${g.pushRadius} 안의 적에게 ${fmtNum(g.damage)} 피해를 주고 ${g.pushDistance}px 밀쳐냄`;
       break;
     case 'shieldPush':
       desc = `${fmtNum(g.shieldHp)} 피해를 막아주는 보호막을 두르고, 반경 ${g.pushRadius} 안의 적을 ${g.pushDistance}px 밀쳐냄 (피해는 주지 않음)`;
@@ -2592,7 +2651,7 @@ const CHARACTER_TITLE_NAMES = {
   yeoddongi: '손가락에 묻어', bobae: '엄...', ekhe: '달걀노른자', gwari: '쌈장', mocha: '골드커피',
   uphal: 'UP', jinwoopark: 'sodaPOP', system: '올백!', ddongpari: '탱커', nai: '인공지능',
   geunsuni: '여자', jjapsae: '경찰', dol: '알파메일', chacha: '이서서서', guji: '국밥',
-  baechu: '63빌딩', jinjeong: 'calm down', jungan: '찢어', minmulgogi: '성대결절', danghwang: '스럽네', syu: '초인',
+  baechu: '63빌딩', jinjeong: 'calm down', jungan: '찢어', minmulgogi: '성대결절', danghwang: '스럽네', syu: '초인', maxim: '펑!',
 };
 const TROPHY_TITLE_LIST = [];
 for (const charId of Object.keys(CHARACTER_TITLE_NAMES)) {
@@ -2820,6 +2879,7 @@ const CHARACTER_PRICES = {
   jungan: 300,
   minmulgogi: 300,
   danghwang: 300,
+  maxim: 300,
 };
 CHARACTER_PRICES[DEFAULT_CHARACTER_ID] = 0; // 기본 캐릭터는 항상 무료 (사용 가능한 캐릭터가 하나도 없는 상황 방지)
 function priceOf(id) {
@@ -3485,6 +3545,26 @@ const ANNOUNCEMENTS = [
       '기본공격 버피: 1번·2번 탄창이 2초에 1개씩 재장전돼요. 3번째 탄창까지 모두 쓰면 4초 뒤 한꺼번에 재장전돼요.',
       '가젯 버피: 가젯(점프 강타)으로 적을 맞히면 즉시 궁극기 게이지가 25% 충전돼요.',
       '하이퍼차지 버피: 하이퍼 차지 발동 중 궁극기(거대 소용돌이)가 탄퍼짐 각도 100도로 3개 발사돼요.',
+    ],
+  },
+  {
+    id: '2026-12-13-danghwang-balance',
+    date: '2026-12-13',
+    tag: 'balance',
+    title: '당황 밸런스 패치',
+    items: [
+      'AI가 조종하는 당황의 짝꿍(당/황)은 이제 궁극기·하이퍼 차지 게이지를 채울 수 없어요.',
+    ],
+  },
+  {
+    id: '2026-12-13-maxim',
+    date: '2026-12-13',
+    tag: 'new',
+    title: '새 캐릭터 "맥심"이 나왔어요',
+    items: [
+      '투척수 맥심은 체력 4500이에요. 기본공격은 폭탄을 멀리(최대 700px) 던져 벽을 넘어 착지시키면, 그 자리에 폭탄 3개가 정삼각형 모양으로 설치돼요. 폭탄은 0.75초 뒤에 터지며 개당 1200 피해를 주고, 적이 닿으면 즉시 터져요.',
+      '가젯 "자폭 신호": 즉시 1초 동안 받는 피해가 50% 줄고, 1초 뒤 폭발해서 주변 적에게 1500 피해를 주고 밀쳐내요.',
+      '궁극기 "추격 폭탄": 적을 자동으로 쫓아가는 폭탄(체력 4500)을 설치해요. 적에게 닿아 터지면 즉시 2500 피해를 줘요. 적이 부수면 터지지 않고, 10초가 지나면 사라져요.',
     ],
   },
   {
@@ -8344,6 +8424,7 @@ function getDamageTakenMultiplier(p) {
 }
 // 기본공격이 적중했을 때 궁극기 게이지와 하이퍼 차지 게이지를 함께 채움
 function chargeGauges(shooter, chargeScale = 1) {
+  if (shooter.isCompanion) return; // [밸런스] 당황의 AI 짝꿍은 궁극기/하이퍼 게이지를 채울 수 없음
   // 하이퍼 차지 발동 중 궁극기 충전량 증가 (모카): hyper.ultimateChargeMultiplier 배
   const hyperActive = shooter.hasHyper && shooter.hyperUntil && Date.now() < shooter.hyperUntil;
   const ultGain = chargeScale * shooter.ultimateChargePerHit * (shooter.gearUltChargeMult || 1) * (hyperActive && shooter.hyper && shooter.hyper.ultimateChargeMultiplier ? shooter.hyper.ultimateChargeMultiplier : 1);
@@ -8480,7 +8561,7 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
 
   if (damage > 0) {
     // 기어 '희생 정신': 실제로 잃은 체력(보호막이 막은 만큼 제외)에 비례해 궁극기 게이지가 참
-    if (target.gearSacrificeCharge > 0 && target.maxHp > 0 && !target.isGate) {
+    if (target.gearSacrificeCharge > 0 && target.maxHp > 0 && !target.isGate && !target.isCompanion) {
       const lost = Math.min(damage, Math.max(0, target.hp));
       target.ultimateCharge = Math.min(target.ultMaxCharge || 100, (target.ultimateCharge || 0) + (lost / target.maxHp) * 100 * target.gearSacrificeCharge);
     }
@@ -8908,6 +8989,7 @@ function spawnLob(match, p, spec, sentDistance) {
     poolFirstDamage: spec.poolFirstDamage || 0,  // 웅덩이 피해를 처음 받을 때의 피해 (0이면 사용 안 함)
     poolChargeScale: spec.poolChargeScale != null ? spec.poolChargeScale : 1,
     slowMultiplier: spec.slowMultiplier != null ? spec.slowMultiplier : 1, // 웅덩이 안에 있는 적의 이동속도 배율 (차차의 불덩이)
+    mine: spec.mine || null,         // 맥심: 착지하면 폭발 대신 지뢰 폭탄들을 깔음
   });
 }
 
@@ -9676,6 +9758,191 @@ function spawnBomb(match, p, spec) {
     exploded: false,
     visual: skinVisual(p, spec.visual || 'bobaeBomb'), // 스킨이 있으면 설치물 모양만 바뀜 (진순: 끓는 냄비)
   });
+}
+
+// ===== 맥심 =====
+// 공용 폭발: 반경 안의 적(플레이어/터렛/닭)에게 피해를 주고, knockback 이 있으면 폭발 중심에서 멀어지는 방향으로 밀쳐냄
+// chargeScale > 0 이면 플레이어를 맞힐 때 그 비율만큼 궁극기 게이지가 참
+function explodeAt(match, o) {
+  const life = o.effectLife || 0.6;
+  effectIdCounter += 1;
+  match.effects.push({ id: effectIdCounter, type: 'explosion', visual: o.visual, x: o.x, y: o.y, radius: o.radius, life, maxLife: life });
+  const now = Date.now();
+  for (const pid in match.players) {
+    if (match.over) return;
+    const target = match.players[pid];
+    if (!target.alive || pid === o.excludeId) continue;
+    if (!FRIENDLY_FIRE && target.team === o.team) continue;
+    const dx = target.x - o.x, dy = target.y - o.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist >= PLAYER_RADIUS + o.radius) continue;
+    applyDamage(match, target, o.damage, o.ownerId, { chargeShooter: o.chargeScale > 0, chargeScale: o.chargeScale });
+    if (match.over) return;
+    if (o.knockback > 0 && target.alive && !target.leaping && !(target.airborneTimeLeft > 0) && !(target.invincibleUntil && now < target.invincibleUntil)) {
+      let nx = dx, ny = dy;
+      if (dist > 0.001) { nx /= dist; ny /= dist; } else { const a = Math.random() * Math.PI * 2; nx = Math.cos(a); ny = Math.sin(a); }
+      target.knockbackDirX = nx;
+      target.knockbackDirY = ny;
+      target.knockbackDistance = o.knockback;
+      target.knockbackTimeLeft = KNOCKBACK_DURATION;
+      target.knockbackTotalTime = KNOCKBACK_DURATION;
+    }
+  }
+  const mult = getDamageMultiplier(match.players[o.ownerId]);
+  for (const turret of match.turrets) {
+    if (!FRIENDLY_FIRE && turret.team === o.team) continue;
+    if (Math.hypot(turret.x - o.x, turret.y - o.y) < turret.radius + o.radius) turret.hp -= o.damage * mult;
+  }
+  match.turrets = match.turrets.filter((t) => t.hp > 0);
+  for (const chicken of match.chickens) {
+    if (chicken.hp <= 0 || chicken.id === o.excludeChickenId) continue;
+    if (!FRIENDLY_FIRE && chicken.team === o.team) continue;
+    if (Math.hypot(chicken.x - o.x, chicken.y - o.y) < chicken.radius + o.radius) hitChicken(match, chicken, o.damage * mult, o.ownerId);
+  }
+  match.chickens = match.chickens.filter((c) => c.hp > 0);
+}
+
+// 맥심의 기본공격: 착지 지점을 중심으로 정삼각형 꼭짓점 위치에 폭탄(match.bombs 의 kind:'mine')을 깐다. 꼭짓점 하나가 던진 방향을 향함
+function spawnMines(match, b) {
+  const m = b.mine;
+  const cx = b.targetX, cy = b.targetY;
+  const base = Math.atan2(b.targetY - b.startY, b.targetX - b.startX);
+  for (let k = 0; k < m.count; k++) {
+    const a = base + (k * Math.PI * 2) / m.count;
+    bombIdCounter += 1;
+    match.bombs.push({
+      id: bombIdCounter,
+      kind: 'mine',
+      ownerId: b.ownerId,
+      team: b.team,
+      x: Math.max(0, Math.min(ARENA_WIDTH, cx + Math.cos(a) * m.triRadius)),
+      y: Math.max(0, Math.min(ARENA_HEIGHT, cy + Math.sin(a) * m.triRadius)),
+      radius: m.radius,
+      triggerRadius: m.triggerRadius,
+      fuseLeft: m.fuse,
+      fuseMax: m.fuse,
+      explodeDamage: m.damage,
+      exploded: false,
+      visual: 'maximMine',
+      tickInterval: 1, tickTimer: 0, tickDamage: 0, slowMultiplier: 1, // (보배 폭탄과 같은 필드 형태를 맞춤. 맥심 폭탄은 쓰지 않음)
+    });
+  }
+}
+
+// 맥심 폭탄 한 개의 틱: 퍼즈가 다 되었거나 적(플레이어/닭)이 닿으면 폭발
+function updateMine(match, bomb, dt) {
+  bomb.fuseLeft -= dt;
+  let trigger = bomb.fuseLeft <= 0;
+  if (!trigger) {
+    for (const pid in match.players) {
+      const t = match.players[pid];
+      if (!t.alive || t.leaping || t.airborneTimeLeft > 0) continue;
+      if (!FRIENDLY_FIRE && t.team === bomb.team) continue;
+      if (Math.hypot(t.x - bomb.x, t.y - bomb.y) < PLAYER_RADIUS + bomb.triggerRadius) { trigger = true; break; }
+    }
+  }
+  if (!trigger) {
+    for (const c of match.chickens) {
+      if (c.hp <= 0 || c.life <= 0) continue;
+      if (!FRIENDLY_FIRE && c.team === bomb.team) continue;
+      if (Math.hypot(c.x - bomb.x, c.y - bomb.y) < c.radius + bomb.triggerRadius) { trigger = true; break; }
+    }
+  }
+  if (!trigger) return;
+  bomb.exploded = true;
+  explodeAt(match, { x: bomb.x, y: bomb.y, radius: bomb.radius, damage: bomb.explodeDamage, ownerId: bomb.ownerId, team: bomb.team, chargeScale: 0.34, visual: 'maximMine', effectLife: 0.55 }); // 3개를 다 맞혀야 기본공격 1번만큼 궁극기 충전
+}
+
+// 맥심의 궁극기: 적을 추격하는 폭탄. match.chickens 에 kamikaze:true 로 들어가서, 닭과 똑같이 적의 공격에 맞아 부서질 수 있다
+function spawnKamikazeBomb(match, p, spec) {
+  match.chickens = match.chickens.filter((c) => !(c.kamikaze && c.ownerId === p.id)); // 한 번에 하나만 (새로 설치하면 이전 것은 사라짐)
+  chickenIdCounter += 1;
+  const c = {
+    id: chickenIdCounter,
+    visual: 'maximChaser',
+    kamikaze: true,
+    ownerId: p.id,
+    team: p.team,
+    x: p.x + Math.cos(p.angle) * (PLAYER_RADIUS + spec.radius + 6),
+    y: p.y + Math.sin(p.angle) * (PLAYER_RADIUS + spec.radius + 6),
+    hp: spec.hp,
+    maxHp: spec.hp,
+    radius: spec.radius,
+    damage: spec.damage,
+    explodeRadius: spec.explodeRadius,
+    moveSpeed: spec.moveSpeed,
+    chaseRange: spec.chaseRange,
+    life: spec.duration,
+    maxLife: spec.duration,
+    peckTimer: 0,
+  };
+  if (collidesWithWalls(match.walls, c.x, c.y, c.radius)) { c.x = p.x; c.y = p.y; }
+  match.chickens.push(c);
+}
+
+function updateKamikazeBomb(match, c, dt) {
+  const owner = match.players[c.ownerId];
+  let target = null, targetRadius = 0, nearest = Infinity;
+  for (const pid in match.players) {
+    const t = match.players[pid];
+    if (!t.alive || t.team === c.team) continue;
+    if (isHiddenFromEnemy(match.bushes, t, c)) continue; // 덤불/은신으로 숨은 적은 찾지 못함
+    const d = Math.hypot(t.x - c.x, t.y - c.y);
+    if (d <= c.chaseRange && d < nearest) { nearest = d; target = t; targetRadius = PLAYER_RADIUS; }
+  }
+  for (const t of match.turrets) {
+    if (t.team === c.team || t.hp <= 0) continue;
+    const d = Math.hypot(t.x - c.x, t.y - c.y);
+    if (d <= c.chaseRange && d < nearest) { nearest = d; target = t; targetRadius = t.radius; }
+  }
+  for (const t of match.chickens) {
+    if (t.team === c.team || t.hp <= 0 || t.life <= 0 || t.kamikaze) continue;
+    const d = Math.hypot(t.x - c.x, t.y - c.y);
+    if (d <= c.chaseRange && d < nearest) { nearest = d; target = t; targetRadius = t.radius; }
+  }
+  if (target) {
+    const dx = target.x - c.x, dy = target.y - c.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const reach = c.radius + targetRadius + 2;
+    if (dist > reach) {
+      const step = Math.min(c.moveSpeed * dt, dist - reach + 1);
+      moveChicken(match, c, dx / dist, dy / dist, step);
+    }
+    if (Math.hypot(target.x - c.x, target.y - c.y) <= reach) {
+      c.hp = 0; // 닿았으니 폭발하고 사라짐
+      explodeAt(match, { x: c.x, y: c.y, radius: c.explodeRadius, damage: c.damage, ownerId: c.ownerId, team: c.team, chargeScale: 0, visual: 'maximBlast', effectLife: 0.8, excludeChickenId: c.id });
+    }
+  } else if (owner && owner.alive) {
+    const dx = owner.x - c.x, dy = owner.y - c.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    if (dist > 90) moveChicken(match, c, dx / dist, dy / dist, Math.min(c.moveSpeed * dt, dist - 90));
+  }
+}
+
+// 맥심의 가젯 '자폭 신호': 즉시 delay초 동안 받는 피해 감소 (gadgetGuard 재사용), 그 뒤 processMaximBlasts 가 폭발시킴
+function castMaximBlast(match, p, g) {
+  const now = Date.now();
+  p.gadgetGuardUntil = now + g.delay * 1000;
+  p.gadgetGuardMult = g.damageTakenMultiplier;
+  p.maximBlastAt = now + g.delay * 1000;
+  p.maximBlastSpec = g;
+  effectIdCounter += 1;
+  match.effects.push({ id: effectIdCounter, type: 'maximCharge', ownerId: p.id, x: p.x, y: p.y, radius: g.pushRadius, life: g.delay, maxLife: g.delay });
+}
+
+function processMaximBlasts(match) {
+  const now = Date.now();
+  for (const pid in match.players) {
+    const p = match.players[pid];
+    if (!p.maximBlastAt) continue;
+    if (!p.alive) { p.maximBlastAt = 0; continue; } // 폭발 전에 쓰러지면 취소
+    if (now < p.maximBlastAt) continue;
+    p.maximBlastAt = 0;
+    const g = p.maximBlastSpec;
+    if (!g) continue;
+    explodeAt(match, { x: p.x, y: p.y, radius: g.pushRadius, damage: g.damage, ownerId: p.id, team: p.team, chargeScale: 0, knockback: g.pushDistance, visual: 'maximBlast', effectLife: 0.8, excludeId: p.id });
+    if (match.over) return;
+  }
 }
 
 // ===== 매칭 로직 =====
@@ -11346,6 +11613,8 @@ function registerGameplayHandlers(socket) {
       if (pushedCount > 0 && p.buffyPushSpeedMult > 1) p.buffyPushSpeedUntil = now + (p.buffyPushSpeedSec || 0.5) * 1000; // 버피(가젯, 엑헤): 적을 1명 이상 밀쳐냈으면 잠깐 이동속도 증가
       effectIdCounter += 1;
       match.effects.push({ id: effectIdCounter, type: gadget.type === 'shockwave' ? 'shockwave' : 'shieldPush', ownerId: p.id, x: p.x, y: p.y, radius: gadget.pushRadius, life: 0.5, maxLife: 0.5 }); // 퍼져나가는 파동 연출
+    } else if (gadget.type === 'maximBlast') {
+      castMaximBlast(match, p, gadget);
     } else if (gadget.type === 'reflect') {
       // 나이의 가젯: duration초 동안 반사 방어막 (재사용 시 새로 duration초로 갱신). 실제 반사는 updateMatch 의 총알-플레이어 충돌 판정에서 일어남
       p.reflectUntil = Date.now() + (gadget.duration || 2) * 1000;
@@ -11712,6 +11981,8 @@ function registerGameplayHandlers(socket) {
       p.leapStun = ult.stunDuration || 0;
       p.leapEndsAt = Date.now() + leapMs + 400; // 서버 틱 오차를 감안한 여유
       p.stunnedUntil = p.leapEndsAt;
+    } else if (ult.type === 'summonBomb') {
+      spawnKamikazeBomb(match, p, ult); // 맥심의 추격 폭탄: 조준 불필요
     } else if (ult.type === 'summonChicken') {
       // 엑헤의 닭 소환: 조준 불필요, 즉시 닭을 소환
       spawnChicken(match, p, ult);
@@ -12405,6 +12676,7 @@ function updateMatch(match, dt, now) {
     if (chicken.attackCooldown > 0) chicken.attackCooldown -= dt;
     if (chicken.peckTimer > 0) chicken.peckTimer -= dt;
     if (chicken.life <= 0 || chicken.hp <= 0) continue;
+    if (chicken.kamikaze) { updateKamikazeBomb(match, chicken, dt); continue; } // 맥심의 추격 폭탄
 
     const owner = match.players[chicken.ownerId];
     let target = null;
@@ -12563,6 +12835,7 @@ function updateMatch(match, dt, now) {
             return true;
           }
         }
+        if (b.mine) { spawnMines(match, b); return false; } // 맥심: 폭발 대신 폭탄 3개 설치
         if (b.blackHole) { createBlackHole(match, b); return false; } // 근수니의 중력 덩어리: 폭발 대신 블랙홀 생성
         if (b.eggSplat) { eggSplat(match, { ...b, x: b.targetX, y: b.targetY }); return false; } // 엑헤의 계란: 폭발 대신 깨짐
         explodePoopBomb(match, { ...b, x: b.targetX, y: b.targetY });
@@ -12862,11 +13135,14 @@ function updateMatch(match, dt, now) {
     }
   }
 
+  processMaximBlasts(match); // 맥심 가젯: 지연 폭발
+
   // 보배 폭발(보배 궁극기): 설치 직후에는 '보배의 잔소리'로 주기적인 지속 피해를 주다가,
   // 퓨즈(fuseLeft)가 다 되면 한 번 크게 폭발하고 사라진다
   for (const bomb of match.bombs) {
     if (match.over) break;
     if (bomb.exploded) continue;
+    if (bomb.kind === 'mine') { updateMine(match, bomb, dt); continue; } // 맥심의 폭탄
 
     // 폭발 전까지, 범위 안에 있는 적은 매 프레임(피해 주기와 무관하게) 이동속도가 감소한다
     for (const pid in match.players) {
@@ -14046,6 +14322,7 @@ function runAiBot(match, botId, ai, dt, now) {
     }
     else if (ult.type === 'stealth') use = !!target && dist < (mode === 'flee' ? 650 : 500) && mode !== 'hide'; // 도망칠 때 적극적으로 사용
     else if (!offensiveOK) use = false; // 도망/은신 중에는 공격 궁극기를 아낌
+    else if (ult.type === 'summonBomb') use = !!target && dist < 650; // 맥심: 추격 폭탄은 적이 가까이 있으면 사용
     else if (ult.type === 'leap' || ult.type === 'blackhole' || ult.type === 'fireLob' || ult.type === 'teleportLob') {
       use = !!target && dist <= ult.distance * 0.95 && dist >= Math.min(ult.distance, ult.minDistance || 0);
       arg = { distance: dist };
@@ -14089,6 +14366,7 @@ function runAiBot(match, botId, ai, dt, now) {
       use = offensiveOK && !!target && dist < gr * 0.9;
     } else if (g.type === 'powerCharge') use = (mode === 'fight' || mode === 'chase') && !!target && dist < 400;
     else if (g.type === 'teleport') use = escaping && !!target && dist < 350; // 위험할 때 탈출용
+    else if (g.type === 'maximBlast') use = !!target && dist < g.pushRadius * 0.9 && mode !== 'hide'; // 맥심: 적이 폭발 범위 안일 때
     else if (g.type === 'shieldPush' || g.type === 'shockwave') use = !!target && dist < gadgetRangeFor(g) && mode !== 'hide'; // 적이 파동 범위 안에 있을 때만 사용
     else if (g.type === 'reflect') {
       // 적의 투사체가 자신 쪽으로 날아오고 있으면 사용
@@ -14421,13 +14699,13 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
-  bullets: new Set(["rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
+  players: new Set(["maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  bullets: new Set(["mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
   turrets: new Set(["fireInterval", "fireCooldown", "bulletSpeed", "bulletRadius", "bulletLifetime"]),
-  bombs: new Set(["tickInterval", "tickTimer", "tickDamage", "explodeDamage", "slowMultiplier", "exploded"]),
-  chickens: new Set(["attackInterval", "attackRange", "attackCooldown", "moveSpeed", "chaseRange", "chargeRange", "chargeSpeed", "chargeMaxTime", "retreatTime", "retreatSpeed", "retreatTimeLeft", "chargeTimeLeft"]),
+  bombs: new Set(["triggerRadius", "fuseMax", "tickInterval", "tickTimer", "tickDamage", "explodeDamage", "slowMultiplier", "exploded"]),
+  chickens: new Set(["damage", "explodeRadius", "attackInterval", "attackRange", "attackCooldown", "moveSpeed", "chaseRange", "chargeRange", "chargeSpeed", "chargeMaxTime", "retreatTime", "retreatSpeed", "retreatTimeLeft", "chargeTimeLeft"]),
 };
 const NET_AGED = { effects: true, waterPools: true }; // life 가 시간에 따라 줄어드는 종류 (클라이언트가 직접 줄임)
 const NET_CODE = { players: 'p', bullets: 'b', effects: 'e', waterPools: 'w', turrets: 't', bombs: 'o', chickens: 'c' };
