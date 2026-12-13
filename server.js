@@ -2737,16 +2737,19 @@ function peperoView(u) {
 // 끝내려면: enabled 를 false 로 바꾸거나 endsAt 을 바꾸고 재배포. 가격/품목은 아래 표만 고치면 된다. (id 는 한 번 정하면 바꾸지 말 것)
 const XMAS_EVENT = { id: 'xmas_2026', enabled: true, endsAt: new Date('2026-12-31T23:59:59+09:00').getTime() };
 const XMAS_DAILY_SNOW = 200; // 하루에 받는 눈꽃 (12/12~12/31 매일 받으면 총 4,000개. 히든 스킨 3종(각 2,500)을 다 사려면 AI 쏘우다운 뽑기권 등으로 눈꽃을 더 모아야 함)
+// 🎟️ AI 쏘우다운 순위별 눈꽃 뽑기권 (1등/2등/3등). 바꾸려면 이 표만 고치면 된다.
+const SHOWDOWN_SNOW_TICKETS = [3, 2, 1];
 const XMAS_ITEMS = [
   { id: 'xmas_item_merry', kind: 'title', refId: 'xmas_merry', price: 500 },
   { id: 'xmas_item_snow', kind: 'title', refId: 'xmas_snow', price: 1000 },
   { id: 'xmas_item_cookie', kind: 'skin', refId: 'byeongitong_cookie', price: 2500 },
   { id: 'xmas_item_rudolph', kind: 'skin', refId: 'gwari_rudolph', price: 2500 },
   { id: 'xmas_item_santa', kind: 'skin', refId: 'mocha_santa', price: 2500 },
+  { id: 'xmas_item_snowman', kind: 'skin', refId: 'jungan_snowman', price: 1500 },
 ];
 function xmasActive() { return !!XMAS_EVENT.enabled && (!XMAS_EVENT.endsAt || Date.now() < XMAS_EVENT.endsAt); }
 function xmasDayKey() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); } // 한국 시간 기준 오늘 날짜 (YYYY-MM-DD)
-// 🎟️ 눈꽃 뽑기: AI 쏘우다운에서 1등을 하면 뽑기권 1장을 받고, 상점에서 뽑으면 눈꽃 100~1000개가 나온다 (이벤트 기간 중에만).
+// 🎟️ 눈꽃 뽑기: AI 쏘우다운에서 1등 3장/2등 2장/3등 1장의 뽑기권을 받고, 상점에서 뽑으면 눈꽃 100~1000개가 나온다 (이벤트 기간 중에만).
 // 등급/확률/범위는 이 표만 고치면 된다. 눈꽃은 min~max 사이에서 10 단위로 뽑힘. 기대값은 한 번에 평균 약 300개. 결과는 항상 서버가 정한다.
 const SNOW_DRAW_TIERS = [
   { id: 'common',    name: '일반', min: 100, max: 200,  weight: 50 },
@@ -2781,7 +2784,7 @@ function xmasView(u) {
     snow: u.snow || 0,
     dailyAmount: XMAS_DAILY_SNOW,
     claimedToday: u.snowClaimDay === xmasDayKey(),
-    tickets: u.snowTickets || 0, // 🎟️ 눈꽃 뽑기권 (AI 쏘우다운 1등)
+    tickets: u.snowTickets || 0, // 🎟️ 눈꽃 뽑기권 (AI 쏘우다운 1~3등)
     drawTiers: SNOW_DRAW_TIERS_PUBLIC,
     endsAt: XMAS_EVENT.endsAt || null,
     items: XMAS_ITEMS.map((it) => xmasItemInfo(it, u)),
@@ -3039,6 +3042,18 @@ const SKINS = {
     desc: '겉모습이 빨간 스포츠카로 변해요! 기본공격 돌진은 타이어 자국과 불꽃을 남기며 질주하는 드리프트 돌진이 되고, 궁극기는 고추 대신 타이어 3개가 굴러가요. (외형만 바뀌고 성능은 그대로예요)',
     // chili(궁극기 발사체)를 타이어로, dash(기본공격 돌진 연출)를 자동차 질주로 바꿈. 피해/속도/사거리/돌진 거리는 그대로
     visuals: { chili: 'tire', dash: 'carDash' },
+  },
+  jungan_snowman: {
+    id: 'jungan_snowman',
+    characterId: 'jungan',
+    name: '눈사람',
+    price: null,
+    eventOnly: true, // 🎄 크리스마스 이벤트 상점에서 눈꽃으로만 살 수 있음 (코인/보석 상점에는 안 나옴)
+    desc: '겉모습이 목도리와 실크햇을 쓴 눈사람으로 변해요! 기본공격 양팔 모으기는 사탕 지팡이 팔이 얼음빛 부채꼴로 모이며 눈꽃이 터지고, 궁극기 잡아 찢기는 사탕 지팡이 팔과 빨간 벙어리장갑으로 잡아서 눈덩이와 오너먼트가 터지며 찢어요. 하이퍼 차지가 발동되면 얼음 가시와 빛으로 만든 크리스마스 트리, 눈보라가 몰아치는 화려한 연출이 나와요. (외형만 바뀌고 성능은 그대로예요)',
+    // junganArms(기본공격 양팔 모으기 연출)를 눈사람 팔로 바꿈. 하이퍼 차지 발동 중에는 황금빛(hyperVisuals).
+    // 궁극기(잡아 찢기) 손/팔 모양과 찢는 순간 폭발은 클라이언트가 스킨을 보고 눈사람 스타일로 그림. 피해/범위/사거리는 그대로
+    visuals: { junganArms: 'snowArms' },
+    hyperVisuals: { junganArms: 'snowArmsHyper' },
   },
   mocha_santa: {
     id: 'mocha_santa',
@@ -3324,6 +3339,20 @@ function repeatMissionsView(u) {
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
   {
+    id: '2026-12-13-jungan-snowman',
+    date: '2026-12-13',
+    tag: 'new',
+    title: '⛄ 중간 스킨 「눈사람」 추가!',
+    items: [
+      '🎄 크리스마스 이벤트 상점에서 눈꽃 1,500개로 중간 스킨 「눈사람」을 살 수 있어요. (중간을 잠금해제해야 살 수 있어요)',
+      '겉모습이 빨강/초록 목도리와 호랑가시나무 장식 실크햇을 쓴 눈사람으로 바뀌어요.',
+      '기본공격은 사탕 지팡이 팔이 얼음빛 부채꼴로 모이며 눈꽃이 터져요.',
+      '궁극기 잡아 찢기는 사탕 지팡이 팔과 빨간 벙어리장갑으로 잡고, 찢는 순간 눈덩이/얼음 조각/오너먼트가 터져요.',
+      '하이퍼 차지가 발동되면 얼음 가시, 빛으로 만든 크리스마스 트리, 눈보라가 펼쳐지고 황금빛 오라가 몸을 감싸요.',
+      '(외형만 바뀌고 성능은 그대로예요)',
+    ],
+  },
+  {
     id: '2026-12-12-mocha-santa',
     date: '2026-12-12',
     tag: 'new',
@@ -3360,7 +3389,7 @@ const ANNOUNCEMENTS = [
       '메인 화면의 🎄 크리스마스 이벤트 상점에서 하루에 한 번 🎄 눈꽃 200개를 받을 수 있어요. (12월 31일까지)',
       '눈꽃으로 크리스마스 한정 칭호 「메리 크리스마스」「눈꽃 수집가」와 히든 등급 변기통 스킨 「쿠키 왕자」를 살 수 있어요.',
       '「쿠키 왕자」: 기본공격은 쿠키로 만든 크리스마스 트리를 휘두르고, 궁극기 돌진은 크리스마스 연출로 바뀌어요. 하이퍼 차지가 발동되면 화난 표정이 돼요. (외형만 바뀌고 성능은 그대로, 변기통을 잠금해제해야 살 수 있어요)',
-      '🎟️ AI 쏘우다운에서 1등을 하면 눈꽃 뽑기권 1장을 받아요! 상점에서 뽑으면 🎄 눈꽃 100~1,000개가 나와요.',
+      '🎟️ AI 쏘우다운에서 1등을 하면 눈꽃 뽑기권 3장, 2등은 2장, 3등은 1장을 받아요! 상점에서 뽑으면 🎄 눈꽃 100~1,000개가 나와요.',
       '이벤트가 끝나도 구매한 칭호와 스킨은 계속 쓸 수 있어요.',
     ],
   },
@@ -6586,7 +6615,7 @@ function registerAuthHandlers(socket) {
         console.log(`[눈꽃 뽑기] ${socket.data.displayName}: ${roll.tierName} 🎄${roll.snow}`);
         return ack({ ok: true, snow: roll.snow, tier: roll.tier, tierName: roll.tierName, message: `🎄 눈꽃 ${roll.snow.toLocaleString()}개를 뽑았어요!`, profile: publicProfile(r.user) });
       }
-      ack({ ok: false, message: r.reason === 'noTicket' ? '눈꽃 뽑기권이 없어요. AI 쏘우다운에서 1등을 하면 받을 수 있어요!' : '뽑기에 실패했습니다.', profile: r.user ? publicProfile(r.user) : undefined });
+      ack({ ok: false, message: r.reason === 'noTicket' ? '눈꽃 뽑기권이 없어요. AI 쏘우다운에서 3등 안에 들면 받을 수 있어요!' : '뽑기에 실패했습니다.', profile: r.user ? publicProfile(r.user) : undefined });
     } catch (e) {
       console.error('xmasDraw 오류', e);
       ack({ ok: false, message: '서버 오류가 발생했습니다.' });
@@ -6962,7 +6991,7 @@ async function settleAiMatch(match, winnerTeam, reason) {
         if (withBling) user = withBling;
       }
       if (reason === 'showdownWon' && xmasActive()) { // 🎟️ AI 쏘우다운 1등: 눈꽃 뽑기권 1장 (프로필 갱신보다 먼저 지급해서 새 뽑기권 수가 같이 내려감)
-        const withTicket = await db.addSnowTicket(key, 1);
+        const withTicket = await db.addSnowTicket(key, SHOWDOWN_SNOW_TICKETS[0]); // 1등: 3장
         if (withTicket) user = withTicket;
       }
       const s = io.sockets.sockets.get(pid);
@@ -9809,6 +9838,21 @@ function showdownHumansActive(match) {
   return Object.values(match.players).filter((pl) => !pl.isBot && !pl.showdownDone).length;
 }
 
+// 🎟️ AI 쏘우다운 2등/3등: 눈꽃 뽑기권 지급 (1등은 settleAiMatch 에서 지급). 이벤트 기간 중에만, 서버가 계정 기준으로 지급
+async function grantShowdownPlaceTickets(match, p, rank) {
+  const n = SHOWDOWN_SNOW_TICKETS[rank - 1] || 0;
+  if (n <= 0 || rank === 1 || !xmasActive()) return;
+  const key = match.accounts && match.accounts[p.id];
+  if (!key) return;
+  try {
+    const user = await db.addSnowTicket(key, n);
+    const s = io.sockets.sockets.get(p.id);
+    if (s && user) s.emit('profileUpdate', publicProfile(user));
+  } catch (e) {
+    console.error('AI 쏘우다운 뽑기권 지급 실패', key, e);
+  }
+}
+
 // 한 명의 순위가 정해졌을 때: 그 사람에게만 결과를 보내고(매치에서 내보냄) 트로피를 정산한다
 function finalizeShowdownPlayer(match, p, rank) {
   if (p.isBot || p.showdownDone) return;
@@ -9819,12 +9863,12 @@ function finalizeShowdownPlayer(match, p, rank) {
     reason: 'showdownEnd', showdown: true, rank, total: Object.values(match.players).filter((q) => !q.isCompanion && !q.minion).length,
     winnerTeam: rank === 1 ? p.team : null, teamScore: match.teamScore, kills: p.score || 0, trophyDelta: match.ai ? 0 : trophyDelta,
     coinReward: match.ai && rank === 1 ? diff.coinReward : 0, ai: !!match.ai, aiDifficultyName: diff ? diff.name : undefined, aiTrophyReward: match.ai && rank === 1 ? diff.trophyReward : 0,
-    snowTicket: !!(match.ai && rank === 1 && xmasActive()), // 🎟️ 눈꽃 뽑기권 1장 획득 안내 (실제 지급은 settleAiMatch)
+    snowTicket: (match.ai && xmasActive()) ? (SHOWDOWN_SNOW_TICKETS[rank - 1] || 0) : 0, // 🎟️ 눈꽃 뽑기권 획득 장수 안내 (1등은 settleAiMatch, 2~3등은 grantShowdownPlaceTickets 가 지급)
   };
   const s = io.sockets.sockets.get(p.id);
   if (s) { s.emit('matchOver', payload); s.leave(match.id); }
   delete socketToMatch[p.id];
-  if (match.ai) { if (rank === 1) settleAiMatch(match, p.team, 'showdownWon'); } else settleShowdownPlayer(match, p, rank, trophyDelta);
+  if (match.ai) { if (rank === 1) settleAiMatch(match, p.team, 'showdownWon'); else grantShowdownPlaceTickets(match, p, rank); } else settleShowdownPlayer(match, p, rank, trophyDelta);
 }
 
 async function settleShowdownPlayer(match, p, rank, trophyDelta) {
@@ -11457,7 +11501,7 @@ function registerGameplayHandlers(socket) {
     if (p.buffyHyperWallPass) p.wallPassUntil = Math.max(p.wallPassUntil || 0, p.hyperUntil); // 버피(하이퍼차지, 중간): 발동 중 벽 통과 (끝날 때 벽 안이면 서버가 밖으로 옮겨줌)
     effectIdCounter += 1;
     // 발동 순간 보랏빛 폭발 연출. 꽈리 루돌프 스킨은 황금 빛기둥/썰매/선물 폭죽/"메리 크리스마스!" 글자가 나오는 전용 연출(더 길게 1.6초)
-    const hyperFxSkin = (p.skin === 'gwari_rudolph' || p.skin === 'mocha_santa') ? p.skin : null;
+    const hyperFxSkin = (p.skin === 'gwari_rudolph' || p.skin === 'mocha_santa' || p.skin === 'jungan_snowman') ? p.skin : null;
     match.effects.push({ id: effectIdCounter, type: 'hyperActivate', ownerId: p.id, x: p.x, y: p.y, radius: PLAYER_RADIUS * 3.2, skin: hyperFxSkin, life: hyperFxSkin ? 1.6 : 0.7, maxLife: hyperFxSkin ? 1.6 : 0.7 });
   });
 
@@ -12000,7 +12044,7 @@ function updateGrabs(match, dt, now) {
       if (g.tearT >= g.tearDuration) { // 찢는 모션이 끝나는 순간 피해
         applyDamage(match, target, spec.tearDamage || 2500, p.id, { chargeShooter: false });
         effectIdCounter += 1;
-        match.effects.push({ id: effectIdCounter, type: 'tearBurst', x: target.x, y: target.y, angle: g.angle, ownerId: p.id, life: 0.9, maxLife: 0.9 });
+        match.effects.push({ id: effectIdCounter, type: 'tearBurst', x: target.x, y: target.y, angle: g.angle, ownerId: p.id, skin: p.skin === 'jungan_snowman' ? p.skin : null, hyper: !!(p.hasHyper && p.hyperUntil && Date.now() < p.hyperUntil), life: 0.9, maxLife: 0.9 });
         releaseGrabbed(match, p, target);
         p.grab = null;
       }
