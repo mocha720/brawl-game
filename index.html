@@ -9457,6 +9457,154 @@ function drawSnowmanPreview(canvasEl) {
   g.fillText(hyper ? '✨ 하이퍼 차지 발동 ✨' : '⛄ 눈사람', W / 2, H - 12);
 }
 
+
+// ===== 🤖 수 [전투 로봇] 스킨 =====
+// 겉모습: 푸른 강철 장갑 + 바이저 속에서 좌우로 훑는 청록 눈빛 + 가슴의 반응로 + 양옆의 팔 대포. 몸 주위에서는 전기 불꽃이 튄다.
+// 기본공격 = 지직거리는 번개 총알(robotBolt), 가젯 = 날아가는 기계 팔(robotArm), 궁극기 = 훨씬 굵고 강렬한 황금빛 번개 총알(robotBigBolt)
+// g: 그릴 2D 컨텍스트, R: 몸통 반지름, t: 초 단위 시간, awake: 하이퍼 차지 발동 여부(눈/반응로가 주황빛으로 바뀜). 원점은 몸통 중심, 항상 정면.
+function drawBattleRobot(g, R, t, awake) {
+  const EYE = awake ? '#ffb347' : '#46f0ff';
+  const EYE_GLOW = awake ? 'rgba(255,150,40,0.9)' : 'rgba(40,220,255,0.9)';
+  // --- 몸통 바깥: 양옆의 팔 대포 (총구 끝이 은은하게 빛남) ---
+  g.save();
+  for (const side of [-1, 1]) {
+    const cx = side * R * 1.08, cy = R * 0.12;
+    g.fillStyle = '#1b2433';
+    g.fillRect(cx - R * 0.2, cy - R * 0.34, R * 0.4, R * 0.68);
+    const cg = g.createLinearGradient(cx - R * 0.2, 0, cx + R * 0.2, 0);
+    cg.addColorStop(0, '#7e93b3'); cg.addColorStop(0.5, '#c9d6ea'); cg.addColorStop(1, '#55688a');
+    g.fillStyle = cg;
+    g.fillRect(cx - R * 0.16, cy - R * 0.3, R * 0.32, R * 0.6);
+    g.fillStyle = '#1b2433';
+    g.fillRect(cx - R * 0.09, cy - R * 0.5, R * 0.18, R * 0.24); // 포신
+    const gl = g.createRadialGradient(cx, cy - R * 0.5, 0, cx, cy - R * 0.5, R * 0.34);
+    gl.addColorStop(0, EYE); gl.addColorStop(1, 'rgba(70,240,255,0)');
+    g.globalAlpha = 0.55 + 0.35 * Math.sin(t * 6 + side);
+    g.fillStyle = gl; g.beginPath(); g.arc(cx, cy - R * 0.5, R * 0.34, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+  }
+  g.restore();
+  // --- 몸통 안쪽(원 안만): 강철 장갑 + 바이저 + 가슴 반응로 ---
+  g.save();
+  g.beginPath(); g.arc(0, 0, R - 0.5, 0, Math.PI * 2); g.clip();
+  const bg = g.createLinearGradient(-R, -R, R, R);
+  bg.addColorStop(0, '#6c86ad'); bg.addColorStop(0.45, '#33496b'); bg.addColorStop(1, '#141c2b');
+  g.fillStyle = bg; g.fillRect(-R, -R, R * 2, R * 2);
+  // 장갑 패널 선
+  g.strokeStyle = 'rgba(8,14,26,0.85)'; g.lineWidth = Math.max(1, R * 0.06); g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(-R, R * 0.02); g.lineTo(-R * 0.42, R * 0.02); g.lineTo(-R * 0.22, R * 0.3); g.lineTo(R * 0.22, R * 0.3); g.lineTo(R * 0.42, R * 0.02); g.lineTo(R, R * 0.02); g.stroke();
+  // 어깨 장갑 + 주황 포인트 줄무늬
+  g.fillStyle = '#ff7a1a';
+  g.fillRect(-R, R * 0.58, R * 2, R * 0.09);
+  g.fillStyle = '#e9eff9';
+  g.fillRect(-R * 0.09, -R, R * 0.18, R * 0.34); // 투구 가운데 능선
+  // 바이저(검은 띠) + 훑는 눈빛
+  const vy = -R * 0.5, vh = R * 0.34;
+  g.fillStyle = '#05080f';
+  g.beginPath();
+  if (g.roundRect) g.roundRect(-R * 0.72, vy, R * 1.44, vh, vh * 0.45); else g.rect(-R * 0.72, vy, R * 1.44, vh);
+  g.fill();
+  const ex = Math.sin(t * 1.6) * R * 0.34;
+  const eg = g.createRadialGradient(ex, vy + vh / 2, 0, ex, vy + vh / 2, R * 0.5);
+  eg.addColorStop(0, EYE_GLOW); eg.addColorStop(1, 'rgba(40,220,255,0)');
+  g.fillStyle = eg; g.fillRect(-R * 0.72, vy - R * 0.1, R * 1.44, vh + R * 0.2);
+  g.fillStyle = EYE;
+  g.fillRect(ex - R * 0.2, vy + vh * 0.3, R * 0.4, vh * 0.4); // 눈
+  g.fillStyle = '#ffffff';
+  g.fillRect(ex - R * 0.1, vy + vh * 0.42, R * 0.2, vh * 0.16);
+  // 가슴 반응로
+  const cy = R * 0.45, pulse = 1 + 0.12 * Math.sin(t * 5);
+  const rg = g.createRadialGradient(0, cy, 0, 0, cy, R * 0.42 * pulse);
+  rg.addColorStop(0, '#ffffff'); rg.addColorStop(0.35, EYE); rg.addColorStop(1, 'rgba(70,240,255,0)');
+  g.fillStyle = rg; g.beginPath(); g.arc(0, cy, R * 0.42 * pulse, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#0b1220'; g.lineWidth = Math.max(1, R * 0.07);
+  g.beginPath(); g.arc(0, cy, R * 0.22, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#c9d6ea'; // 리벳
+  for (const [rx, ry] of [[-0.7, -0.05], [0.7, -0.05], [-0.55, 0.78], [0.55, 0.78]]) { g.beginPath(); g.arc(rx * R, ry * R, R * 0.05, 0, Math.PI * 2); g.fill(); }
+  g.restore();
+}
+function drawRobotAuraG(g, R, t, awake) {
+  const seed = Math.floor(t * 12);
+  const rad = R * 2.0 * (1 + 0.06 * Math.sin(t * 3));
+  const ag = g.createRadialGradient(0, 0, R * 0.5, 0, 0, rad);
+  ag.addColorStop(0, awake ? 'rgba(255,190,90,0.3)' : 'rgba(90,230,255,0.3)'); ag.addColorStop(1, 'rgba(60,200,255,0)');
+  g.fillStyle = ag; g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.fill();
+  for (let i = 0; i < 3; i++) { // 몸 주위를 튀는 전기 불꽃
+    const a = t * 1.3 + (i * Math.PI * 2) / 3;
+    stormBolt(g, Math.cos(a) * R * 1.1, Math.sin(a) * R * 1.1, Math.cos(a + 0.3) * R * 1.8, Math.sin(a + 0.3) * R * 1.8, 3, R * 0.16, seed * 5 + i, '#e8fbff', awake ? 'rgba(255,160,50,0.9)' : 'rgba(60,210,255,0.9)', Math.max(1, R * 0.07));
+  }
+}
+function drawRobotAura(p) {
+  if (!p.alive) return;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  drawRobotAuraG(ctx, PLAYER_RADIUS, Date.now() / 1000, p.hyperLeft > 0);
+  ctx.restore();
+}
+// 기본공격(big=false): 지직거리는 청백색 번개 총알 / 궁극기(big=true): 굵고 눈부신 황금빛 번개 총알 (가지 번개 + 큰 광채)
+function drawRobotBolt(b, big) {
+  const ang = Math.atan2(b.vy || 0, b.vx || 1);
+  const r = b.radius;
+  const t = Date.now() / 1000;
+  const seed = Math.floor(t * 28) + (b.id || 0) * 7;
+  const L = r * (big ? 8 : 7);       // 꼬리 길이
+  const front = r * (big ? 1.8 : 1.8); // 앞쪽 끝 (판정 원 가장자리에 맞춰짐)
+  const core = big ? '#ffffff' : '#f1fdff';
+  const glow = big ? 'rgba(255,200,40,0.95)' : 'rgba(60,200,255,0.95)';
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(ang);
+  const hr = r * (big ? 3.6 : 2.8);
+  const hg = ctx.createRadialGradient(0, 0, 0, 0, 0, hr);
+  hg.addColorStop(0, big ? 'rgba(255,245,190,0.85)' : 'rgba(200,250,255,0.8)');
+  hg.addColorStop(1, big ? 'rgba(255,190,30,0)' : 'rgba(60,200,255,0)');
+  ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, 0, hr, 0, Math.PI * 2); ctx.fill();
+  stormBolt(ctx, -L, 0, front, 0, big ? 8 : 6, r * (big ? 1.0 : 0.85), seed, core, glow, Math.max(1.5, r * (big ? 0.62 : 0.5)));
+  if (big) { // 굵은 번개 옆으로 갈라지는 가지 번개 둘
+    stormBolt(ctx, -L * 0.55, 0, -L * 0.2, -r * 2.4, 3, r * 0.5, seed + 3, '#fff7c9', glow, Math.max(1, r * 0.3));
+    stormBolt(ctx, -L * 0.35, 0, -L * 0.05, r * 2.4, 3, r * 0.5, seed + 5, '#fff7c9', glow, Math.max(1, r * 0.3));
+  }
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(front * 0.35, 0, r * (big ? 0.95 : 0.8), 0, Math.PI * 2); ctx.fill(); // 번개 끝의 밝은 점
+  ctx.restore();
+}
+// 가젯: 날아가는 기계 팔 (뒤: 제트 불꽃 · 상완 · 관절 · 하완 · 앞: 움켜쥔 강철 주먹)
+function drawRobotArm(b) {
+  const ang = Math.atan2(b.vy || 0, b.vx || 1);
+  const r = b.radius;
+  const t = Date.now() / 1000;
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(ang);
+  // 제트 불꽃 꼬리
+  const fl = r * (4.2 + 0.8 * Math.sin(t * 40));
+  const fg = ctx.createLinearGradient(-r * 3.6 - fl, 0, -r * 3.6, 0);
+  fg.addColorStop(0, 'rgba(255,120,20,0)'); fg.addColorStop(0.6, 'rgba(255,170,50,0.75)'); fg.addColorStop(1, 'rgba(255,245,200,0.95)');
+  ctx.fillStyle = fg;
+  ctx.beginPath(); ctx.moveTo(-r * 3.6, -r * 0.6); ctx.lineTo(-r * 3.6 - fl, 0); ctx.lineTo(-r * 3.6, r * 0.6); ctx.closePath(); ctx.fill();
+  // 상완
+  const steel = (y0, y1) => { const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#d9e4f5'); g.addColorStop(0.5, '#7f93b2'); g.addColorStop(1, '#3a4a66'); return g; };
+  ctx.fillStyle = steel(-r * 0.75, r * 0.75);
+  ctx.fillRect(-r * 3.6, -r * 0.75, r * 1.9, r * 1.5);
+  ctx.strokeStyle = '#141c2b'; ctx.lineWidth = Math.max(1, r * 0.14);
+  ctx.strokeRect(-r * 3.6, -r * 0.75, r * 1.9, r * 1.5);
+  // 관절
+  ctx.fillStyle = '#1b2433'; ctx.beginPath(); ctx.arc(-r * 1.7, 0, r * 0.95, 0, Math.PI * 2); ctx.fill();
+  const jg = ctx.createRadialGradient(-r * 1.7, 0, 0, -r * 1.7, 0, r * 0.8);
+  jg.addColorStop(0, '#ffffff'); jg.addColorStop(0.4, '#46f0ff'); jg.addColorStop(1, 'rgba(70,240,255,0)');
+  ctx.fillStyle = jg; ctx.beginPath(); ctx.arc(-r * 1.7, 0, r * 0.8, 0, Math.PI * 2); ctx.fill();
+  // 하완 (앞으로 갈수록 굵어짐)
+  ctx.fillStyle = steel(-r * 1.0, r * 1.0);
+  ctx.beginPath(); ctx.moveTo(-r * 1.7, -r * 0.7); ctx.lineTo(r * 0.5, -r * 1.0); ctx.lineTo(r * 0.5, r * 1.0); ctx.lineTo(-r * 1.7, r * 0.7); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ff7a1a'; ctx.fillRect(-r * 0.5, -r * 0.95, r * 0.35, r * 1.9); // 주황 포인트
+  // 앞쪽 주먹: 손바닥 + 움켜쥔 손가락 세 개
+  ctx.fillStyle = steel(-r * 1.1, r * 1.1);
+  ctx.beginPath(); ctx.arc(r * 0.9, 0, r * 1.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#c9d6ea';
+  for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.arc(r * 1.25, k * r * 0.62, r * 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+}
+
 // ===== 캐릭터 스킨 외형 =====
 // 서버가 플레이어 정보에 skin(장착한 스킨 id)을 담아 보내므로, 상대방의 스킨도 모두에게 똑같이 보인다.
 // body: 몸통 색 (없으면 기본 색), draw: 바라보는 방향이 +x 가 되도록 회전된 좌표계에서 추가로 그리는 함수
@@ -9502,6 +9650,14 @@ const SKIN_LOOKS = {
     upright: true,
     drawFx(p) { drawStormAura(p); },
     draw(R, p) { drawStormWizard(ctx, R, Date.now() / 1000, !!(p && p.hyperLeft > 0)); }, // 하이퍼 차지 발동 중에는 각성 모습
+  },
+  su_robot: {
+    // 전투 로봇: 푸른 강철 장갑 + 훑는 청록 눈빛 + 가슴 반응로 + 양옆 팔 대포. 하이퍼 차지 발동 중에는 눈/반응로가 주황빛으로 바뀜
+    body: '#33496b',
+    avatarRing: '#46f0ff',
+    upright: true,
+    drawFx(p) { drawRobotAura(p); },
+    draw(R, p) { drawBattleRobot(ctx, R, Date.now() / 1000, !!(p && p.hyperLeft > 0)); },
   },
   minam_ninja: {
     body: '#2b2f3a',
@@ -15229,7 +15385,7 @@ function drawJiujitsuBlast(e) {
 function isAllyOwner(o) {
   return o.ownerId === myId || (myTeam && o.team === myTeam);
 }
-const SKIN_TEAM_BULLETS = { footKick: 1, fist: 1, fireFist: 1, stormOrb: 1, stormOrbHyper: 1, fireball: 1, iceShard: 1, poisonVial: 1, tire: 1, giftBox: 1, giftBoxHyper: 1, chip: 1, battery: 1, machine: 1, powTwo: 1, reflectLetter: 1, myeongbo: 1, redLight: 1 };
+const SKIN_TEAM_BULLETS = { footKick: 1, fist: 1, fireFist: 1, stormOrb: 1, stormOrbHyper: 1, fireball: 1, iceShard: 1, poisonVial: 1, tire: 1, giftBox: 1, giftBoxHyper: 1, chip: 1, battery: 1, machine: 1, powTwo: 1, reflectLetter: 1, myeongbo: 1, redLight: 1, robotBolt: 1, robotBigBolt: 1, robotArm: 1 };
 function drawTeamHalo(b) {
   const ally = isAllyOwner(b);
   ctx.save();
@@ -15295,6 +15451,9 @@ const SKIN_HIT_FIT = {
   fist: [1.25, 1.0],         // 시스템 주짓수 챔피언 주먹 (2타)
   fireFist: [1.0, 1.0],      // 시스템 주짓수 챔피언 불주먹 (3타)
   redLight: [1.7, 0.9],      // 짭새 경찰 빨간색 빛 (기본공격)
+  robotBolt: [1.8, 0.8],     // 수 전투 로봇 번개 총알 (기본공격)
+  robotBigBolt: [1.8, 0.9],  // 수 전투 로봇 거대 번개 총알 (궁극기)
+  robotArm: [1.7, 1.1],      // 수 전투 로봇 기계 팔 (가젯)
 };
 // 미지의 돌의 돌/조각: 빙글빙글 도는 울퉁불퉁한 회색 바위. 돌은 갈라지기 직전에 금이 환하게 빛남
 function drawStoneBullet(b) {
@@ -15641,6 +15800,7 @@ function drawRocketExplosion(e) {
 function drawBulletShape(b) {
   if (b.boomerang) drawBoomerangGlow(b); // 부메랑 궁극기의 후광/꼬리를 먼저 깔고, 그 위에 원래 모양(피에로/표창)을 그림
   if (b.lob) { drawSlipperBullet(b); return; } // 나이의 실내화 (포물선 투척)
+  if (b.visual === 'suBigBullet' || b.visual === 'suPierceBullet') b = { ...b, visual: 'rifleBullet' }; // 수의 궁극기/가젯 총알: 스킨이 없으면 기본 총알 모양 그대로
   if (b.visual === 'rocket' || b.visual === 'miniRocket' || b.visual === 'bigRocket') { drawRocketBullet(b); return; } // 차차: 기본공격/궁극기 로켓
   if (b.visual === 'footKick') { drawFootKickBullet(b); return; }
   if (b.visual === 'fist') { drawFistBullet(b, false); return; }
@@ -16181,6 +16341,9 @@ function drawBulletShape(b) {
     ctx.restore();
     return;
   }
+  if (b.visual === 'robotBolt') { drawRobotBolt(b, false); return; }
+  if (b.visual === 'robotBigBolt') { drawRobotBolt(b, true); return; }
+  if (b.visual === 'robotArm') { drawRobotArm(b); return; }
   if (b.visual === 'stormOrb') { drawStormOrb(b, false); return; }
   if (b.visual === 'stormOrbHyper') { drawStormOrb(b, true); return; }
   if (b.visual === 'legendBolt') { drawLegendBolt(b); return; }
