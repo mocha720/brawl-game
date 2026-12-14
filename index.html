@@ -3636,7 +3636,7 @@ function renderXmasShop() {
   const drawBox = document.getElementById('xmasDrawBox');
   const tiers = (x.drawTiers || []).map((t) => `${t.name} ${t.min}~${t.max} (${t.chance}%)`).join(' · ');
   drawBox.innerHTML = `<div class="xmas-ticket-line">🎟️ 눈꽃 뽑기권 ${Number(x.tickets || 0).toLocaleString()}장</div>
-    <button id="xmasDrawBtn" class="btn" ${x.tickets > 0 ? '' : 'disabled'}>${x.tickets > 0 ? '🎁 눈꽃 뽑기! (🎄 100~1,000개)' : 'AI 쏘우다운 1등 3장 · 2등 2장 · 3등 1장!'}</button>
+    <button id="xmasDrawBtn" class="btn" ${x.tickets > 0 ? '' : 'disabled'}>${x.tickets > 0 ? '🎁 눈꽃 뽑기! (🎄 100~1,000개)' : '쏘우다운 1등 3장 · 2등 2장 · 3등 1장!'}</button>
     <div class="xmas-odds">${escapeHtml(tiers)}</div>`;
   document.getElementById('xmasDrawBtn').addEventListener('click', (e) => {
     const btn = e.currentTarget;
@@ -20446,43 +20446,6 @@ function drawDrinkBadge(p) { // 머리 옆에 가지고 있는 드링크 수
   ctx.fillStyle = '#7ff5d9'; ctx.fillText(txt, x + 5, y);
   ctx.restore();
 }
-function drawShowdownMinimap() { // 화면 모서리의 작은 지도: 내 위치(파랑), 살아 있는 상대(빨강, 보일 때만), 상자(노랑), 드링크(청록)
-  if (!isBigMap() || !joined) return;
-  const mw = Math.min(150, canvas.width * 0.28), mh = mw * (ARENA_HEIGHT / ARENA_WIDTH);
-  const mx = canvas.width - mw - 10, my = 56;
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 0.85;
-  ctx.fillStyle = 'rgba(8,10,28,0.7)'; ctx.fillRect(mx, my, mw, mh);
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.5; ctx.strokeRect(mx, my, mw, mh);
-  const X = (x) => mx + (x / ARENA_WIDTH) * mw, Y = (y) => my + (y / ARENA_HEIGHT) * mh;
-  ctx.fillStyle = 'rgba(130,140,190,0.55)';
-  for (const w of WALLS) { if (w.isWater) continue; ctx.fillRect(X(w.x), Y(w.y), Math.max(1, (w.width / ARENA_WIDTH) * mw), Math.max(1, (w.height / ARENA_HEIGHT) * mh)); }
-  const pInset = poisonInsetNow(); // 독구름: 안전 구역 밖을 초록으로 칠하고 안전 구역 경계를 표시
-  if (pInset > 0.5) {
-    const sx = X(pInset), sy = Y(pInset), sw = ((ARENA_WIDTH - pInset * 2) / ARENA_WIDTH) * mw, sh = ((ARENA_HEIGHT - pInset * 2) / ARENA_HEIGHT) * mh;
-    ctx.fillStyle = 'rgba(70, 220, 100, 0.45)';
-    ctx.beginPath(); ctx.rect(mx, my, mw, mh); ctx.rect(sx, sy, sw, sh); ctx.fill('evenodd');
-    ctx.strokeStyle = 'rgba(190, 255, 150, 0.95)'; ctx.lineWidth = 1.5; ctx.strokeRect(sx, sy, sw, sh);
-  }
-  ctx.fillStyle = '#f1c40f';
-  for (const t of (latestState.turrets || [])) if (t.isBox) ctx.fillRect(X(t.x) - 1.5, Y(t.y) - 1.5, 3, 3);
-  ctx.fillStyle = '#5ff2d0';
-  for (const d of drinkList) ctx.fillRect(X(d.x) - 1, Y(d.y) - 1, 2, 2);
-  const ps = latestState.players || {};
-  for (const pid in ps) {
-    const q = ps[pid];
-    if (!q.alive || q.isCompanion || typeof q.x !== 'number') continue;
-    ctx.fillStyle = pid === myId ? '#5dade2' : '#ec7063';
-    ctx.beginPath(); ctx.arc(X(q.x), Y(q.y), pid === myId ? 3.5 : 3, 0, Math.PI * 2); ctx.fill();
-  }
-  // 지금 화면이 비추는 구역
-  const vw = canvas.width / cameraScale, vh = canvas.height / cameraScale / TILT;
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1;
-  ctx.strokeRect(X(Math.max(0, camera.x)), Y(Math.max(0, camera.y / TILT)), Math.min(mw, (vw / ARENA_WIDTH) * mw), Math.min(mh, (vh / ARENA_HEIGHT) * mh));
-  ctx.restore();
-}
-
 function render() {
   updateRenderPositions();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -20588,7 +20551,6 @@ function render() {
   else drawAimRangeIndicator();
 
   ctx.restore();
-  drawShowdownMinimap();
 }
 
 // 모카의 점프 궁극기를 장전한 동안(PC/모바일 공통): 조준 방향/거리에 따른 착지 지점과 피해 범위를 보여준다.
