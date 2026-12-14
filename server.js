@@ -1910,7 +1910,7 @@ const CHARACTERS = {
       speed: 750,
       radius: 10,          // 총알 크기 축소 (기존 16)
       lifetime: 0.93,      // 사거리 ≈ 700px
-      visual: 'rifleBullet',
+      visual: 'suBigBullet', // 기본 모양은 기본공격과 같은 총알(rifleBullet). 스킨이 궁극기 총알만 따로 바꿀 수 있게 이름을 구분함
     },
     gadget: {
       name: '관통탄',
@@ -1922,7 +1922,7 @@ const CHARACTERS = {
       speed: 1000,
       radius: 8,
       lifetime: 0.85,      // 사거리 ≈ 850px
-      visual: 'rifleBullet',
+      visual: 'suPierceBullet', // 기본 모양은 기본공격과 같은 총알(rifleBullet). 스킨이 가젯 총알만 따로 바꿀 수 있게 이름을 구분함
     },
     // 하이퍼 차지: 기본공격을 적중시켜 게이지를 채우고, 가득 차면 발동한다. 발동 중 이동속도 +10%, 공격력 +25%, 받는 피해 -5%, 기본공격/궁극기 총알 크기 +10%, 탄속 +10% (사거리는 그대로)
     hyper: {
@@ -3108,6 +3108,15 @@ const SKINS = {
     desc: '번개를 부리는 전설의 마법사 지기! 푸른 로브에 뾰족 모자, 지직거리는 번개 지팡이를 들었어요. 기본공격은 전기 덩어리가 날아가고, 궁극기는 정해진 자리마다 하늘에서 번개가 내리꽂혀요. 하이퍼 차지가 발동되면 온몸이 하얗게 빛나는 각성 모습으로 변하고 번개도 훨씬 강렬해져요. (외형만 바뀌고 성능은 그대로예요)',
     visuals: { orb: 'stormOrb', lightning: 'stormStrike' }, // 기본공격 = 전기 덩어리, 궁극기 = 지정된 위치에 내리꽂는 번개
     hyperVisuals: { orb: 'stormOrbHyper', lightning: 'stormStrikeHyper' }, // 하이퍼 차지 발동(각성) 중에는 더 크고 강렬한 모양으로 바뀜
+  },
+  su_robot: {
+    id: 'su_robot',
+    characterId: 'su',
+    name: '전투 로봇',
+    price: SKIN_PRICE,
+    desc: '멋진 전투 로봇으로 변신! 기본공격은 번개 총알이 나가고, 가젯은 기계의 팔이 발사되고, 궁극기는 훨씬 강력해 보이는 거대한 번개 총알이 나가요. (외형만 바뀌고 성능은 그대로예요)',
+    // rifleBullet(기본공격)을 번개 총알로, suPierceBullet(가젯)을 날아가는 기계 팔로, suBigBullet(궁극기)을 거대한 번개 총알로 바꿈. 피해/속도/사거리/크기는 그대로
+    visuals: { rifleBullet: 'robotBolt', suPierceBullet: 'robotArm', suBigBullet: 'robotBigBolt' },
   },
   minam_ninja: {
     id: 'minam_ninja',
