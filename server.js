@@ -1890,9 +1890,9 @@ const CHARACTERS = {
       handOffset: 7,       // 양팔이 가운데로 모이게 (기존 13)
       convergeDist: 300,   // 양손 총알이 이 거리(px)에서 조준선 한가운데로 모이도록 살짝 안쪽으로 발사
       damage: 500,         // 총알 1개당 (1레벨 기준)
-      speed: 640,          // 탄속 조금 느리게 (기존 800 -> 640, 20% 감소)
+      speed: 448,          // 탄속 30% 감소 (640 -> 448)
       radius: 4,           // 총알 크기 축소 (기존 6)
-      lifetime: 0.94,      // 사거리 ≈ 600px (탄속이 느려진 만큼 수명을 늘려 사거리는 그대로 유지)
+      lifetime: 1.343,     // 사거리 ≈ 600px (탄속이 느려진 만큼 수명을 늘려 사거리는 그대로 유지)
       visual: 'rifleBullet',
       noOverlap: true,               // 연사가 끝나기 전에는 다음 연사를 시작할 수 없음
       noReloadWhileAttacking: true,  // 연사 중에는 재장전 정지
@@ -2971,7 +2971,7 @@ function peperoView(u) {
 // 끝내려면: enabled 를 false 로 바꾸거나 endsAt 을 바꾸고 재배포. 가격/품목은 아래 표만 고치면 된다. (id 는 한 번 정하면 바꾸지 말 것)
 const XMAS_EVENT = { id: 'xmas_2026', enabled: true, endsAt: new Date('2026-12-31T23:59:59+09:00').getTime() };
 const XMAS_DAILY_SNOW = 200; // 하루에 받는 눈꽃 (12/12~12/31 매일 받으면 총 4,000개. 히든 스킨 3종(각 2,500)을 다 사려면 AI 쏘우다운 뽑기권 등으로 눈꽃을 더 모아야 함)
-// 🎟️ AI 쏘우다운 순위별 눈꽃 뽑기권 (1등/2등/3등). 바꾸려면 이 표만 고치면 된다.
+// 🎟️ 쏘우다운(AI전·사람전 공통) 순위별 눈꽃 뽑기권 (1등/2등/3등). 바꾸려면 이 표만 고치면 된다.
 const SHOWDOWN_SNOW_TICKETS = [3, 2, 1];
 const XMAS_ITEMS = [
   { id: 'xmas_item_merry', kind: 'title', refId: 'xmas_merry', price: 500 },
@@ -2983,7 +2983,7 @@ const XMAS_ITEMS = [
 ];
 function xmasActive() { return !!XMAS_EVENT.enabled && (!XMAS_EVENT.endsAt || Date.now() < XMAS_EVENT.endsAt); }
 function xmasDayKey() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); } // 한국 시간 기준 오늘 날짜 (YYYY-MM-DD)
-// 🎟️ 눈꽃 뽑기: AI 쏘우다운에서 1등 3장/2등 2장/3등 1장의 뽑기권을 받고, 상점에서 뽑으면 눈꽃 100~1000개가 나온다 (이벤트 기간 중에만).
+// 🎟️ 눈꽃 뽑기: 쏘우다운(AI전·사람전)에서 1등 3장/2등 2장/3등 1장의 뽑기권을 받고, 상점에서 뽑으면 눈꽃 100~1000개가 나온다 (이벤트 기간 중에만).
 // 등급/확률/범위는 이 표만 고치면 된다. 눈꽃은 min~max 사이에서 10 단위로 뽑힘. 기대값은 한 번에 평균 약 300개. 결과는 항상 서버가 정한다.
 const SNOW_DRAW_TIERS = [
   { id: 'common',    name: '일반', min: 100, max: 200,  weight: 50 },
@@ -3018,7 +3018,7 @@ function xmasView(u) {
     snow: u.snow || 0,
     dailyAmount: XMAS_DAILY_SNOW,
     claimedToday: u.snowClaimDay === xmasDayKey(),
-    tickets: u.snowTickets || 0, // 🎟️ 눈꽃 뽑기권 (AI 쏘우다운 1~3등)
+    tickets: u.snowTickets || 0, // 🎟️ 눈꽃 뽑기권 (쏘우다운 1~3등)
     drawTiers: SNOW_DRAW_TIERS_PUBLIC,
     endsAt: XMAS_EVENT.endsAt || null,
     items: XMAS_ITEMS.map((it) => xmasItemInfo(it, u)),
@@ -3634,7 +3634,7 @@ const ANNOUNCEMENTS = [
       '메인 화면의 🎄 크리스마스 이벤트 상점에서 하루에 한 번 🎄 눈꽃 200개를 받을 수 있어요. (12월 31일까지)',
       '눈꽃으로 크리스마스 한정 칭호 「메리 크리스마스」「눈꽃 수집가」와 히든 등급 변기통 스킨 「쿠키 왕자」를 살 수 있어요.',
       '「쿠키 왕자」: 기본공격은 쿠키로 만든 크리스마스 트리를 휘두르고, 궁극기 돌진은 크리스마스 연출로 바뀌어요. 하이퍼 차지가 발동되면 화난 표정이 돼요. (외형만 바뀌고 성능은 그대로, 변기통을 잠금해제해야 살 수 있어요)',
-      '🎟️ AI 쏘우다운에서 1등을 하면 눈꽃 뽑기권 3장, 2등은 2장, 3등은 1장을 받아요! 상점에서 뽑으면 🎄 눈꽃 100~1,000개가 나와요.',
+      '🎟️ 쏘우다운(AI전·사람전)에서 1등을 하면 눈꽃 뽑기권 3장, 2등은 2장, 3등은 1장을 받아요! 상점에서 뽑으면 🎄 눈꽃 100~1,000개가 나와요.',
       '이벤트가 끝나도 구매한 칭호와 스킨은 계속 쓸 수 있어요.',
     ],
   },
@@ -6891,7 +6891,7 @@ function registerAuthHandlers(socket) {
         console.log(`[눈꽃 뽑기] ${socket.data.displayName}: ${roll.tierName} 🎄${roll.snow}`);
         return ack({ ok: true, snow: roll.snow, tier: roll.tier, tierName: roll.tierName, message: `🎄 눈꽃 ${roll.snow.toLocaleString()}개를 뽑았어요!`, profile: publicProfile(r.user) });
       }
-      ack({ ok: false, message: r.reason === 'noTicket' ? '눈꽃 뽑기권이 없어요. AI 쏘우다운에서 3등 안에 들면 받을 수 있어요!' : '뽑기에 실패했습니다.', profile: r.user ? publicProfile(r.user) : undefined });
+      ack({ ok: false, message: r.reason === 'noTicket' ? '눈꽃 뽑기권이 없어요. 쏘우다운에서 3등 안에 들면 받을 수 있어요!' : '뽑기에 실패했습니다.', profile: r.user ? publicProfile(r.user) : undefined });
     } catch (e) {
       console.error('xmasDraw 오류', e);
       ack({ ok: false, message: '서버 오류가 발생했습니다.' });
@@ -10427,7 +10427,7 @@ function finalizeShowdownPlayer(match, p, rank) {
     reason: 'showdownEnd', showdown: true, rank, total: Object.values(match.players).filter((q) => !q.isCompanion && !q.minion).length,
     winnerTeam: rank === 1 ? p.team : null, teamScore: match.teamScore, kills: p.score || 0, trophyDelta: match.ai ? 0 : trophyDelta,
     coinReward: match.ai && rank === 1 ? diff.coinReward : 0, ai: !!match.ai, aiDifficultyName: diff ? diff.name : undefined, aiTrophyReward: match.ai && rank === 1 ? diff.trophyReward : 0,
-    snowTicket: (match.ai && xmasActive()) ? (SHOWDOWN_SNOW_TICKETS[rank - 1] || 0) : 0, // 🎟️ 눈꽃 뽑기권 획득 장수 안내 (1등은 settleAiMatch, 2~3등은 grantShowdownPlaceTickets 가 지급)
+    snowTicket: xmasActive() ? (SHOWDOWN_SNOW_TICKETS[rank - 1] || 0) : 0, // 🎟️ 눈꽃 뽑기권 획득 장수 안내 (AI전: settleAiMatch/grantShowdownPlaceTickets, 사람전: settleShowdownPlayer 가 지급)
   };
   const s = io.sockets.sockets.get(p.id);
   if (s) { s.emit('matchOver', payload); s.leave(match.id); }
@@ -10448,7 +10448,12 @@ async function settleShowdownPlayer(match, p, rank, trophyDelta) {
     const newStreak = won ? previousStreak + 1 : (rank >= 4 ? 0 : null); // 1등: 연승 +1 / 4~5등: 연승 0 / 2~3등: 연승 유지
     await db.addMissionProgress(key, missionDay(), missionIncrements(won, match.mode, p.score || 0));
     await db.addRepeatProgress(key, repeatIncrements(won, match.mode, p.score || 0));
-    const user = await db.addResult(key, 0, won, p.characterId, trophyDelta, newStreak);
+    let user = await db.addResult(key, 0, won, p.characterId, trophyDelta, newStreak);
+    const tickets = SHOWDOWN_SNOW_TICKETS[rank - 1] || 0;
+    if (tickets > 0 && xmasActive()) { // 🎟️ 사람과 하는 쏘우다운 1~3등: 눈꽃 뽑기권 (프로필 갱신보다 먼저 지급)
+      const withTicket = await db.addSnowTicket(key, tickets);
+      if (withTicket) user = withTicket;
+    }
     const s = io.sockets.sockets.get(p.id);
     if (s && user) {
       s.data.unlocked = new Set(effectiveUnlocked(user));
