@@ -79,6 +79,7 @@
     border: 2px dashed rgba(255, 255, 255, 0.55);
     pointer-events: none;
   }
+  #rightStick.no-cancel::before { display: none; } /* 투척수: 공격 취소 구역(점선 원) 없음 */
   #rightStick.cancel { background: rgba(255, 70, 70, 0.22); border-color: rgba(255, 90, 90, 0.85); }
   #rightStick.cancel::before { border-color: rgba(255, 120, 120, 0.95); background: rgba(255, 70, 70, 0.25); }
   #rightStick.cancel .stick-nub { background: rgba(255, 120, 120, 0.85); }
@@ -1870,7 +1871,7 @@
 <canvas id="gameCanvas"></canvas>
 <div id="deathOverlay"><div class="death-skull">💀</div><div class="death-text" id="deathText"></div><div class="death-sub" id="deathSub">곧 다시 돌아와요</div><div class="spectate-bar" id="spectateBar"><button id="spectatePrev" type="button">◀</button><span id="spectateInfo"></span><button id="spectateNext" type="button">▶</button></div><div class="spectate-hint" id="spectateHint">Tab / ← → 로 다른 팀원 보기</div></div>
 <div id="hint">WASD / 방향키: 이동 &nbsp;|&nbsp; 마우스: 조준 &nbsp;|&nbsp; 좌클릭: 기본 공격(탄창 3발) &nbsp;|&nbsp; 우클릭 누른 채 좌클릭: 오토에임 &nbsp;|&nbsp; E 또는 궁극기 버튼: 궁극기 장전 후 클릭으로 조준 발사</div>
-<div id="mobileHint">왼쪽 스틱: 이동 &nbsp;|&nbsp; 오른쪽 스틱: 당겨서 조준, 손을 떼면 발사 &nbsp;|&nbsp; 조준 스틱 짧게 탭: 오토에임 &nbsp;|&nbsp; 🤡 버튼: 궁극기</div>
+<div id="mobileHint">왼쪽 화면을 누르면 이동 스틱이 생겨요 &nbsp;|&nbsp; 오른쪽 스틱: 당겨서 조준, 손을 떼면 발사 &nbsp;|&nbsp; 조준 스틱 짧게 탭: 오토에임 &nbsp;|&nbsp; 🤡 버튼: 궁극기</div>
 
 <!-- 모바일 전용 가상 조이스틱: 왼쪽=이동, 오른쪽=조준+발사 -->
 <div id="leftStick" class="stick-base"><div class="stick-nub" id="leftNub"></div></div>
@@ -2280,8 +2281,8 @@ const CHARACTERS = [
     name: '맥심',
     color: '#e8590c',
     maxHp: 4500,
-    basic: { name: '삼각 폭탄 투척', damage: 1200, desc: '[투척수] 폭탄을 멀리(최대 700px) 포물선으로 던져요. 벽을 넘어가고, 착지 지점에 폭탄 3개가 정삼각형 모양으로 설치돼요. 폭탄은 0.75초 뒤에 터지며 개당 1200 피해를 주고, 적이 닿으면 즉시 터져요.' },
-    ultimate: { name: '추격 폭탄', desc: '조준 불필요, 적을 자동으로 쫓아가는 폭탄(체력 4500)을 설치해요. 적에게 닿아 터지면 즉시 2500 피해를 줘요. 10초가 지나면 사라지고, 적이 부수면 터지지 않아요.' },
+    basic: { name: '삼각 폭탄 투척', damage: 1200, desc: '[투척수] 폭탄을 멀리(최대 700px) 포물선으로 던져요. 벽을 넘어가고, 착지 지점에 폭탄 3개가 정삼각형 모양으로 설치돼요. 폭탄은 착지 2.5초 뒤에 터지며 개당 1200 피해를 주고, 적이 닿으면 즉시 터져요.' },
+    ultimate: { name: '추격 폭탄', desc: '조준 불필요, 적을 자동으로 쫓아가는 폭탄(체력 4500)을 설치해요. 적에게 닿아 터지면 즉시 2500 피해를 주고, 궁극기 게이지가 곧바로 30% 차요. 10초가 지나면 사라지고, 적이 부수면 터지지 않아요.' },
     gadget: { name: '자폭 신호', desc: '즉시 발동, 1초 동안 받는 피해 50% 감소. 1초 뒤 폭발해서 주변 적에게 1500 피해를 주고 밀쳐내요.' },
   },
   {
@@ -2598,9 +2599,7 @@ function setupStick(baseId, nubId, onMove, onEnd, onStart, follow) {
     }
   }
 
-  base.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    const t = e.changedTouches[0];
+  function startTouch(t) {
     activeTouchId = t.identifier;
     base.classList.add('dragging');
     if (follow) {
@@ -2609,15 +2608,38 @@ function setupStick(baseId, nubId, onMove, onEnd, onStart, follow) {
       base.style.transform = '';
       const r = base.getBoundingClientRect();
       homeRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+      // 떠 있는 조이스틱: 손가락이 닿은 자리로 스틱이 곧바로 옮겨와서 따라다님 (화면 왼쪽 절반 안에서만)
+      const half = r.width / 2;
+      const newL = Math.min(Math.max(4, window.innerWidth * 0.5 - half), Math.max(4, t.clientX - half));
+      const newT = Math.min(Math.max(4, window.innerHeight - r.height - 4), Math.max(4, t.clientY - half));
+      offX = newL - homeRect.left;
+      offY = newT - homeRect.top;
+      base.style.transform = `translate(${offX}px, ${offY}px)`;
     }
     if (onStart) onStart();
     handleMove(t.clientX, t.clientY);
-  }, { passive: false });
-
-  base.addEventListener('touchmove', (e) => {
+  }
+  base.addEventListener('touchstart', (e) => {
     e.preventDefault();
+    if (activeTouchId !== null) return;
+    startTouch(e.changedTouches[0]);
+  }, { passive: false });
+  if (follow) {
+    // 게임 화면(캔버스)의 왼쪽 절반을 누르면 어디든 이동 스틱이 생김
+    document.addEventListener('touchstart', (e) => {
+      if (e.target !== canvas || activeTouchId !== null) return;
+      for (const t of e.changedTouches) {
+        if (t.clientX < window.innerWidth * 0.5) { e.preventDefault(); startTouch(t); return; }
+      }
+    }, { passive: false });
+  }
+
+  // 이동 스틱은 캔버스에서 시작한 터치도 따라가야 하므로 window 에서 move/end 를 받음 (조준 스틱은 기존처럼 스틱 위에서만)
+  const moveTarget = follow ? window : base;
+  moveTarget.addEventListener('touchmove', (e) => {
     for (const t of e.changedTouches) {
       if (t.identifier === activeTouchId) {
+        e.preventDefault();
         handleMove(t.clientX, t.clientY);
       }
     }
@@ -2633,8 +2655,8 @@ function setupStick(baseId, nubId, onMove, onEnd, onStart, follow) {
       }
     }
   }
-  base.addEventListener('touchend', onTouchEnd, { passive: false });
-  base.addEventListener('touchcancel', onTouchEnd, { passive: false });
+  moveTarget.addEventListener('touchend', onTouchEnd, { passive: false });
+  moveTarget.addEventListener('touchcancel', onTouchEnd, { passive: false });
 }
 
 setupStick('leftStick', 'leftNub',
@@ -2667,7 +2689,13 @@ const STICK_TAP_MS = 450;    // 이 시간 안에 (많이 움직이지 않고) �
 const STICK_DRAG_PX = 14;    // 처음 터치한 지점에서 이만큼 움직이면 드래그 → 수동 조준
 const STICK_CANCEL_NORM = 0.25; // 조준하려고 끌었다가 손가락을 스틱 중심 쪽(스틱 반경의 25% 안)으로 되돌리면 '공격 취소' 구역
 let rightStickCancel = false;   // 지금 손가락이 공격 취소 구역 안에 있는가 (이 상태로 떼면 발사하지 않음)
+// 투척수(에크헤/나이/맥심)는 조이스틱을 가운데로 모아도 공격이 취소되지 않음 (가까운 곳에 던질 수 있게)
+function myCharIsThrower() {
+  const m = latestState && latestState.players && latestState.players[myId];
+  return !!m && CHARACTER_ROLES[m.characterId] === 'thrower';
+}
 function setRightStickCancel(on) {
+  if (on && myCharIsThrower()) on = false;
   if (rightStickCancel === on) return;
   rightStickCancel = on;
   const el = document.getElementById('rightStick');
@@ -2741,6 +2769,8 @@ setupStick('rightStick', 'rightNub',
   },
   () => {
     resetRightStickTap();
+    const rs = document.getElementById('rightStick');
+    if (rs) rs.classList.toggle('no-cancel', myCharIsThrower());
     rightStickDownAt = Date.now();
     rightStickDragged = false; // 이전 터치의 상태가 남아 있어도 새 터치는 항상 '탭 후보'로 시작
     setRightStickCancel(false);
