@@ -1862,7 +1862,7 @@ const CHARACTERS = {
       explodeRadius: 100,  // 폭발 반경(px)
       moveSpeed: 210,      // 이동속도(px/초)
       chaseRange: 700,     // 이 거리 안의 적을 추격
-      radius: 20,
+      radius: 13,          // 몸통 크기(px) - 기존 20에서 약 35% 감소 (그리는 크기/피격 판정 모두 이 값을 씀)
       duration: 10,        // 폭탄이 남아있는 시간(초). 시간이 다 되면 터지지 않고 사라짐
       hitUltCharge: 30,    // 추격 폭탄이 적에게 맞으면 곧바로 채워지는 궁극기 게이지(%)
     },
@@ -10202,6 +10202,113 @@ function spawnKamikazeBomb(match, p, spec) {
   }
 }
 
+// ===== 추격 폭탄 길찾기: 벽/물에 막히면 돌아서 간다 =====
+const KAMI_CELL = 14; // 길찾기 격자 한 칸의 크기(px)
+// (x0,y0) -> (x1,y1) 직선 위에 반지름 r 짜리 몸이 부딪히는 벽이 없는지
+function kamiLineClear(walls, x0, y0, x1, y1, r) {
+  const d = Math.hypot(x1 - x0, y1 - y0);
+  const n = Math.max(1, Math.ceil(d / 7));
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    if (collidesWithWalls(walls, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r)) return false;
+  }
+  return true;
+}
+// 격자 A* 길찾기: 폭탄이 (tx,ty) 의 stopDist 안까지 갈 수 있는 경로를 칸 중심 좌표 배열로 돌려준다 (못 찾으면 null)
+function kamiFindPath(match, c, tx, ty, stopDist) {
+  const cs = KAMI_CELL, r = c.radius;
+  const cols = Math.ceil(ARENA_WIDTH / cs), rows = Math.ceil(ARENA_HEIGHT / cs);
+  const clampI = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const px = (cx) => Math.min(ARENA_WIDTH - r, Math.max(r, (cx + 0.5) * cs));
+  const py = (cy) => Math.min(ARENA_HEIGHT - r, Math.max(r, (cy + 0.5) * cs));
+  const memo = new Map();
+  const blocked = (cx, cy) => {
+    const k = cy * cols + cx;
+    let v = memo.get(k);
+    if (v === undefined) { v = collidesWithWalls(match.walls, px(cx), py(cy), r); memo.set(k, v); }
+    return v;
+  };
+  const sx = clampI(Math.floor(c.x / cs), 0, cols - 1), sy = clampI(Math.floor(c.y / cs), 0, rows - 1);
+  const goalDist = Math.max(0, stopDist) + cs;
+  const N = cols * rows;
+  const g = new Float32Array(N).fill(Infinity);
+  const parent = new Int32Array(N).fill(-1);
+  const closed = new Uint8Array(N);
+  const heap = []; // [f, index] 최소 힙
+  const push = (f, i) => {
+    heap.push([f, i]);
+    let k = heap.length - 1;
+    while (k > 0) { const up = (k - 1) >> 1; if (heap[up][0] <= heap[k][0]) break; [heap[up], heap[k]] = [heap[k], heap[up]]; k = up; }
+  };
+  const pop = () => {
+    const top = heap[0], last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      let k = 0;
+      for (;;) {
+        const l = k * 2 + 1, rr = l + 1; let m = k;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (rr < heap.length && heap[rr][0] < heap[m][0]) m = rr;
+        if (m === k) break;
+        [heap[m], heap[k]] = [heap[k], heap[m]]; k = m;
+      }
+    }
+    return top;
+  };
+  const h = (cx, cy) => Math.hypot(px(cx) - tx, py(cy) - ty);
+  const start = sy * cols + sx;
+  g[start] = 0;
+  push(h(sx, sy), start);
+  const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+  let goal = -1, expanded = 0;
+  while (heap.length && expanded < 6000) {
+    const [, idx] = pop();
+    if (closed[idx]) continue;
+    closed[idx] = 1; expanded++;
+    const cx = idx % cols, cy = (idx / cols) | 0;
+    if (idx !== start && Math.hypot(px(cx) - tx, py(cy) - ty) <= goalDist) { goal = idx; break; }
+    for (const [dx, dy, cost] of DIRS) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+      if (blocked(nx, ny)) continue;
+      if (dx !== 0 && dy !== 0 && (blocked(cx + dx, cy) || blocked(cx, cy + dy))) continue; // 모서리를 깎아서 지나가지 않음
+      const ni = ny * cols + nx;
+      if (closed[ni]) continue;
+      const ng = g[idx] + cost * cs;
+      if (ng < g[ni]) { g[ni] = ng; parent[ni] = idx; push(ng + h(nx, ny), ni); }
+    }
+  }
+  if (goal < 0) return null;
+  const path = [];
+  for (let i = goal; i !== -1 && i !== start; i = parent[i]) path.push({ x: px(i % cols), y: py((i / cols) | 0) });
+  return path.reverse();
+}
+// 추격 폭탄이 (tx,ty) 쪽으로 이동: 직선이 뚫려 있으면 곧장, 벽에 막혀 있으면 길을 찾아 돌아서 감
+function kamiMoveToward(match, c, tx, ty, dt, stopDist) {
+  const dist = Math.hypot(tx - c.x, ty - c.y);
+  if (dist <= stopDist) return;
+  let gx = tx, gy = ty, direct = true;
+  if (!kamiLineClear(match.walls, c.x, c.y, tx, ty, c.radius)) {
+    direct = false;
+    const now = Date.now();
+    if (!c.path || !c.pathAt || now >= c.pathAt) { // 0.3초마다 다시 길을 찾음 (적/벽이 바뀌어도 따라감)
+      c.path = kamiFindPath(match, c, tx, ty, stopDist);
+      c.pathIdx = 0;
+      c.pathAt = now + 300;
+    }
+    if (c.path && c.path.length) {
+      while (c.pathIdx < c.path.length - 1 && Math.hypot(c.path[c.pathIdx].x - c.x, c.path[c.pathIdx].y - c.y) < KAMI_CELL * 0.6) c.pathIdx++;
+      for (let j = Math.min(c.path.length - 1, c.pathIdx + 8); j > c.pathIdx; j--) { // 앞쪽 길목이 직선으로 뚫려 있으면 지름길로
+        if (kamiLineClear(match.walls, c.x, c.y, c.path[j].x, c.path[j].y, c.radius)) { c.pathIdx = j; break; }
+      }
+      gx = c.path[c.pathIdx].x; gy = c.path[c.pathIdx].y;
+    } else direct = true; // 길을 못 찾으면 기존처럼 곧장 (벽을 따라 미끄러짐)
+  } else c.path = null;
+  const gd = Math.hypot(gx - c.x, gy - c.y) || 1;
+  const step = Math.min(c.moveSpeed * dt, direct ? Math.max(0, dist - stopDist + 1) : gd);
+  moveChicken(match, c, (gx - c.x) / gd, (gy - c.y) / gd, step);
+}
+
 function updateKamikazeBomb(match, c, dt) {
   const owner = match.players[c.ownerId];
   let target = null, targetRadius = 0, nearest = Infinity;
@@ -10226,10 +10333,7 @@ function updateKamikazeBomb(match, c, dt) {
     const dx = target.x - c.x, dy = target.y - c.y;
     const dist = Math.hypot(dx, dy) || 1;
     const reach = c.radius + targetRadius + 2;
-    if (dist > reach) {
-      const step = Math.min(c.moveSpeed * dt, dist - reach + 1);
-      moveChicken(match, c, dx / dist, dy / dist, step);
-    }
+    if (dist > reach) kamiMoveToward(match, c, target.x, target.y, dt, reach); // 벽에 막히면 돌아서 감
     if (Math.hypot(target.x - c.x, target.y - c.y) <= reach) {
       c.hp = 0; // 닿았으니 폭발하고 사라짐
       explodeAt(match, { x: c.x, y: c.y, radius: c.explodeRadius, damage: c.damage, ownerId: c.ownerId, team: c.team, chargeScale: 0, ultHitCharge: c.hitUltCharge, visual: 'maximBlast', effectLife: 0.8, excludeChickenId: c.id });
@@ -10237,7 +10341,7 @@ function updateKamikazeBomb(match, c, dt) {
   } else if (owner && owner.alive) {
     const dx = owner.x - c.x, dy = owner.y - c.y;
     const dist = Math.hypot(dx, dy) || 1;
-    if (dist > 90) moveChicken(match, c, dx / dist, dy / dist, Math.min(c.moveSpeed * dt, dist - 90));
+    if (dist > 90) kamiMoveToward(match, c, owner.x, owner.y, dt, 90); // 주인에게 돌아올 때도 벽을 돌아서
   }
 }
 
