@@ -1831,6 +1831,7 @@ const CHARACTERS = {
     name: '맥심',
     moveSpeedTier: 'normal',
     maxHp: 4500, // 1레벨 기준
+    ultimateChargePerHit: 42.5, // 궁극기 충전 속도 2.5배 (기본값 17 x 2.5). 폭탄 3개를 다 맞히면 기본공격 1번만큼 충전
     basic: {
       name: '삼각 폭탄 투척',
       type: 'lob',         // 포물선 투척: 사거리가 길고 벽/적에 막히지 않음. 착지하면 폭발 대신 지뢰 폭탄 3개가 정삼각형 꼭짓점 모양으로 깔림
@@ -1847,7 +1848,7 @@ const CHARACTERS = {
       mine: {
         count: 3,          // 폭탄 개수 (정삼각형의 꼭짓점)
         triRadius: 42,     // 착지 지점에서 각 폭탄까지의 거리(px)
-        fuse: 0.75,        // 설치된 뒤 터질 때까지 걸리는 시간(초)
+        fuse: 2.5,         // 착지해서 설치된 뒤 터질 때까지 걸리는 시간(초) (0.75 -> 2.5)
         damage: 1200,      // 폭탄 한 개의 폭발 피해 (1레벨 기준)
         radius: 24,        // 폭발 반경(px) - 기존 80에서 70% 감소
         triggerRadius: 22, // 적이 이 거리 안(몸 가장자리 기준)에 닿으면 즉시 폭발
@@ -1863,6 +1864,7 @@ const CHARACTERS = {
       chaseRange: 700,     // 이 거리 안의 적을 추격
       radius: 20,
       duration: 10,        // 폭탄이 남아있는 시간(초). 시간이 다 되면 터지지 않고 사라짐
+      hitUltCharge: 30,    // 추격 폭탄이 적에게 맞으면 곧바로 채워지는 궁극기 게이지(%)
     },
     gadget: {
       name: '자폭 신호',
@@ -1873,6 +1875,17 @@ const CHARACTERS = {
       damage: 1500,        // 폭발 피해 (1레벨 기준)
       pushRadius: 170,     // 폭발 반경(px)
       pushDistance: 200,   // 밀려나는 거리(px)
+    },
+    hyper: {
+      name: '하이퍼 차지',
+      duration: 10,             // 지속 시간(초)
+      chargeMultiplier: 0.18,   // 게이지 충전량 배율. 맥심은 궁극기 충전량(ultimateChargePerHit)이 기본의 2.5배라서, 다른 캐릭터와 같은 속도로 차도록 0.45 / 2.5 = 0.18 (거기에 전체 보너스 +15%가 곱해짐). 발동 중에는 충전되지 않음
+      speedMultiplier: 1.1,     // 이동속도 배율 (1.1 = 10% 증가)
+      damageMultiplier: 1.1,    // 공격력 배율 (1.1 = 10% 강화)
+      damageTakenMultiplier: 0.95, // 받는 피해 배율 (0.95 = 5% 감소)
+      mineCount: 6,             // 발동 중 기본공격: 폭탄 3개 대신 6개가 정육각형 모양으로 설치됨
+      mineRingRadius: 60,       // 정육각형의 중심에서 각 폭탄까지의 거리(px) (= 이웃한 폭탄 사이의 거리)
+      ultimateBombCount: 3,     // 발동 중 궁극기: 추격 폭탄이 1개 대신 3개 나옴
     },
   },
   // 수: 쌍권총 딜러. 모든 연사는 왼손/오른손을 번갈아 가며 발사 (handOffset = 조준선에서 손까지의 옆 거리)
@@ -1886,7 +1899,7 @@ const CHARACTERS = {
       name: '쌍권총 연사',
       type: 'burstShot',
       bulletCount: 6,
-      interval: 0.09,      // 총알 사이 간격(초)
+      interval: 0.12,      // 총알 사이 간격(초). 연사 조금 느리게 (0.09 -> 0.12)
       handOffset: 7,       // 양팔이 가운데로 모이게 (기존 13)
       convergeDist: 300,   // 양손 총알이 이 거리(px)에서 조준선 한가운데로 모이도록 살짝 안쪽으로 발사
       damage: 500,         // 총알 1개당 (1레벨 기준)
@@ -2376,6 +2389,8 @@ function describeHyper(hy) {
   if (hy.poolHeal) parts.push(`발동 중 기본공격 구름 안의 아군과 자신이 0.2초마다 ${hy.poolHeal} 회복 (1레벨 기준)`);
   if (hy.poolLifetimeMultiplier) parts.push(`발동 중 기본공격 웅덩이 지속시간 ${pct(hy.poolLifetimeMultiplier)}% 증가`);
   if (hy.ultimateSummonAttackSpeedMultiplier) parts.push(`발동 중 궁극기로 소환한 닭의 공격 속도 ${pct(hy.ultimateSummonAttackSpeedMultiplier)}% 증가`);
+  if (hy.mineCount) parts.push(`발동 중 기본공격 폭탄이 ${hy.mineCount}개 설치됨 (정육각형 모양)`);
+  if (hy.ultimateBombCount) parts.push(`발동 중 궁극기를 쓰면 추격 폭탄이 ${hy.ultimateBombCount}개 나옴`);
   if (hy.projectileRadiusMultiplier) parts.push(`발동 중 기본공격과 궁극기 총알 크기 ${pct(hy.projectileRadiusMultiplier)}% 증가`);
   if (hy.projectileSpeedMultiplier) parts.push(`발동 중 기본공격과 궁극기 탄속 ${pct(hy.projectileSpeedMultiplier)}% 증가 (사거리는 그대로)`);
   if (hy.hitReloadAmmo) parts.push(`발동 중 적에게 피해를 줄 때마다 즉시 탄창 ${hy.hitReloadAmmo}개를 재장전`);
@@ -3758,7 +3773,7 @@ const ANNOUNCEMENTS = [
     tag: 'new',
     title: '새 캐릭터 "맥심"이 나왔어요',
     items: [
-      '투척수 맥심은 체력 4500이에요. 기본공격은 폭탄을 멀리(최대 700px) 던져 벽을 넘어 착지시키면, 그 자리에 폭탄 3개가 정삼각형 모양으로 설치돼요. 폭탄은 0.75초 뒤에 터지며 개당 1200 피해를 주고, 적이 닿으면 즉시 터져요.',
+      '투척수 맥심은 체력 4500이에요. 기본공격은 폭탄을 멀리(최대 700px) 던져 벽을 넘어 착지시키면, 그 자리에 폭탄 3개가 정삼각형 모양으로 설치돼요. 폭탄은 착지 2.5초 뒤에 터지며 개당 1200 피해를 주고, 적이 닿으면 즉시 터져요.',
       '가젯 "자폭 신호": 즉시 1초 동안 받는 피해가 50% 줄고, 1초 뒤 폭발해서 주변 적에게 1500 피해를 주고 밀쳐내요.',
       '궁극기 "추격 폭탄": 적을 자동으로 쫓아가는 폭탄(체력 4500)을 설치해요. 적에게 닿아 터지면 즉시 2500 피해를 줘요. 적이 부수면 터지지 않고, 10초가 지나면 사라져요.',
     ],
@@ -9242,7 +9257,7 @@ function spawnLob(match, p, spec, sentDistance) {
     poolFirstDamage: spec.poolFirstDamage || 0,  // 웅덩이 피해를 처음 받을 때의 피해 (0이면 사용 안 함)
     poolChargeScale: spec.poolChargeScale != null ? spec.poolChargeScale : 1,
     slowMultiplier: spec.slowMultiplier != null ? spec.slowMultiplier : 1, // 웅덩이 안에 있는 적의 이동속도 배율 (차차의 불덩이)
-    mine: spec.mine || null,         // 맥심: 착지하면 폭발 대신 지뢰 폭탄들을 깔음
+    mine: spec.mine ? (p.basic === spec && hyperActiveOf(p) && p.hyper.mineCount ? { ...spec.mine, count: p.hyper.mineCount, triRadius: p.hyper.mineRingRadius || spec.mine.triRadius } : spec.mine) : null, // 맥심: 착지하면 폭발 대신 지뢰 폭탄들을 깔음 (하이퍼 차지 중에는 6개가 정육각형으로)
   });
 }
 
@@ -10063,6 +10078,7 @@ function explodeAt(match, o) {
   effectIdCounter += 1;
   match.effects.push({ id: effectIdCounter, type: 'explosion', visual: o.visual, x: o.x, y: o.y, radius: o.radius, life, maxLife: life });
   const now = Date.now();
+  let ultHitGiven = false;
   for (const pid in match.players) {
     if (match.over) return;
     const target = match.players[pid];
@@ -10073,6 +10089,11 @@ function explodeAt(match, o) {
     if (dist >= PLAYER_RADIUS + o.radius) continue;
     applyDamage(match, target, o.damage, o.ownerId, { chargeShooter: o.chargeScale > 0, chargeScale: o.chargeScale });
     if (match.over) return;
+    if (o.ultHitCharge > 0 && !ultHitGiven) { // 맥심: 궁극기를 맞히면 곧바로 궁극기 게이지 충전 (한 번의 폭발에 한 번만)
+      const owner = match.players[o.ownerId];
+      if (owner && owner.alive) owner.ultimateCharge = Math.min(owner.ultMaxCharge || 100, (owner.ultimateCharge || 0) + o.ultHitCharge);
+      ultHitGiven = true;
+    }
     if (o.knockback > 0 && target.alive && !target.leaping && !(target.airborneTimeLeft > 0) && !(target.invincibleUntil && now < target.invincibleUntil)) {
       let nx = dx, ny = dy;
       if (dist > 0.001) { nx /= dist; ny /= dist; } else { const a = Math.random() * Math.PI * 2; nx = Math.cos(a); ny = Math.sin(a); }
@@ -10117,6 +10138,7 @@ function spawnMines(match, b) {
       fuseLeft: m.fuse,
       fuseMax: m.fuse,
       explodeDamage: m.damage,
+      chargeScale: 1.02 / m.count, // 폭탄을 전부 맞히면 기본공격 1번만큼 궁극기 충전 (3개면 0.34씩, 6개면 0.17씩)
       exploded: false,
       visual: 'maximMine',
       tickInterval: 1, tickTimer: 0, tickDamage: 0, slowMultiplier: 1, // (보배 폭탄과 같은 필드 형태를 맞춤. 맥심 폭탄은 쓰지 않음)
@@ -10145,12 +10167,15 @@ function updateMine(match, bomb, dt) {
   }
   if (!trigger) return;
   bomb.exploded = true;
-  explodeAt(match, { x: bomb.x, y: bomb.y, radius: bomb.radius, damage: bomb.explodeDamage, ownerId: bomb.ownerId, team: bomb.team, chargeScale: 0.34, visual: 'maximMine', effectLife: 0.55 }); // 3개를 다 맞혀야 기본공격 1번만큼 궁극기 충전
+  explodeAt(match, { x: bomb.x, y: bomb.y, radius: bomb.radius, damage: bomb.explodeDamage, ownerId: bomb.ownerId, team: bomb.team, chargeScale: bomb.chargeScale != null ? bomb.chargeScale : 0.34, visual: 'maximMine', effectLife: 0.55 }); // 3개를 다 맞혀야 기본공격 1번만큼 궁극기 충전
 }
 
 // 맥심의 궁극기: 적을 추격하는 폭탄. match.chickens 에 kamikaze:true 로 들어가서, 닭과 똑같이 적의 공격에 맞아 부서질 수 있다
 function spawnKamikazeBomb(match, p, spec) {
-  match.chickens = match.chickens.filter((c) => !(c.kamikaze && c.ownerId === p.id)); // 한 번에 하나만 (새로 설치하면 이전 것은 사라짐)
+  match.chickens = match.chickens.filter((c) => !(c.kamikaze && c.ownerId === p.id)); // 한 번에 한 세트만 (새로 설치하면 이전 것은 사라짐)
+  const count = hyperActiveOf(p) && p.hyper.ultimateBombCount ? p.hyper.ultimateBombCount : 1; // 하이퍼 차지 중에는 3개
+  for (let k = 0; k < count; k++) {
+  const off = count > 1 ? (k - (count - 1) / 2) * (Math.PI / 3.4) : 0; // 정면을 중심으로 부채꼴로 나란히
   chickenIdCounter += 1;
   const c = {
     id: chickenIdCounter,
@@ -10158,13 +10183,14 @@ function spawnKamikazeBomb(match, p, spec) {
     kamikaze: true,
     ownerId: p.id,
     team: p.team,
-    x: p.x + Math.cos(p.angle) * (PLAYER_RADIUS + spec.radius + 6),
-    y: p.y + Math.sin(p.angle) * (PLAYER_RADIUS + spec.radius + 6),
+    x: p.x + Math.cos(p.angle + off) * (PLAYER_RADIUS + spec.radius + 6),
+    y: p.y + Math.sin(p.angle + off) * (PLAYER_RADIUS + spec.radius + 6),
     hp: spec.hp,
     maxHp: spec.hp,
     radius: spec.radius,
     damage: spec.damage,
     explodeRadius: spec.explodeRadius,
+    hitUltCharge: spec.hitUltCharge || 0,
     moveSpeed: spec.moveSpeed,
     chaseRange: spec.chaseRange,
     life: spec.duration,
@@ -10173,6 +10199,7 @@ function spawnKamikazeBomb(match, p, spec) {
   };
   if (collidesWithWalls(match.walls, c.x, c.y, c.radius)) { c.x = p.x; c.y = p.y; }
   match.chickens.push(c);
+  }
 }
 
 function updateKamikazeBomb(match, c, dt) {
@@ -10205,7 +10232,7 @@ function updateKamikazeBomb(match, c, dt) {
     }
     if (Math.hypot(target.x - c.x, target.y - c.y) <= reach) {
       c.hp = 0; // 닿았으니 폭발하고 사라짐
-      explodeAt(match, { x: c.x, y: c.y, radius: c.explodeRadius, damage: c.damage, ownerId: c.ownerId, team: c.team, chargeScale: 0, visual: 'maximBlast', effectLife: 0.8, excludeChickenId: c.id });
+      explodeAt(match, { x: c.x, y: c.y, radius: c.explodeRadius, damage: c.damage, ownerId: c.ownerId, team: c.team, chargeScale: 0, ultHitCharge: c.hitUltCharge, visual: 'maximBlast', effectLife: 0.8, excludeChickenId: c.id });
     }
   } else if (owner && owner.alive) {
     const dx = owner.x - c.x, dy = owner.y - c.y;
