@@ -1794,7 +1794,7 @@ const CHARACTERS = {
     maxHp: 5500, // 1레벨 기준 체력
     basic: {
       name: '소독 스프레이',
-      damage: 1200,        // 1번 닿을 때 피해 (1레벨 기준). 구름 안에 계속 있으면 0.5초마다 다시 맞음 (최대 maxHits번)
+      damage: 800,         // 1번 닿을 때 피해 (1레벨 기준). 구름 안에 계속 있으면 0.5초마다 다시 맞음 (최대 maxHits번)
       speed: 500,          // 가장 먼 구름의 평균 탄속(px/초). 처음에는 빠르고 점점 느려지다 멈춤. 가장 먼 구름 중심 = speed x spray.travel = 200px
       radius: 10,          // 발사 순간의 구름 반경
       lifetime: 1.6,       // 초. 가장 먼 구름이 사라지는 시간 (가까운 구름은 puffs 의 life 만큼만 남음)
@@ -1809,7 +1809,7 @@ const CHARACTERS = {
         { dist: 0.4, radius: 18, angle: -11, life: 1.05 }, { dist: 0.42, radius: 18, angle: 0, life: 1.05 }, { dist: 0.4, radius: 18, angle: 11, life: 1.05 },
         { dist: 0.68, radius: 23, angle: -14, life: 1.35 }, { dist: 0.71, radius: 23, angle: 0, life: 1.35 }, { dist: 0.68, radius: 23, angle: 14, life: 1.35 },
         { dist: 0.96, radius: 28, angle: -15, life: 1.6 }, { dist: 1, radius: 29, angle: 0, life: 1.6 }, { dist: 0.96, radius: 28, angle: 15, life: 1.6 },
-      ], endRadius: 29, interval: 0.5, maxHits: 3, wallRadius: 8, chargePerHit: 0.5 }, // travel: 날아가는 시간(초), 이후에는 그 자리에 머묾 / 모든 구름은 타격 기록을 공유해서 겹쳐 맞아도 0.5초에 1번만 피해 / chargePerHit: 1번 맞힐 때 차는 궁극기 게이지 비율
+      ], endRadius: 29, minDistance: 100, interval: 0.5, maxHits: 3, wallRadius: 8, chargePerHit: 0.5 }, // minDistance: 발사 위치에서 이 거리(px)보다 가까운 대상은 피해 없음 / travel: 날아가는 시간(초), 이후에는 그 자리에 머묾 / 모든 구름은 타격 기록을 공유해서 겹쳐 맞아도 0.5초에 1번만 피해 / chargePerHit: 1번 맞힐 때 차는 궁극기 게이지 비율
       ammoRegenSeconds: 2.0, // 탄창 1개당 재장전 시간
     },
     ultimate: {
@@ -2005,7 +2005,7 @@ const rangeOf = (spec) => (spec.spray ? spec.range : spec.speed && spec.lifetime
 
 const gadgetRangeFor = (g) => (g.pushRadius || 150) * 0.9; // 밀치기 가젯을 AI가 쓸 거리
 function describeBasic(b) {
-  if (b.spray) return { name: b.name, damage: b.damage, desc: `[컨트롤러] 세 갈래로 퍼지는 스프레이 구름을 뿌림 (사거리 약 ${rangeOf(b)}). 구름은 적을 관통하고 그 자리에 머물다 발사 ${b.lifetime}초 후 사라짐. 구름 안의 적은 ${b.spray.interval}초마다 ${fmtNum(b.damage)} 피해 (겹쳐도 동일, 한 번에 최대 ${b.spray.maxHits}회), 재장전 ${b.ammoRegenSeconds}초` };
+  if (b.spray) return { name: b.name, damage: b.damage, desc: `[컨트롤러] 세 갈래로 퍼지는 스프레이 구름을 뿌림 (사거리 약 ${rangeOf(b)}, ${b.spray.minDistance}px 안의 가까운 적에게는 피해 없음). 구름은 적을 관통하고 그 자리에 머물다 발사 ${b.lifetime}초 후 사라짐. 구름 안의 적은 ${b.spray.interval}초마다 ${fmtNum(b.damage)} 피해 (겹쳐도 동일, 한 번에 최대 ${b.spray.maxHits}회), 재장전 ${b.ammoRegenSeconds}초` };
   const parts = [];
   let damage = null;
   const poolLabel = b.type === 'skullwater' ? '물웅덩이' : b.type === 'poopgas' ? '똥가루 구름' : b.type === 'eggthrow' ? '흰자' : '웅덩이';
@@ -3821,7 +3821,7 @@ const ANNOUNCEMENTS = [
     tag: 'new',
     title: '새 캐릭터 "어준 마스크"가 나왔어요',
     items: [
-      '컨트롤러 어준 마스크는 체력 5500이에요. 기본공격은 세 갈래로 갈라지는 스프레이를 뿌려요. 구름은 가까운 쪽부터 사라지고, 안에 있는 적은 0.5초마다 1200 피해를 받아요 (한 번에 최대 3회).',
+      '컨트롤러 어준 마스크는 체력 5500이에요. 기본공격은 세 갈래로 갈라지는 스프레이를 뿌려요. 구름은 가까운 쪽부터 사라지고, 안에 있는 적은 0.5초마다 800 피해를 받아요 (한 번에 최대 3회). 바로 앞의 가까운 적에게는 피해가 없어요.',
       '가젯 "거리두기": 주변의 적을 밀쳐내요.',
       '궁극기 "마스크 발사": 맞은 적은 5초 동안 공격, 재장전, 이동을 할 수 없어요. 대신 그동안에는 어떤 피해도 받지 않아요.',
     ],
@@ -8837,6 +8837,11 @@ function sprayTryHit(b, key, now = Date.now()) {
   return true;
 }
 
+// 스프레이의 근거리 사각지대: 발사한 위치에서 minDistance(px)보다 가까운 대상에게는 구름이 닿아도 피해가 없음
+function sprayTooClose(b, target) {
+  return Math.hypot(target.x - b.originX, target.y - b.originY) < (b.spray.minDistance || 0);
+}
+
 // 시스템의 궁극기: 대상을 duration초 동안 하늘로 띄운다. 이 동안은 기절과 같이 조작 불가 + 모든 피해/총알 무시이고,
 // 시간이 끝나(땅에 떨어지)면 updateMatch가 landDamage 피해를 준다.
 function launchTarget(match, target, b) {
@@ -13485,7 +13490,7 @@ function updateMatch(match, dt, now) {
 
       if (dist < PLAYER_RADIUS + b.radius) {
         if (b.spray) { // 스프레이: 사라지지 않고 여러 번 맞힘
-          if (!(target.invincibleUntil && Date.now() < target.invincibleUntil) && sprayTryHit(b, pid)) {
+          if (!(target.invincibleUntil && Date.now() < target.invincibleUntil) && !sprayTooClose(b, target) && sprayTryHit(b, pid)) {
             applyDamage(match, target, b.damage, b.ownerId, { chargeShooter: true, chargeScale: b.spray.chargePerHit, chain: b.chain });
           }
           continue;
@@ -13593,7 +13598,7 @@ function updateMatch(match, dt, now) {
 
       if (bulletDistTo(b, turret.x, turret.y) < turret.radius + b.radius) {
         if (b.spray) {
-          if (sprayTryHit(b, `t${turret.id}`)) turret.hp -= b.damage * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain);
+          if (!sprayTooClose(b, turret) && sprayTryHit(b, `t${turret.id}`)) turret.hp -= b.damage * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain);
           continue;
         }
         if (isPiercingDamageBullet(b)) {
@@ -13633,7 +13638,7 @@ function updateMatch(match, dt, now) {
       if (isPiercingDamageBullet(b) && b.hitIds.includes(`c${chicken.id}`)) continue;
       if (bulletDistTo(b, chicken.x, chicken.y) < chicken.radius + b.radius) {
         if (b.spray) {
-          if (sprayTryHit(b, `c${chicken.id}`)) hitChicken(match, chicken, b.damage * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain), b.ownerId, { charge: true, chargeScale: b.spray.chargePerHit });
+          if (!sprayTooClose(b, chicken) && sprayTryHit(b, `c${chicken.id}`)) hitChicken(match, chicken, b.damage * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain), b.ownerId, { charge: true, chargeScale: b.spray.chargePerHit });
           continue;
         }
         if (isPiercingDamageBullet(b)) {
@@ -14876,6 +14881,7 @@ function runAiBot(match, botId, ai, dt, now) {
   let canAttack = ((target && dist <= range * 1.02 + 10 && now >= ai.feintUntil && losClear) || (gateAtk && gateDist <= range * 0.95)); // 문지기 모드: 보이는 적이 없으면 사거리 안의 상대 문을 공격
   if (mode === 'flee') canAttack = canAttack && basic.type !== 'charge' && Math.random() < 0.5;
   if (mode === 'hide') canAttack = canAttack && dist < 230;
+  if (basic.spray && basic.spray.minDistance) canAttack = canAttack && ((target && dist >= basic.spray.minDistance) || (gateAtk && gateDist >= basic.spray.minDistance)); // 근거리 사각지대 안에서는 AI가 탄창을 낭비하지 않음
   const rateScale = mode === 'chase' ? 0.7 : mode === 'flee' ? 1.4 : 1;
 
   if (canAttack) {
