@@ -105,6 +105,17 @@
     .stick-base { width: 112px; height: 112px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
     .stick-nub { width: 50px; height: 50px; margin: -25px 0 0 -25px; }
   }
+  /* 공격(오른쪽) 조이스틱 크기: 메인 화면 '조이스틱 설정'에서 조절 (크게 = 더 멀리 당겨야 해서 섬세하게, 작게 = 조금만 당겨도 반응) */
+  :root { --atk-stick-scale: 1; }
+  #rightStick { width: calc(132px * var(--atk-stick-scale)); height: calc(132px * var(--atk-stick-scale)); }
+  @media (max-width: 480px) {
+    #rightStick { width: calc(112px * var(--atk-stick-scale)); height: calc(112px * var(--atk-stick-scale)); }
+  }
+  #stickPreviewWrap { display: flex; align-items: center; justify-content: center; height: 210px; margin: 6px 0 0; }
+  #stickPreview { position: relative; border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.35); width: calc(132px * var(--atk-stick-scale)); height: calc(132px * var(--atk-stick-scale)); transition: width 0.08s, height 0.08s; }
+  #stickPreview .stick-nub { background: rgba(255,255,255,0.6); }
+  #stickScaleRange { width: 100%; margin: 12px 0 2px; accent-color: #ffc933; }
+  #stickScaleLabel { font-size: 18px; font-weight: 700; margin: 2px 0 6px; }
   #scoreboardToggleBtn {
     position: fixed;
     top: calc(20px + env(safe-area-inset-top, 0px));
@@ -234,7 +245,7 @@
   #joinOverlay > :last-child, #modeOverlay > :last-child { margin-bottom: auto; }
 
   /* ----- 창(모달) 메뉴 (계정 설정 / 랭킹 / 미션 / 코드 입력) 과 대기·결과·대결 화면: 게임 화면 위에 어둡게 깔린다 ----- */
-  #accountOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #xmasOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #starPowerOverlay, #codeOverlay, #adminOverlay, #noticeOverlay,
+  #accountOverlay, #stickOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #xmasOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #starPowerOverlay, #codeOverlay, #adminOverlay, #noticeOverlay,
   #matchingOverlay, #matchResultOverlay, #versusOverlay {
     position: fixed; inset: 0; display: none;
     flex-direction: column; align-items: center; justify-content: flex-start;
@@ -243,12 +254,12 @@
     background: rgba(10, 11, 30, 0.86);
     -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
   }
-  #accountOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #xmasOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #starPowerOverlay, #codeOverlay, #adminOverlay, #noticeOverlay { z-index: 40; }
+  #accountOverlay, #stickOverlay, #rankingOverlay, #missionOverlay, #passOverlay, #titleOverlay, #trophyRoadOverlay, #rankedRoadOverlay, #gemSkinOverlay, #xmasOverlay, #trophyPlusOverlay, #gearShopOverlay, #buffyOverlay, #starPowerOverlay, #codeOverlay, #adminOverlay, #noticeOverlay { z-index: 40; }
   #matchingOverlay, #matchResultOverlay { z-index: 10; }
   #versusOverlay { z-index: 30; background: rgba(10, 11, 30, 0.92); justify-content: center; }
-  #accountOverlay.open, #rankingOverlay.open, #missionOverlay.open, #passOverlay.open, #titleOverlay.open, #trophyRoadOverlay.open, #rankedRoadOverlay.open, #gemSkinOverlay.open, #xmasOverlay.open, #trophyPlusOverlay.open, #gearShopOverlay.open, #buffyOverlay.open, #starPowerOverlay.open, #codeOverlay.open, #adminOverlay.open, #noticeOverlay.open,
+  #accountOverlay.open, #stickOverlay.open, #rankingOverlay.open, #missionOverlay.open, #passOverlay.open, #titleOverlay.open, #trophyRoadOverlay.open, #rankedRoadOverlay.open, #gemSkinOverlay.open, #xmasOverlay.open, #trophyPlusOverlay.open, #gearShopOverlay.open, #buffyOverlay.open, #starPowerOverlay.open, #codeOverlay.open, #adminOverlay.open, #noticeOverlay.open,
   #matchingOverlay.open, #matchResultOverlay.open, #versusOverlay.open { display: flex; }
-  #accountOverlay > .panel, #rankingOverlay > .panel, #missionOverlay > .panel, #passOverlay > .panel, #titleOverlay > .panel, #trophyRoadOverlay > .panel, #rankedRoadOverlay > .panel, #gemSkinOverlay > .panel, #xmasOverlay > .panel, #trophyPlusOverlay > .panel, #gearShopOverlay > .panel, #buffyOverlay > .panel, #starPowerOverlay > .panel, #codeOverlay > .panel, #adminOverlay > .panel, #noticeOverlay > .panel,
+  #accountOverlay > .panel, #stickOverlay > .panel, #rankingOverlay > .panel, #missionOverlay > .panel, #passOverlay > .panel, #titleOverlay > .panel, #trophyRoadOverlay > .panel, #rankedRoadOverlay > .panel, #gemSkinOverlay > .panel, #xmasOverlay > .panel, #trophyPlusOverlay > .panel, #gearShopOverlay > .panel, #buffyOverlay > .panel, #starPowerOverlay > .panel, #codeOverlay > .panel, #adminOverlay > .panel, #noticeOverlay > .panel,
   #matchingOverlay > .panel, #matchResultOverlay > .panel { margin: auto; }
 
   /* ----- 버피 상점 ----- */
@@ -1457,6 +1468,7 @@
     <button id="openRankedRoadBtn" class="btn btn-ghost">🏅 경쟁전 로드</button>
     <button id="openGemSkinBtn" class="btn btn-ghost">💎 스킨 상점</button>
     <button id="openCodeBtn" class="btn btn-ghost">코드 입력</button>
+    <button id="openStickBtn" class="btn btn-ghost">🎮 조이스틱 설정</button>
     <button id="openAccountBtn" class="btn btn-ghost">계정 설정</button>
     <button id="logoutBtn" class="btn btn-ghost">로그아웃</button>
   </div>
@@ -1479,6 +1491,21 @@
     <div class="panel-danger">
       <p class="panel-sub">계정을 삭제하면 코인·트로피·캐릭터·미션 기록이 모두 사라지고 되돌릴 수 없습니다. 위에 현재 비밀번호를 입력한 뒤 누르세요.</p>
       <button id="accountDeleteBtn" class="btn btn-danger">계정 삭제</button>
+    </div>
+  </div>
+</div>
+
+<div id="stickOverlay">
+  <div class="panel">
+    <h2 class="panel-title">🎮 조이스틱 설정</h2>
+    <p class="panel-sub">공격 조이스틱의 크기를 바꿔서 조준 감도를 조절해요. 크게 하면 손가락을 더 멀리 움직여야 해서 섬세하게 조준할 수 있고, 작게 하면 조금만 움직여도 반응해서 빨라져요. 모바일 화면에서 적용돼요.</p>
+    <div id="stickPreviewWrap"><div id="stickPreview"><div class="stick-nub"></div></div></div>
+    <div id="stickScaleLabel">100%</div>
+    <input id="stickScaleRange" type="range" min="60" max="150" step="5" value="100" aria-label="공격 조이스틱 크기" />
+    <p class="panel-sub" style="margin-top:2px">작게 (60%) ←&nbsp;&nbsp;기본 100%&nbsp;&nbsp;→ 크게 (150%)</p>
+    <div class="panel-actions">
+      <button id="stickResetBtn" class="btn btn-ghost">기본값으로</button>
+      <button id="stickCloseBtn" class="btn">확인</button>
     </div>
   </div>
 </div>
@@ -2722,8 +2749,15 @@ setupStick('rightStick', 'rightNub',
     rightStickLast = { nx, ny, dx, dy };
     if (rightStickDragged) {
       // 이미 조준 중이었는데 손가락이 스틱 중심으로 돌아오면 공격 취소 구역
-      if (Math.hypot(nx, ny) < STICK_CANCEL_NORM) { setRightStickCancel(true); return; }
+      if (!myCharIsThrower() && Math.hypot(nx, ny) < STICK_CANCEL_NORM) { setRightStickCancel(true); return; } // (투척수는 취소 구역이 없음)
       setRightStickCancel(false);
+      // 투척수: 손가락이 스틱 가운데 근처로 돌아오면 방향은 마지막 방향 그대로 두고, 던지는 거리만 가까운 곳으로 줄임
+      // (예전에는 가운데 근처의 작은 움직임을 무시해서, 가운데로 모아도 그 전의 먼 거리로 던져졌다)
+      if (myCharIsThrower() && Math.hypot(dx, dy) < 10) {
+        touchAimActive = true;
+        touchAimMag = Math.max(0.1, Math.min(1, Math.hypot(nx, ny))); // 최소 0.1 → 자기 발밑이 아니라 바로 앞에 떨어짐
+        return;
+      }
     }
     if (!rightStickDragged) {
       if (!rightStickStart) rightStickStart = { dx, dy };
@@ -4705,6 +4739,33 @@ document.getElementById('rankingCloseBtn').addEventListener('click', closeRankin
 
 document.getElementById('openAccountBtn').addEventListener('click', openAccountDialog);
 document.getElementById('accountCloseBtn').addEventListener('click', closeAccountDialog);
+
+// ===== 공격 조이스틱 크기(감도) 설정 =====
+const ATK_STICK_SCALE_KEY = 'atkStickScale';
+function clampStickScale(v) { v = Number(v); if (!isFinite(v)) return 100; return Math.max(60, Math.min(150, Math.round(v / 5) * 5)); }
+function applyAtkStickScale(pct) {
+  document.documentElement.style.setProperty('--atk-stick-scale', String(pct / 100));
+  const range = document.getElementById('stickScaleRange');
+  if (range) range.value = String(pct);
+  const label = document.getElementById('stickScaleLabel');
+  if (label) label.textContent = pct + '%' + (pct === 100 ? ' (기본)' : '');
+}
+(function initAtkStickScale() {
+  let pct = 100;
+  try { const saved = localStorage.getItem(ATK_STICK_SCALE_KEY); if (saved !== null) pct = clampStickScale(saved); } catch (e) {}
+  applyAtkStickScale(pct);
+})();
+document.getElementById('openStickBtn').addEventListener('click', () => document.getElementById('stickOverlay').classList.add('open'));
+document.getElementById('stickCloseBtn').addEventListener('click', () => document.getElementById('stickOverlay').classList.remove('open'));
+document.getElementById('stickScaleRange').addEventListener('input', (e) => {
+  const pct = clampStickScale(e.target.value);
+  applyAtkStickScale(pct);
+  try { localStorage.setItem(ATK_STICK_SCALE_KEY, String(pct)); } catch (err) {}
+});
+document.getElementById('stickResetBtn').addEventListener('click', () => {
+  applyAtkStickScale(100);
+  try { localStorage.removeItem(ATK_STICK_SCALE_KEY); } catch (err) {}
+});
 document.getElementById('accountSubmitBtn').addEventListener('click', submitAccount);
 ['accCurrentPw', 'accNewName', 'accNewPw', 'accNewPw2'].forEach((id) => {
   document.getElementById(id).addEventListener('keydown', (e) => {
