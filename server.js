@@ -1786,6 +1786,41 @@ const CHARACTERS = {
       ultimateStealthBonusSec: 3, // 발동 중 궁극기(물속 숨기)를 쓰면 은신 지속시간이 이만큼(초) 늘어남
     },
   },
+  // 어준 마스크: 컨트롤러. 퍼지는 스프레이(브롤스타즈 엠즈 방식) + 밀쳐내기 가젯 + 마스크 감금 궁극기
+  eojun: {
+    id: 'eojun',
+    name: '어준 마스크',
+    moveSpeedTier: 'normal', // 이동속도 단계: 보통
+    maxHp: 5500, // 1레벨 기준 체력
+    basic: {
+      name: '소독 스프레이',
+      damage: 1000,        // 1번 닿을 때 피해 (1레벨 기준). 구름 안에 계속 있으면 0.5초마다 다시 맞음 (최대 maxHits번)
+      speed: 300,          // 평균 탄속(px/초). 처음에는 빠르고 끝으로 갈수록 느려져 구름처럼 머묾
+      radius: 22,          // 발사 순간의 구름 반경
+      lifetime: 1.35,      // 초 -> 사거리 약 405px
+      visual: 'maskSpray',
+      spray: { endRadius: 60, interval: 0.5, maxHits: 3, wallRadius: 8, chargePerHit: 1 }, // endRadius: 사거리 끝에서의 반경 / chargePerHit: 1번 맞힐 때 차는 궁극기 게이지 비율
+      ammoRegenSeconds: 2.0, // 탄창 1개당 재장전 시간
+    },
+    ultimate: {
+      name: '마스크 발사',
+      type: 'projectile',  // 조준한 방향으로 마스크를 발사. 처음 맞은 적 1명을 가둠
+      damage: 0,
+      speed: 600,
+      radius: 18,
+      lifetime: 1.0,       // 사거리 600px
+      visual: 'faceMask',
+      maskSeconds: 5,      // 맞은 적이 공격/재장전/이동을 못 하는 시간(초). 이 동안 어떤 피해도 받지 않음
+    },
+    gadget: {
+      name: '거리두기',
+      type: 'shockwave',   // 주변의 적을 바깥으로 밀쳐냄 (피해 없음)
+      instant: true,
+      pushRadius: 160,
+      pushDistance: 200,
+      damage: 0,
+    },
+  },
   // 당황: 컨트롤러. '당'(투척 공격)으로 시작하고, 궁극기로 AI가 조종하는 '황'(3연사)을 불러 같이 싸움. 가젯으로 당/황이 서로 몸을 바꿈.
   // 플레이어(진짜 사람)가 죽으면 황이 살아 있어도 사망 판정 (황이 사라짐). 황이 쓰러지는 건 사망이 아님
   danghwang: {
@@ -1960,6 +1995,7 @@ const rangeOf = (spec) => (spec.speed && spec.lifetime ? Math.round(spec.speed *
 
 const gadgetRangeFor = (g) => (g.pushRadius || 150) * 0.9; // 밀치기 가젯을 AI가 쓸 거리
 function describeBasic(b) {
+  if (b.spray) return { name: b.name, damage: b.damage, desc: `[컨트롤러] 앞으로 갈수록 넓어지는 스프레이 구름을 뿌림 (사거리 약 ${rangeOf(b)}). 적을 관통하며, 구름 안에 머무는 적은 ${b.spray.interval}초마다 ${fmtNum(b.damage)} 피해 (한 번에 최대 ${b.spray.maxHits}회), 재장전 ${b.ammoRegenSeconds}초` };
   const parts = [];
   let damage = null;
   const poolLabel = b.type === 'skullwater' ? '물웅덩이' : b.type === 'poopgas' ? '똥가루 구름' : b.type === 'eggthrow' ? '흰자' : '웅덩이';
@@ -2083,6 +2119,7 @@ function describeBasic(b) {
 function describeUltimate(u) {
   let damage = null;
   let desc = '';
+  if (u.maskSeconds > 0) return { name: u.name, damage, desc: `조준한 방향으로 마스크를 발사 (사거리 약 ${rangeOf(u)}). 처음 맞은 적 1명은 ${u.maskSeconds}초 동안 마스크에 갇혀 공격/재장전/이동 불가 (스킬도 사용 불가). 갇힌 동안에는 어떤 피해도 받지 않음` };
   switch (u.type) {
     case 'projectile': {
       const r = rangeOf(u);
@@ -2841,7 +2878,7 @@ const CHARACTER_TITLE_NAMES = {
   yeoddongi: '손가락에 묻어', bobae: '엄...', ekhe: '달걀노른자', gwari: '쌈장', mocha: '골드커피',
   uphal: 'UP', jinwoopark: 'sodaPOP', system: '올백!', ddongpari: '탱커', nai: '인공지능',
   geunsuni: '여자', jjapsae: '경찰', dol: '알파메일', chacha: '이서서서', guji: '국밥',
-  baechu: '63빌딩', jinjeong: 'calm down', jungan: '찢어', minmulgogi: '성대결절', danghwang: '스럽네', syu: '초인', maxim: '펑!', su: '쌍권총',
+  baechu: '63빌딩', jinjeong: 'calm down', jungan: '찢어', minmulgogi: '성대결절', danghwang: '스럽네', syu: '초인', maxim: '펑!', su: '쌍권총', eojun: '마스크 필수',
 };
 const TROPHY_TITLE_LIST = [];
 for (const charId of Object.keys(CHARACTER_TITLE_NAMES)) {
@@ -3071,6 +3108,7 @@ const CHARACTER_PRICES = {
   danghwang: 300,
   maxim: 300,
   su: 300,
+  eojun: 300,
 };
 CHARACTER_PRICES[DEFAULT_CHARACTER_ID] = 0; // 기본 캐릭터는 항상 무료 (사용 가능한 캐릭터가 하나도 없는 상황 방지)
 function priceOf(id) {
@@ -3765,6 +3803,17 @@ const ANNOUNCEMENTS = [
       '딜러 수는 체력 5000이에요. 기본공격은 양손으로 번갈아 총알 6발을 연사해요 (발당 500 피해). 연사 중에는 재장전이 멈춰요.',
       '궁극기 \"거대탄 난사\": 거대한 총알 10발을 양손으로 연사해요 (발당 750 피해).',
       '가젯 \"관통탄\": 벽을 관통하는 총알 1발을 발사해 1200 피해를 줘요.',
+    ],
+  },
+  {
+    id: '2026-12-16-eojun',
+    date: '2026-12-16',
+    tag: 'new',
+    title: '새 캐릭터 "어준 마스크"가 나왔어요',
+    items: [
+      '컨트롤러 어준 마스크는 체력 5500이에요. 기본공격은 앞으로 갈수록 넓어지는 스프레이를 뿌려요. 구름 안에 있는 적은 0.5초마다 1000 피해를 받아요.',
+      '가젯 "거리두기": 주변의 적을 밀쳐내요.',
+      '궁극기 "마스크 발사": 맞은 적은 5초 동안 공격, 재장전, 이동을 할 수 없어요. 대신 그동안에는 어떤 피해도 받지 않아요.',
     ],
   },
   {
@@ -8506,6 +8555,7 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     rageUntil: 0,              // 이 시각(ms) 전까지 몸 주변에 붉은 기운 표시 (보들보들 민물고기의 가젯 '분노의 파닥')
     canCrossWater: !!character.canCrossWater, // 물 지형을 건널 수 있는지 (클라이언트도 이 값으로 이동 충돌을 계산)
     leapChargesUlt: false,     // 지금 진행 중인 점프의 착지 피해가 궁극기 게이지를 채우는지 (기본공격 점프만 true)
+    maskedUntil: 0,    // 이 시각 전까지 마스크에 갇힘 (어준 마스크 궁극기)
     stunnedUntil: 0,   // 이 시각(ms, Date.now() 기준) 전까지는 기절 상태 (이동/공격 불가)
     windupUntil: 0,    // 이 시각(ms) 전까지는 공격 선딜 중 (업할의 망치 지진) - 이동 불가, 조준 방향도 고정
     windupTotal: 0,    // 이번 선딜의 전체 길이(ms) - 클라이언트가 경고 범위 진행도를 그릴 때 사용
@@ -8741,6 +8791,42 @@ function bulletDamageFor(b, target) {
   return b.damage;
 }
 
+// 어준 마스크의 궁극기: 대상을 seconds초 동안 마스크에 가둔다.
+// 공격/재장전/이동/스킬 불가(stunnedUntil) + 모든 피해/밀침/상태이상 무시(invincibleUntil). 하던 돌진/선딜/충전/잡기는 끊긴다.
+function isMasked(p, now = Date.now()) { return !!(p && p.maskedUntil && now < p.maskedUntil); }
+function maskTarget(match, target, seconds) {
+  if (target.invincibleUntil && Date.now() < target.invincibleUntil) return; // 리스폰 무적/이미 갇힌 대상에게는 효과 없음
+  if (target.isGate) return; // 문지기 모드의 문은 가둘 수 없음 (무적이 되면 안 됨)
+  const until = Date.now() + seconds * 1000;
+  target.maskedUntil = until;
+  target.invincibleUntil = until;
+  target.stunnedUntil = Math.max(target.stunnedUntil || 0, until);
+  if (target.pushDash) endPushDash(match, target);
+  target.dashing = false;
+  target.dashTimeLeft = 0;
+  target.knockbackTimeLeft = 0;
+  target.chargeStartAt = 0;
+  target.chargeRatio = 0;
+  target.windupUntil = 0;
+  target.windupId = (target.windupId || 0) + 1;
+  target.comboDashId = (target.comboDashId || 0) + 1;
+  target.stabUntil = 0;
+  if (target.grab) {
+    releaseGrabbed(match, target, target.grab.targetId ? match.players[target.grab.targetId] : null);
+    target.grab = null;
+  }
+  effectIdCounter += 1;
+  match.effects.push({ id: effectIdCounter, type: 'stoneBurst', x: target.x, y: target.y, angle: 0, spread: 360, life: 0.35, maxLife: 0.35 });
+}
+
+// 스프레이 구름: 같은 대상을 interval초 간격으로 최대 maxHits번까지만 맞힘
+function sprayTryHit(b, key, now = Date.now()) {
+  const h = b.sprayHits[key] || { n: 0, at: 0 };
+  if (h.n >= b.spray.maxHits || now - h.at < b.spray.interval * 1000 - 10) return false;
+  b.sprayHits[key] = { n: h.n + 1, at: now };
+  return true;
+}
+
 // 시스템의 궁극기: 대상을 duration초 동안 하늘로 띄운다. 이 동안은 기절과 같이 조작 불가 + 모든 피해/총알 무시이고,
 // 시간이 끝나(땅에 떨어지)면 updateMatch가 landDamage 피해를 준다.
 function launchTarget(match, target, b) {
@@ -8953,6 +9039,7 @@ function respawnPlayer(m, respawned, invincibleMs) {
   respawned.dashTimeLeft = 0;
   respawned.dashHitIds = [];
   respawned.stunnedUntil = 0;
+  respawned.maskedUntil = 0;
   respawned.airborneTimeLeft = 0; // 하늘에 떠 있던 상태도 초기화
   respawned.airborneLandStun = 0;
   respawned.comboDashId = (respawned.comboDashId || 0) + 1; // 예약돼 있던 시스템의 돌진도 취소
@@ -9451,6 +9538,7 @@ function spawnStoneShards(match, b, out) {
 }
 
 function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handSide = 0) { // handSide: -1 왼손 / 1 오른손 / 0 가운데
+  if (isMasked(p)) return; // 마스크에 갇힌 동안에는 예약돼 있던 연사도 나가지 않음
   // 해골물(원효대사) 스킨: 터진 뒤 남는 웅덩이 모양도 스킨에 따라 바뀜 (스킨이 없으면 spec 그대로)
   // 여똥이 스킨(기가차네): 똥가루 구름도 냉기 구름으로 바뀜
   const poolSkinKey = spec.type === 'skullwater' ? 'skullWater' : spec.type === 'poopgas' ? 'poopGas' : null;
@@ -9564,6 +9652,10 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
       bounceDamageMult: spec.bounceWalls && !isUltimate && !isGadgetShot ? (p.buffyBounceDamageMult || 1) : 1, // 버피(기본공격): 한 번이라도 튕긴 뒤에 맞으면 피해 배율
       bounced: false,
       bounceBonus: spec.bounceWalls && spec.bounceRangeBonus ? bulletLife * spec.bounceRangeBonus : 0, // 처음 튕길 때 늘어나는 수명(초)
+      spray: spec.spray || null,               // 스프레이 구름 (어준 마스크)
+      sprayHits: spec.spray ? {} : null,
+      startRadius: spec.spray ? spec.radius : 0,
+      maskSeconds: spec.maskSeconds || 0,      // 0보다 크면 맞은 적을 마스크에 가둠 (어준 마스크 궁극기)
       breakShield: !!spec.breakShield, // true면 피해 없이 맞은 적의 보호막만 즉시 파괴 (시스템의 가젯 '파괴 바람')
       // 원효대사의 해골물 뿌리기처럼 벽/적에 닿으면 물웅덩이를 생성하는 발사체를 위한 부가 정보
       poolOnImpact: !!spec.poolOnImpact,
@@ -9674,6 +9766,7 @@ function updateBlackHoles(match, dt) {
     for (const pid in match.players) {
       const t = match.players[pid];
       if (!t.alive || t.team === h.team) continue;
+      if (isMasked(t, nowMs)) continue; // 마스크에 갇힌 적은 끌려오지 않음
       if (t.leaping || t.airborneTimeLeft > 0) continue; // 공중에 있는 동안은 영향 없음 (착지 후 범위 안이면 다시 끌려옴)
       const inside = Math.hypot(t.x - h.x, t.y - h.y) < h.radius;
       const was = h.inside.has(pid);
@@ -12210,7 +12303,7 @@ function registerGameplayHandlers(socket) {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
-    if (!p || !p.alive || !p.hasHyper || !p.hyper) return;
+    if (!p || !p.alive || !p.hasHyper || !p.hyper || isMasked(p)) return;
     if (p.hyperCharge < 100) return;
     const now = Date.now();
     if (p.hyperUntil && now < p.hyperUntil) return;
@@ -13319,7 +13412,15 @@ function updateMatch(match, dt, now) {
       return false;
     }
     if (b.breakWalls) breakWallsAlong(match, b); // 버피(가젯, 수): 지나간 벽을 부숨
-    if (!b.pierceWalls && (b.sweep ? sweptWallHit(match.walls, b) : collidesWithSolidWalls(match.walls, b.x, b.y, b.radius))) {
+    if (b.spray) { // 스프레이 구름: 날아갈수록 커지고 느려짐 (평균 속도는 baseSpeed 그대로라 사거리는 변하지 않음)
+      const frac = Math.max(0, Math.min(1, b.life / b.maxLife));
+      b.radius = b.startRadius + (b.spray.endRadius - b.startRadius) * (1 - frac);
+      const v = Math.hypot(b.vx, b.vy) || 1;
+      const nextSpeed = b.baseSpeed * (0.25 + 1.5 * frac);
+      b.vx = (b.vx / v) * nextSpeed;
+      b.vy = (b.vy / v) * nextSpeed;
+    }
+    if (!b.pierceWalls && (b.sweep ? sweptWallHit(match.walls, b) : collidesWithSolidWalls(match.walls, b.x, b.y, b.spray ? b.spray.wallRadius : b.radius))) {
       b.wallStop = true; // 벽 앞까지는 적을 맞힐 수 있으므로 바로 지우지 않고, 아래 충돌 판정 후 폭발/웅덩이 처리하며 제거
       return true;
     }
@@ -13355,6 +13456,17 @@ function updateMatch(match, dt, now) {
       }
 
       if (dist < PLAYER_RADIUS + b.radius) {
+        if (b.spray) { // 스프레이: 사라지지 않고 여러 번 맞힘
+          if (!(target.invincibleUntil && Date.now() < target.invincibleUntil) && sprayTryHit(b, pid)) {
+            applyDamage(match, target, b.damage, b.ownerId, { chargeShooter: true, chargeScale: b.spray.chargePerHit, chain: b.chain });
+          }
+          continue;
+        }
+        if (b.maskSeconds > 0) { // 마스크: 피해 없이 가두고 사라짐
+          hitBulletIds.add(b.id);
+          maskTarget(match, target, b.maskSeconds);
+          break;
+        }
         if (isPiercingDamageBullet(b)) {
           // 부메랑/튕기는 고추(하이퍼 꽈리)/관통형 광역 총알(시스템 소용돌이): 적을 맞혀도 사라지지 않고 계속 날아감. 한 방향(나가는 중/벽에 튕기기 전까지)에서는 한 대상을 한 번만 맞힘
           // 시스템의 소용돌이는 기본 공격이라 맞힐 때마다 궁극기 게이지가 참 (부메랑/고추는 기존대로 충전 안 함)
@@ -13452,6 +13564,10 @@ function updateMatch(match, dt, now) {
       if (isPiercingDamageBullet(b) && b.hitIds.includes(`t${turret.id}`)) continue;
 
       if (bulletDistTo(b, turret.x, turret.y) < turret.radius + b.radius) {
+        if (b.spray) {
+          if (sprayTryHit(b, `t${turret.id}`)) turret.hp -= b.damage * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain);
+          continue;
+        }
         if (isPiercingDamageBullet(b)) {
           // 부메랑/튕기는 고추/광역 소용돌이는 터렛도 관통: 방향마다 한 번씩 피해
           turret.hp -= bulletDamageFor(b, turret) * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain);
@@ -13488,6 +13604,10 @@ function updateMatch(match, dt, now) {
       if (!FRIENDLY_FIRE && chicken.team === b.team) continue;
       if (isPiercingDamageBullet(b) && b.hitIds.includes(`c${chicken.id}`)) continue;
       if (bulletDistTo(b, chicken.x, chicken.y) < chicken.radius + b.radius) {
+        if (b.spray) {
+          if (sprayTryHit(b, `c${chicken.id}`)) hitChicken(match, chicken, b.damage * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain), b.ownerId, { charge: true, chargeScale: b.spray.chargePerHit });
+          continue;
+        }
         if (isPiercingDamageBullet(b)) {
           hitChicken(match, chicken, bulletDamageFor(b, chicken) * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain), b.ownerId, { charge: !b.boomerang && !b.bounce && !b.isUltimate });
           b.hitIds.push(`c${chicken.id}`);
@@ -13814,7 +13934,7 @@ function updateMatch(match, dt, now) {
     }
 
     // 공격 중(모카: 찌르기 진행 중 / 업할: 공격 대기 중)에는 재장전 시간이 흐르지 않음 (진행도는 유지되고 공격이 끝나면 이어서 재장전)
-    const reloadPaused = !!(p.basic && p.basic.noReloadWhileAttacking && ((p.windupUntil && now < p.windupUntil) || (p.stabUntil && now < p.stabUntil)));
+    const reloadPaused = isMasked(p, now) || !!(p.basic && p.basic.noReloadWhileAttacking && ((p.windupUntil && now < p.windupUntil) || (p.stabUntil && now < p.stabUntil)));
     const regenDt = reloadPaused ? 0 : dt;
     if (p.reloadAllAtOnce) {
       // 시스템: 탄창을 전부 쓴 뒤에야 재장전이 시작되고, 시간이 다 차면 한꺼번에 가득 참 (중간에는 한 발씩 차지 않음)
@@ -15163,7 +15283,7 @@ const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
   players: new Set(["starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
-  bullets: new Set(["hitReload", "breakWalls", "edgeBonus", "mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
+  bullets: new Set(["spray", "sprayHits", "startRadius", "maskSeconds", "hitReload", "breakWalls", "edgeBonus", "mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
   turrets: new Set(["fireInterval", "fireCooldown", "bulletSpeed", "bulletRadius", "bulletLifetime"]),
