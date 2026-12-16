@@ -2326,7 +2326,7 @@ const CHARACTERS = [
     name: '어준 마스크',
     color: '#22b8cf',
     maxHp: 5500,
-    basic: { name: '소독 스프레이', damage: 1200, desc: '[컨트롤러] 스프레이 구름 3개를 부채꼴로 뿌려요 (사거리 약 270). 구름은 2초 뒤에 사라지고, 안의 적은 0.5초마다 1200 피해.' },
+    basic: { name: '소독 스프레이', damage: 1200, desc: '[컨트롤러] 세 갈래로 갈라지는 스프레이를 뿌려요 (사거리 약 260). 구름은 가까운 쪽부터 사라지고, 안의 적은 0.5초마다 1200 피해 (최대 3회).' },
     ultimate: { name: '마스크 발사', desc: '맞은 적은 5초 동안 공격/재장전/이동 불가. 그동안 어떤 피해도 받지 않아요.' },
     gadget: { name: '거리두기', desc: '주변의 적을 밀쳐내요 (피해 없음).' },
   },
@@ -15701,6 +15701,61 @@ function drawCarriedFx(p) {
   ctx.restore();
 }
 
+// 스프레이 구름 그림. 매 프레임 그라데이션을 새로 만들지 않도록 팀 색별로 한 번만 그려 두고 재사용함
+const spraySprites = {};
+function spraySprite(ally) {
+  const key = ally ? 'ally' : 'enemy';
+  if (spraySprites[key]) return spraySprites[key];
+  const rgb = ally ? '80, 225, 210' : '250, 95, 150';
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, `rgba(${rgb}, 0.75)`);
+  grad.addColorStop(0.55, `rgba(${rgb}, 0.55)`);
+  grad.addColorStop(1, `rgba(${rgb}, 0)`);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  spraySprites[key] = c;
+  return c;
+}
+function drawSprayPuff(b, ally) {
+  const life = typeof b.life === 'number' ? b.life : 1;
+  const age = Math.max(0, (b.maxLife || 1.6) - life);
+  const fadeOut = Math.max(0, Math.min(1, life / 0.45)); // 사라질 때 서서히 옅어짐
+  const fadeIn = Math.min(1, 0.45 + age / 0.12);
+  const swell = 1 + (1 - fadeOut) * 0.25; // 흩어지면서 살짝 부풀어 오름
+  const sprite = spraySprite(ally);
+  const t = Date.now() / 1000;
+  const r = b.radius * swell;
+  const seed = b.id * 1.7;
+  ctx.save();
+  const baseAlpha = ctx.globalAlpha;
+  // 울퉁불퉁한 구름: 작은 덩어리 여러 개가 천천히 일렁임
+  ctx.globalAlpha = baseAlpha * 0.5 * fadeIn * fadeOut;
+  for (let i = 0; i < 4; i++) {
+    const a = seed + i * 1.57 + t * 0.9;
+    const d = r * 0.38;
+    const lr = r * (0.82 + 0.1 * Math.sin(t * 4 + seed + i));
+    ctx.drawImage(sprite, b.x + Math.cos(a) * d - lr, b.y + Math.sin(a) * d - lr, lr * 2, lr * 2);
+  }
+  // 반짝이는 거품 방울
+  ctx.globalAlpha = baseAlpha * fadeIn * fadeOut;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 4; i++) {
+    const a = seed * 2 + i * 2.4 + t * (i % 2 ? 0.7 : -0.5);
+    const d = r * (0.2 + 0.2 * i);
+    const br = 1.6 + ((b.id + i) % 3) * 0.9;
+    ctx.beginPath();
+    ctx.arc(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, br, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // 마스크 모양 (중심 0,0 / r = 가로 반폭)
 function drawFaceMaskShape(r) {
   ctx.lineWidth = 2;
@@ -16522,27 +16577,10 @@ function drawBulletShape(b) {
     ctx.restore();
     return;
   }
-  if (b.visual === 'maskSpray') { // 어준 마스크: 부드러운 안개. 여러 개가 겹쳐 부채꼴 분사가 됨 (가장자리 색으로 팀 구분)
+  if (b.visual === 'maskSpray') { // 어준 마스크: 헤어스프레이 같은 거품 안개 (팀에 따라 색이 다름)
     const owner = latestState.players[b.ownerId];
     const ally = b.ownerId === myId || (myTeam && owner && owner.team === myTeam);
-    const rgb = ally ? '64, 220, 190' : '240, 90, 120';
-    const fade = typeof b.life === 'number' ? Math.max(0, Math.min(1, b.life / 0.4)) : 1; // 사라지기 직전에 옅어짐
-    const t = Date.now() / 400 + b.id;
-    ctx.save();
-    ctx.globalAlpha = fade;
-    const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.radius * 1.15);
-    g.addColorStop(0, 'rgba(230, 252, 255, 0.55)');
-    g.addColorStop(0.6, `rgba(${rgb}, 0.34)`);
-    g.addColorStop(1, `rgba(${rgb}, 0)`);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(b.x, b.y, b.radius * 1.15, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'; // 물방울 입자
-    for (let i = 0; i < 5; i++) {
-      const a = t + i * 2.4;
-      const d = b.radius * (0.25 + 0.14 * i);
-      ctx.beginPath(); ctx.arc(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, 2.2, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
+    drawSprayPuff(b, ally);
     return;
   }
   if (b.visual === 'faceMask') { // 어준 마스크 궁극기: 날아가는 마스크
