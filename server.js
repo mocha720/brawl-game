@@ -1795,14 +1795,14 @@ const CHARACTERS = {
     basic: {
       name: '소독 스프레이',
       damage: 1200,        // 1번 닿을 때 피해 (1레벨 기준). 구름 안에 계속 있으면 0.5초마다 다시 맞음 (최대 maxHits번)
-      speed: 450,          // 날아가는 동안의 평균 탄속(px/초). 처음에는 빠르고 점점 느려지다 멈춤. 사거리 = speed x spray.travel = 270px
-      radius: 18,          // 발사 순간의 구름 반경
+      speed: 600,          // 가장 먼 구름의 평균 탄속(px/초). 처음에는 빠르고 점점 느려지다 멈춤. 사거리 = speed x spray.travel = 270px
+      radius: 10,          // 발사 순간의 구름 반경
       lifetime: 2,         // 초. 발사 2초 후 구름이 사라짐
       range: 270,          // 사거리(px) - 조준선 표시/AI용
-      pelletCount: 3,      // 한 번에 구름 3개가 부채꼴로 퍼짐
-      spreadDegrees: 40,
+      pelletCount: 3,      // 3갈래로 분사
+      spreadDegrees: 32,   // 구름 크기까지 합치면 약 40도 부채꼴
       visual: 'maskSpray',
-      spray: { travel: 0.6, endRadius: 45, interval: 0.5, maxHits: 4, wallRadius: 8, chargePerHit: 0.5 }, // travel: 날아가는 시간(초), 이후에는 그 자리에 머묾 / endRadius: 다 퍼졌을 때 반경 / 3개의 구름은 타격 기록을 공유해서 겹쳐 맞아도 0.5초에 1번만 피해 / chargePerHit: 1번 맞힐 때 차는 궁극기 게이지 비율
+      spray: { travel: 0.45, puffs: [{ dist: 0.18, radius: 18 }, { dist: 0.42, radius: 28 }, { dist: 0.7, radius: 40 }, { dist: 1, radius: 48 }], endRadius: 44, interval: 0.5, maxHits: 4, wallRadius: 8, chargePerHit: 0.5 }, // travel: 날아가는 시간(초), 이후에는 그 자리에 머묾 / endRadius: 다 퍼졌을 때 반경 / 3개의 구름은 타격 기록을 공유해서 겹쳐 맞아도 0.5초에 1번만 피해 / chargePerHit: 1번 맞힐 때 차는 궁극기 게이지 비율
       ammoRegenSeconds: 2.0, // 탄창 1개당 재장전 시간
     },
     ultimate: {
@@ -9542,6 +9542,13 @@ function spawnStoneShards(match, b, out) {
 
 function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handSide = 0) { // handSide: -1 왼손 / 1 오른손 / 0 가운데
   if (isMasked(p)) return; // 마스크에 갇힌 동안에는 예약돼 있던 연사도 나가지 않음
+  if (spec.spray && spec.spray.puffs) { // 스프레이: 가까운 곳은 작게, 먼 곳은 크게 퍼지는 구름들이 이어져 부채꼴 안개가 됨 (타격 기록은 모두 공유)
+    const sharedHits = {};
+    for (const puff of spec.spray.puffs) {
+      spawnProjectiles(match, p, { ...spec, speed: spec.speed * puff.dist, sharedHits, spray: { ...spec.spray, puffs: null, endRadius: puff.radius } }, isUltimate, baseAngle, handSide);
+    }
+    return;
+  }
   // 해골물(원효대사) 스킨: 터진 뒤 남는 웅덩이 모양도 스킨에 따라 바뀜 (스킨이 없으면 spec 그대로)
   // 여똥이 스킨(기가차네): 똥가루 구름도 냉기 구름으로 바뀜
   const poolSkinKey = spec.type === 'skullwater' ? 'skullWater' : spec.type === 'poopgas' ? 'poopGas' : null;
@@ -9552,7 +9559,7 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
   const pelletCount = hyperUltPelletsOn ? p.buffyHyperUltPellets : (spec.pelletCount || 1);
   const buffySpreadOn = !isUltimate && p.gadget !== spec && p.buffyHyperSpreadDegrees > 0 && p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil; // 버피(하이퍼차지): 발동 중 기본공격 탄퍼짐 각도 변경
   const starSpreadOn = !isUltimate && p.gadget !== spec && p.starLowHpSpreadDegrees > 0 && p.hp <= p.maxHp * p.starSpreadLowHpRatio; // 스타파워(슈 '위기의 조준'): 체력이 낮으면 기본공격 탄퍼짐 각도를 정해진 값으로 (버피의 하이퍼 탄퍼짐보다 우선)
-  const sprayHits = {};
+  const sprayHits = spec.sharedHits || {};
   const spreadRad = (((hyperUltPelletsOn ? p.buffyHyperUltSpreadDegrees : starSpreadOn ? p.starLowHpSpreadDegrees : buffySpreadOn ? p.buffyHyperSpreadDegrees : spec.spreadDegrees) || 0) * Math.PI) / 180;
   const halfSpread = spreadRad / 2;
   // 버피(기본공격): 이번에 나간 총알을 모두 맞혔는지 세기 위해 발사마다 번호를 붙임 (총알이 2개 이상인 기본공격만)
