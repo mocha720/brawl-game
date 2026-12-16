@@ -1794,12 +1794,15 @@ const CHARACTERS = {
     maxHp: 5500, // 1레벨 기준 체력
     basic: {
       name: '소독 스프레이',
-      damage: 1000,        // 1번 닿을 때 피해 (1레벨 기준). 구름 안에 계속 있으면 0.5초마다 다시 맞음 (최대 maxHits번)
-      speed: 300,          // 평균 탄속(px/초). 처음에는 빠르고 끝으로 갈수록 느려져 구름처럼 머묾
-      radius: 22,          // 발사 순간의 구름 반경
-      lifetime: 1.35,      // 초 -> 사거리 약 405px
+      damage: 1200,        // 1번 닿을 때 피해 (1레벨 기준). 구름 안에 계속 있으면 0.5초마다 다시 맞음 (최대 maxHits번)
+      speed: 450,          // 날아가는 동안의 평균 탄속(px/초). 처음에는 빠르고 점점 느려지다 멈춤. 사거리 = speed x spray.travel = 270px
+      radius: 18,          // 발사 순간의 구름 반경
+      lifetime: 2,         // 초. 발사 2초 후 구름이 사라짐
+      range: 270,          // 사거리(px) - 조준선 표시/AI용
+      pelletCount: 3,      // 한 번에 구름 3개가 부채꼴로 퍼짐
+      spreadDegrees: 40,
       visual: 'maskSpray',
-      spray: { endRadius: 60, interval: 0.5, maxHits: 3, wallRadius: 8, chargePerHit: 1 }, // endRadius: 사거리 끝에서의 반경 / chargePerHit: 1번 맞힐 때 차는 궁극기 게이지 비율
+      spray: { travel: 0.6, endRadius: 45, interval: 0.5, maxHits: 4, wallRadius: 8, chargePerHit: 0.5 }, // travel: 날아가는 시간(초), 이후에는 그 자리에 머묾 / endRadius: 다 퍼졌을 때 반경 / 3개의 구름은 타격 기록을 공유해서 겹쳐 맞아도 0.5초에 1번만 피해 / chargePerHit: 1번 맞힐 때 차는 궁극기 게이지 비율
       ammoRegenSeconds: 2.0, // 탄창 1개당 재장전 시간
     },
     ultimate: {
@@ -1991,11 +1994,11 @@ const CHARACTERS = {
 // 그래서 대미지/체력/시간 등을 바꾸면 캐릭터 선택 화면의 스펙도 자동으로 같이 바뀐다 (설명을 따로 고칠 필요 없음).
 const fmtNum = (n) => Number(n).toLocaleString('en-US');
 const fmtMult = (n) => String(Math.round(n * 100) / 100);
-const rangeOf = (spec) => (spec.speed && spec.lifetime ? Math.round(spec.speed * spec.lifetime) : 0);
+const rangeOf = (spec) => (spec.spray ? Math.round(spec.speed * spec.spray.travel) : spec.speed && spec.lifetime ? Math.round(spec.speed * spec.lifetime) : 0);
 
 const gadgetRangeFor = (g) => (g.pushRadius || 150) * 0.9; // 밀치기 가젯을 AI가 쓸 거리
 function describeBasic(b) {
-  if (b.spray) return { name: b.name, damage: b.damage, desc: `[컨트롤러] 앞으로 갈수록 넓어지는 스프레이 구름을 뿌림 (사거리 약 ${rangeOf(b)}). 적을 관통하며, 구름 안에 머무는 적은 ${b.spray.interval}초마다 ${fmtNum(b.damage)} 피해 (한 번에 최대 ${b.spray.maxHits}회), 재장전 ${b.ammoRegenSeconds}초` };
+  if (b.spray) return { name: b.name, damage: b.damage, desc: `[컨트롤러] 스프레이 구름 ${b.pelletCount}개를 부채꼴로 뿌림 (사거리 약 ${rangeOf(b)}). 구름은 적을 관통하고 그 자리에 머물다 발사 ${b.lifetime}초 후 사라짐. 구름 안의 적은 ${b.spray.interval}초마다 ${fmtNum(b.damage)} 피해 (겹쳐도 동일, 한 번에 최대 ${b.spray.maxHits}회), 재장전 ${b.ammoRegenSeconds}초` };
   const parts = [];
   let damage = null;
   const poolLabel = b.type === 'skullwater' ? '물웅덩이' : b.type === 'poopgas' ? '똥가루 구름' : b.type === 'eggthrow' ? '흰자' : '웅덩이';
@@ -3811,7 +3814,7 @@ const ANNOUNCEMENTS = [
     tag: 'new',
     title: '새 캐릭터 "어준 마스크"가 나왔어요',
     items: [
-      '컨트롤러 어준 마스크는 체력 5500이에요. 기본공격은 앞으로 갈수록 넓어지는 스프레이를 뿌려요. 구름 안에 있는 적은 0.5초마다 1000 피해를 받아요.',
+      '컨트롤러 어준 마스크는 체력 5500이에요. 기본공격은 스프레이 구름 3개를 짧게 뿌려요. 구름은 2초 뒤에 사라지고, 안에 있는 적은 0.5초마다 1200 피해를 받아요.',
       '가젯 "거리두기": 주변의 적을 밀쳐내요.',
       '궁극기 "마스크 발사": 맞은 적은 5초 동안 공격, 재장전, 이동을 할 수 없어요. 대신 그동안에는 어떤 피해도 받지 않아요.',
     ],
@@ -9549,6 +9552,7 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
   const pelletCount = hyperUltPelletsOn ? p.buffyHyperUltPellets : (spec.pelletCount || 1);
   const buffySpreadOn = !isUltimate && p.gadget !== spec && p.buffyHyperSpreadDegrees > 0 && p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil; // 버피(하이퍼차지): 발동 중 기본공격 탄퍼짐 각도 변경
   const starSpreadOn = !isUltimate && p.gadget !== spec && p.starLowHpSpreadDegrees > 0 && p.hp <= p.maxHp * p.starSpreadLowHpRatio; // 스타파워(슈 '위기의 조준'): 체력이 낮으면 기본공격 탄퍼짐 각도를 정해진 값으로 (버피의 하이퍼 탄퍼짐보다 우선)
+  const sprayHits = {};
   const spreadRad = (((hyperUltPelletsOn ? p.buffyHyperUltSpreadDegrees : starSpreadOn ? p.starLowHpSpreadDegrees : buffySpreadOn ? p.buffyHyperSpreadDegrees : spec.spreadDegrees) || 0) * Math.PI) / 180;
   const halfSpread = spreadRad / 2;
   // 버피(기본공격): 이번에 나간 총알을 모두 맞혔는지 세기 위해 발사마다 번호를 붙임 (총알이 2개 이상인 기본공격만)
@@ -9653,7 +9657,7 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
       bounced: false,
       bounceBonus: spec.bounceWalls && spec.bounceRangeBonus ? bulletLife * spec.bounceRangeBonus : 0, // 처음 튕길 때 늘어나는 수명(초)
       spray: spec.spray || null,               // 스프레이 구름 (어준 마스크)
-      sprayHits: spec.spray ? {} : null,
+      sprayHits: spec.spray ? sprayHits : null, // 한 번에 나간 구름들은 같은 기록을 공유
       startRadius: spec.spray ? spec.radius : 0,
       maskSeconds: spec.maskSeconds || 0,      // 0보다 크면 맞은 적을 마스크에 가둠 (어준 마스크 궁극기)
       breakShield: !!spec.breakShield, // true면 피해 없이 맞은 적의 보호막만 즉시 파괴 (시스템의 가젯 '파괴 바람')
@@ -13412,15 +13416,25 @@ function updateMatch(match, dt, now) {
       return false;
     }
     if (b.breakWalls) breakWallsAlong(match, b); // 버피(가젯, 수): 지나간 벽을 부숨
-    if (b.spray) { // 스프레이 구름: 날아갈수록 커지고 느려짐 (평균 속도는 baseSpeed 그대로라 사거리는 변하지 않음)
-      const frac = Math.max(0, Math.min(1, b.life / b.maxLife));
-      b.radius = b.startRadius + (b.spray.endRadius - b.startRadius) * (1 - frac);
-      const v = Math.hypot(b.vx, b.vy) || 1;
-      const nextSpeed = b.baseSpeed * (0.25 + 1.5 * frac);
-      b.vx = (b.vx / v) * nextSpeed;
-      b.vy = (b.vy / v) * nextSpeed;
+    if (b.spray) { // 스프레이 구름: travel초 동안 커지면서 감속하다가 멈추고, 수명이 끝날 때까지 그 자리에 머묾
+      const age = b.maxLife - b.life;
+      const left = Math.max(0, 1 - age / b.spray.travel);
+      b.radius = b.startRadius + (b.spray.endRadius - b.startRadius) * (1 - left);
+      if (!b.sprayStopped) {
+        const v = Math.hypot(b.vx, b.vy) || 1;
+        const nextSpeed = b.baseSpeed * 2 * left; // 평균이 baseSpeed 라서 이동 거리 = baseSpeed x travel
+        b.vx = (b.vx / v) * nextSpeed;
+        b.vy = (b.vy / v) * nextSpeed;
+        const nx = b.x + b.vx * 0.05, ny = b.y + b.vy * 0.05; // 다음 틱에 벽/맵 끝에 닿으면 그 앞에서 멈춤
+        if (left <= 0 || nx < 0 || nx > ARENA_WIDTH || ny < 0 || ny > ARENA_HEIGHT || collidesWithSolidWalls(match.walls, nx, ny, b.spray.wallRadius)) {
+          b.sprayStopped = true;
+          b.vx = 0;
+          b.vy = 0;
+        }
+      }
     }
     if (!b.pierceWalls && (b.sweep ? sweptWallHit(match.walls, b) : collidesWithSolidWalls(match.walls, b.x, b.y, b.spray ? b.spray.wallRadius : b.radius))) {
+      if (b.spray) return true; // 스프레이는 벽에 닿아도 남아 있음
       b.wallStop = true; // 벽 앞까지는 적을 맞힐 수 있으므로 바로 지우지 않고, 아래 충돌 판정 후 폭발/웅덩이 처리하며 제거
       return true;
     }
@@ -15283,7 +15297,7 @@ const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
   players: new Set(["starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
-  bullets: new Set(["spray", "sprayHits", "startRadius", "maskSeconds", "hitReload", "breakWalls", "edgeBonus", "mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
+  bullets: new Set(["spray", "sprayHits", "sprayStopped", "startRadius", "maskSeconds", "hitReload", "breakWalls", "edgeBonus", "mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
   turrets: new Set(["fireInterval", "fireCooldown", "bulletSpeed", "bulletRadius", "bulletLifetime"]),
