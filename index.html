@@ -2067,7 +2067,7 @@ const CHARACTER_ROLES = {
   byeongitong: 'tank', uphal: 'tank', baechu: 'tank',
   bobae: 'controller', geunsuni: 'controller', chacha: 'controller',
   ekhe: 'thrower', nai: 'thrower',
-  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower', su: 'dealer',
+  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower', su: 'dealer', eojun: 'controller',
 };
 
 // ===== 캐릭터 정의 (선택 화면 표시용 - 실제 능력치는 서버가 검증/적용) =====
@@ -2320,6 +2320,15 @@ const CHARACTERS = [
     basic: { name: '쌍권총 연사', damage: 500, desc: '양손으로 번갈아 가며 총알 6발을 연사 (발당 500 피해, 사거리 약 600). 연사하는 동안에는 재장전이 멈춰요.' },
     ultimate: { name: '거대탄 난사', desc: '조준한 방향으로 거대한 총알 10발을 양손으로 연사 (발당 750 피해, 사거리 약 700)' },
     gadget: { name: '관통탄', desc: '벽을 관통하는 총알 1발을 발사 (1200 피해, 사거리 약 850)' },
+  },
+  {
+    id: 'eojun',
+    name: '어준 마스크',
+    color: '#22b8cf',
+    maxHp: 5500,
+    basic: { name: '소독 스프레이', damage: 1000, desc: '[컨트롤러] 앞으로 갈수록 넓어지는 스프레이를 뿌려요 (사거리 약 405). 구름 안의 적은 0.5초마다 1000 피해.' },
+    ultimate: { name: '마스크 발사', desc: '맞은 적은 5초 동안 공격/재장전/이동 불가. 그동안 어떤 피해도 받지 않아요.' },
+    gadget: { name: '거리두기', desc: '주변의 적을 밀쳐내요 (피해 없음).' },
   },
 ];
 let selectedCharacterId = CHARACTERS[0].id;
@@ -12089,6 +12098,7 @@ function drawPlayer(p, isMe) {
   if (p.characterId === 'dol' && !skinLook) drawStoneBody(R3, isMe); // 미지의 돌: 바위 몸통
   if (p.characterId === 'maxim' && !skinLook) drawMaximBody(R3, p); // 맥심: 고글 + 머리 위 불붙은 심지
   if (p.characterId === 'su' && !skinLook) drawSuGuns(R3, p); // 수: 양손의 권총
+  if (p.characterId === 'eojun' && !skinLook) { ctx.save(); ctx.translate(0, PLAYER_RADIUS * 0.2); drawFaceMaskShape(PLAYER_RADIUS * 0.55); ctx.restore(); } // 어준 마스크: 얼굴의 마스크
   if (p.characterId === 'danghwang') drawDanghwangBody(R3, p); // 당황: 당(분홍, 당황한 얼굴) / 황(노랑, 고글)
 
   // 스킨 외형: upright 스킨은 조준 방향과 상관없이 똑바로 선 모습 (닌자: 머리띠/복면/눈)
@@ -12261,7 +12271,24 @@ function drawPlayer(p, isMe) {
 
   const bodyCy = p.y - lift - PLAYER_RADIUS * 0.45; // 몸통 중심 (보호막/방어막을 캐릭터 정중앙에 맞춤)
   // 무적 상태 표시 (invincible 가젯): 몸 주변에 반짝이는 보호막
-  if (p.invincibleUntil && sNow() < p.invincibleUntil) {
+  const masked = p.maskedUntil && sNow() < p.maskedUntil;
+  if (masked) { // 마스크에 갇힘: 커다란 마스크가 몸을 덮고, 남은 시간을 표시
+    ctx.save();
+    ctx.beginPath(); ctx.arc(p.x, bodyCy, PLAYER_RADIUS + 9, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(165, 216, 255, 0.3)'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#339af0'; ctx.stroke();
+    ctx.translate(p.x, bodyCy);
+    drawFaceMaskShape(PLAYER_RADIUS * 0.95);
+    ctx.restore();
+    ctx.save();
+    ctx.font = `bold ${Math.round(PLAYER_RADIUS * 0.75)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1864ab'; ctx.lineWidth = 3;
+    const left = Math.ceil((p.maskedUntil - sNow()) / 1000) + '초';
+    ctx.strokeText(left, p.x, p.y + PLAYER_RADIUS + 16);
+    ctx.fillText(left, p.x, p.y + PLAYER_RADIUS + 16);
+    ctx.restore();
+  } else if (p.invincibleUntil && sNow() < p.invincibleUntil) {
     const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 90);
     ctx.save();
     ctx.beginPath();
@@ -12358,7 +12385,7 @@ function drawPlayer(p, isMe) {
   if (p.chargingUntil && sNow() < p.chargingUntil) {
     ctx.font = `${PLAYER_RADIUS}px sans-serif`;
     ctx.fillText('🔋', p.x, p.y - PLAYER_RADIUS - 34);
-  } else if (!p.leaping && !(p.airborneTimeLeft > 0) && !p.grab && p.stunnedUntil && sNow() < p.stunnedUntil) { // 잡기(중간의 궁극기)를 쓰는 중인 중간은 기절이 아니므로 별 표시 안 함
+  } else if (!p.leaping && !(p.airborneTimeLeft > 0) && !p.grab && !(p.maskedUntil && sNow() < p.maskedUntil) && p.stunnedUntil && sNow() < p.stunnedUntil) { // 잡기(중간의 궁극기)를 쓰는 중인 중간은 기절이 아니므로 별 표시 안 함
     ctx.font = `${PLAYER_RADIUS}px sans-serif`;
     ctx.fillText('💫', p.x, p.y - PLAYER_RADIUS - 34);
   }
@@ -15674,6 +15701,25 @@ function drawCarriedFx(p) {
   ctx.restore();
 }
 
+// 마스크 모양 (중심 0,0 / r = 가로 반폭)
+function drawFaceMaskShape(r) {
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#f1f3f5';
+  ctx.beginPath(); ctx.ellipse(-r, 0, r * 0.32, r * 0.45, 0, 0, Math.PI * 2); ctx.stroke(); // 귀걸이 끈
+  ctx.beginPath(); ctx.ellipse(r, 0, r * 0.32, r * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#e7f5ff';
+  ctx.strokeStyle = '#1971c2';
+  ctx.beginPath();
+  ctx.moveTo(-r, -r * 0.45);
+  ctx.quadraticCurveTo(0, -r * 0.8, r, -r * 0.45);
+  ctx.lineTo(r, r * 0.35);
+  ctx.quadraticCurveTo(0, r * 0.9, -r, r * 0.35);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  for (const k of [-0.2, 0.1, 0.4]) { ctx.moveTo(-r * 0.65, r * k); ctx.lineTo(r * 0.65, r * k); } // 주름
+  ctx.stroke();
+}
+
 function drawBullet(b) {
   if (SKIN_TEAM_BULLETS[b.visual] && !b.lob) drawTeamHalo(b); // 스킨 기본공격 탄: 팀 색 후광(= 실제 판정 크기)을 먼저 깔고 그 위에 스킨 모양을 그림
   const fit = b.lob ? null : SKIN_HIT_FIT[b.visual];
@@ -16473,6 +16519,37 @@ function drawBulletShape(b) {
     ctx.arc(0, 0, R * 0.16, 0, Math.PI * 2);
     ctx.fillStyle = '#1b2230';
     ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (b.visual === 'maskSpray') { // 어준 마스크: 퍼지는 스프레이 구름 (팀 색 테두리)
+    const owner = latestState.players[b.ownerId];
+    const ally = b.ownerId === myId || (myTeam && owner && owner.team === myTeam);
+    const t = Date.now() / 160 + b.id;
+    ctx.save();
+    ctx.globalAlpha = 0.38;
+    ctx.fillStyle = '#99e9f2';
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = '#e3fafc';
+    for (let i = 0; i < 6; i++) {
+      const a = t * 0.35 + (i * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.arc(b.x + Math.cos(a) * b.radius * 0.55, b.y + Math.sin(a) * b.radius * 0.55, b.radius * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 0.85;
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = ally ? '#2ecc71' : '#e74c3c';
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (b.visual === 'faceMask') { // 어준 마스크 궁극기: 날아가는 마스크
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(Math.sin(Date.now() / 90 + b.id) * 0.25);
+    drawFaceMaskShape(b.radius * 1.25);
     ctx.restore();
     return;
   }
