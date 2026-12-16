@@ -1795,14 +1795,21 @@ const CHARACTERS = {
     basic: {
       name: '소독 스프레이',
       damage: 1200,        // 1번 닿을 때 피해 (1레벨 기준). 구름 안에 계속 있으면 0.5초마다 다시 맞음 (최대 maxHits번)
-      speed: 600,          // 가장 먼 구름의 평균 탄속(px/초). 처음에는 빠르고 점점 느려지다 멈춤. 사거리 = speed x spray.travel = 270px
+      speed: 500,          // 가장 먼 구름의 평균 탄속(px/초). 처음에는 빠르고 점점 느려지다 멈춤. 가장 먼 구름 중심 = speed x spray.travel = 200px
       radius: 10,          // 발사 순간의 구름 반경
-      lifetime: 2,         // 초. 발사 2초 후 구름이 사라짐
-      range: 270,          // 사거리(px) - 조준선 표시/AI용
-      pelletCount: 3,      // 3갈래로 분사
-      spreadDegrees: 32,   // 구름 크기까지 합치면 약 40도 부채꼴
+      lifetime: 1.6,       // 초. 가장 먼 구름이 사라지는 시간 (가까운 구름은 puffs 의 life 만큼만 남음)
+      range: 260,          // 구름 가장자리까지 포함한 사거리(px) - 조준선 표시/설명/AI용
+      pelletCount: 1,
+      spreadDegrees: 0,    // 세 갈래 모양은 puffs 의 angle 로 만듦
       visual: 'maskSpray',
-      spray: { travel: 0.45, puffs: [{ dist: 0.18, radius: 18 }, { dist: 0.42, radius: 28 }, { dist: 0.7, radius: 40 }, { dist: 1, radius: 48 }], endRadius: 44, interval: 0.5, maxHits: 4, wallRadius: 8, chargePerHit: 0.5 }, // travel: 날아가는 시간(초), 이후에는 그 자리에 머묾 / endRadius: 다 퍼졌을 때 반경 / 3개의 구름은 타격 기록을 공유해서 겹쳐 맞아도 0.5초에 1번만 피해 / chargePerHit: 1번 맞힐 때 차는 궁극기 게이지 비율
+      // dist: 이동 거리 비율 / radius: 다 퍼졌을 때 반경 / angle: 조준선에서 벌어지는 각도 / life: 남아 있는 시간(초)
+      spray: { travel: 0.4, puffs: [
+        // 분사구 근처는 한 덩어리, 멀어질수록 왼쪽·가운데·오른쪽 세 갈래로 벌어짐
+        { dist: 0.14, radius: 17, angle: 0, life: 0.8 },
+        { dist: 0.4, radius: 18, angle: -11, life: 1.05 }, { dist: 0.42, radius: 18, angle: 0, life: 1.05 }, { dist: 0.4, radius: 18, angle: 11, life: 1.05 },
+        { dist: 0.68, radius: 23, angle: -14, life: 1.35 }, { dist: 0.71, radius: 23, angle: 0, life: 1.35 }, { dist: 0.68, radius: 23, angle: 14, life: 1.35 },
+        { dist: 0.96, radius: 28, angle: -15, life: 1.6 }, { dist: 1, radius: 29, angle: 0, life: 1.6 }, { dist: 0.96, radius: 28, angle: 15, life: 1.6 },
+      ], endRadius: 29, interval: 0.5, maxHits: 3, wallRadius: 8, chargePerHit: 0.5 }, // travel: 날아가는 시간(초), 이후에는 그 자리에 머묾 / 모든 구름은 타격 기록을 공유해서 겹쳐 맞아도 0.5초에 1번만 피해 / chargePerHit: 1번 맞힐 때 차는 궁극기 게이지 비율
       ammoRegenSeconds: 2.0, // 탄창 1개당 재장전 시간
     },
     ultimate: {
@@ -1994,11 +2001,11 @@ const CHARACTERS = {
 // 그래서 대미지/체력/시간 등을 바꾸면 캐릭터 선택 화면의 스펙도 자동으로 같이 바뀐다 (설명을 따로 고칠 필요 없음).
 const fmtNum = (n) => Number(n).toLocaleString('en-US');
 const fmtMult = (n) => String(Math.round(n * 100) / 100);
-const rangeOf = (spec) => (spec.spray ? Math.round(spec.speed * spec.spray.travel) : spec.speed && spec.lifetime ? Math.round(spec.speed * spec.lifetime) : 0);
+const rangeOf = (spec) => (spec.spray ? spec.range : spec.speed && spec.lifetime ? Math.round(spec.speed * spec.lifetime) : 0);
 
 const gadgetRangeFor = (g) => (g.pushRadius || 150) * 0.9; // 밀치기 가젯을 AI가 쓸 거리
 function describeBasic(b) {
-  if (b.spray) return { name: b.name, damage: b.damage, desc: `[컨트롤러] 스프레이 구름 ${b.pelletCount}개를 부채꼴로 뿌림 (사거리 약 ${rangeOf(b)}). 구름은 적을 관통하고 그 자리에 머물다 발사 ${b.lifetime}초 후 사라짐. 구름 안의 적은 ${b.spray.interval}초마다 ${fmtNum(b.damage)} 피해 (겹쳐도 동일, 한 번에 최대 ${b.spray.maxHits}회), 재장전 ${b.ammoRegenSeconds}초` };
+  if (b.spray) return { name: b.name, damage: b.damage, desc: `[컨트롤러] 세 갈래로 퍼지는 스프레이 구름을 뿌림 (사거리 약 ${rangeOf(b)}). 구름은 적을 관통하고 그 자리에 머물다 발사 ${b.lifetime}초 후 사라짐. 구름 안의 적은 ${b.spray.interval}초마다 ${fmtNum(b.damage)} 피해 (겹쳐도 동일, 한 번에 최대 ${b.spray.maxHits}회), 재장전 ${b.ammoRegenSeconds}초` };
   const parts = [];
   let damage = null;
   const poolLabel = b.type === 'skullwater' ? '물웅덩이' : b.type === 'poopgas' ? '똥가루 구름' : b.type === 'eggthrow' ? '흰자' : '웅덩이';
@@ -3814,7 +3821,7 @@ const ANNOUNCEMENTS = [
     tag: 'new',
     title: '새 캐릭터 "어준 마스크"가 나왔어요',
     items: [
-      '컨트롤러 어준 마스크는 체력 5500이에요. 기본공격은 스프레이 구름 3개를 짧게 뿌려요. 구름은 2초 뒤에 사라지고, 안에 있는 적은 0.5초마다 1200 피해를 받아요.',
+      '컨트롤러 어준 마스크는 체력 5500이에요. 기본공격은 세 갈래로 갈라지는 스프레이를 뿌려요. 구름은 가까운 쪽부터 사라지고, 안에 있는 적은 0.5초마다 1200 피해를 받아요 (한 번에 최대 3회).',
       '가젯 "거리두기": 주변의 적을 밀쳐내요.',
       '궁극기 "마스크 발사": 맞은 적은 5초 동안 공격, 재장전, 이동을 할 수 없어요. 대신 그동안에는 어떤 피해도 받지 않아요.',
     ],
@@ -9545,7 +9552,7 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
   if (spec.spray && spec.spray.puffs) { // 스프레이: 가까운 곳은 작게, 먼 곳은 크게 퍼지는 구름들이 이어져 부채꼴 안개가 됨 (타격 기록은 모두 공유)
     const sharedHits = {};
     for (const puff of spec.spray.puffs) {
-      spawnProjectiles(match, p, { ...spec, speed: spec.speed * puff.dist, sharedHits, spray: { ...spec.spray, puffs: null, endRadius: puff.radius } }, isUltimate, baseAngle, handSide);
+      spawnProjectiles(match, p, { ...spec, speed: spec.speed * puff.dist, lifetime: puff.life || spec.lifetime, sharedHits, spray: { ...spec.spray, puffs: null, endRadius: puff.radius } }, isUltimate, baseAngle + ((puff.angle || 0) * Math.PI) / 180, handSide);
     }
     return;
   }
