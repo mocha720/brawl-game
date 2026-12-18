@@ -276,6 +276,7 @@
   .buffy-row { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; font-size: 13px; opacity: 0.55; }
   .buffy-row.owned { opacity: 1; }
   .buffy-row b { min-width: 104px; }
+  .buffy-row .buffy-key-btn { margin-left: auto; flex: 0 0 auto; padding: 4px 10px; font-size: 12px; }
   .gear-cta.buffy-cta { --bg: linear-gradient(135deg, #58e08a 0%, #3db8ff 100%); --deep: #1b5a45; }
 
   /* ----- 스타파워 상점 ----- */
@@ -1560,6 +1561,13 @@
       <button id="adminGiftBtn" class="btn">🪙 코인 보내기</button>
     </div>
     <div class="admin-section">
+      <h3>🔑 버피 열쇠 보내기</h3>
+      <p class="panel-sub" style="margin:0">원하는 유저에게 버피 열쇠를 바로 지급해요. 열쇠 1개로 원하는 버피 1개를 얻을 수 있어요. 접속 중이면 바로 반영되고 알림이 가요. (한 번에 최대 100개)</p>
+      <input id="adminKeyName" maxlength="12" placeholder="받을 아이디" autocomplete="off" />
+      <input id="adminKeyAmount" type="number" inputmode="numeric" min="1" max="100" step="1" placeholder="보낼 열쇠 개수 (1 ~ 100)" autocomplete="off" />
+      <button id="adminKeyBtn" class="btn">🔑 버피 열쇠 보내기</button>
+    </div>
+    <div class="admin-section">
       <h3>📢 공지사항 올리기</h3>
       <p class="panel-sub" style="margin:0">올리면 접속 중인 모두에게 바로 공지사항 버튼에 빨간 점이 뜨고, 서버를 다시 켜도 남아 있어요.</p>
       <select id="adminNoticeTag" aria-label="공지 종류">
@@ -1702,7 +1710,7 @@
   <div class="panel">
     <h2 class="panel-title">🧪 버피 상점</h2>
     <div id="buffyBling"></div>
-    <p class="gear-sub">버피는 캐릭터마다 전용으로 있어요. <b>가지고만 있으면 그 캐릭터에 자동으로 적용</b>돼요. 아직 없는 버피 중에서 무작위로 나와요!</p>
+    <p class="gear-sub">버피는 캐릭터마다 전용으로 있어요. <b>가지고만 있으면 그 캐릭터에 자동으로 적용</b>돼요. 아직 없는 버피 중에서 무작위로 나와요! 🔑 버피 열쇠가 있으면 원하는 버피를 골라서 얻을 수 있어요.</p>
     <button id="buffyDrawBtn" class="btn">✨ 버피 뽑기</button>
     <div id="buffyResult"></div>
     <div id="buffyList"></div>
@@ -2326,7 +2334,7 @@ const CHARACTERS = [
     name: '어준 마스크',
     color: '#22b8cf',
     maxHp: 5500,
-    basic: { name: '소독 스프레이', damage: 800, desc: '[컨트롤러] 세 갈래로 갈라지는 스프레이를 뿌려요 (사거리 약 260). 구름은 가까운 쪽부터 사라지고, 안의 적은 0.5초마다 800 피해 (최대 3회). 가까운 적에게는 피해 없음.' },
+    basic: { name: '소독 스프레이', damage: 800, desc: '[컨트롤러] 세 갈래로 갈라지는 스프레이를 뿌려요 (사거리 약 260). 구름은 가까운 쪽부터 사라지고, 안의 적은 0.5초마다 800 피해 (최대 3회). 가까운 적에게는 피해 없음. 스프레이가 사라질 때까지 재공격/재장전 불가.' },
     ultimate: { name: '마스크 발사', desc: '맞은 적은 5초 동안 공격/재장전/이동 불가. 그동안 어떤 피해도 받지 않아요.' },
     gadget: { name: '거리두기', desc: '주변의 적을 밀쳐내요 (피해 없음).' },
   },
@@ -2503,6 +2511,8 @@ function fireAttack() {
     gadgetArmed = false;
     updateGadgetButton();
     SFX.gadget();
+  } else if (me && me.sprayLock) { // 어준 마스크: 뿌린 스프레이가 사라질 때까지 기본공격 불가 (서버도 막음)
+    return;
   } else if (!isChargeCharacter(me)) { // 충전 공격 캐릭터(똥파리)는 shoot 대신 아래의 beginCharge/endCharge를 사용
     if (isLobBasic(me)) socket.emit('shoot', { distance: Math.round(getAimDistanceFor(me, me.basic)) }); // 나이: 조준한 거리만큼 던짐 (서버가 범위를 다시 제한)
     else if (isTerrainJumpBasic(me)) socket.emit('shoot', { distance: Math.round(getAimDistanceFor(me, jumpAimSpec(me.basic))) }); // 보들보들 민물고기: 물/덤불 속이면 조준한 거리만큼 점프 (땅에서는 서버가 거리를 무시하고 돌진)
@@ -3011,7 +3021,7 @@ function renderEventCards() {
         <span class="event-tag">${e.claimed ? '수령 완료' : 'EVENT'}</span>
       </div>
       <p class="event-desc">${escapeHtml(e.desc || '')}${e.endsAt ? `<br>~ ${new Date(e.endsAt).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })}까지` : ''}</p>
-      <button class="btn" data-event-id="${escapeHtml(e.id)}" ${e.claimed ? 'disabled' : ''}>${e.claimed ? '✅ 받았어요' : `${[e.coins ? `🪙 ${Number(e.coins).toLocaleString()} 코인` : '', e.gems ? `💎 ${Number(e.gems).toLocaleString()} 보석` : '', e.bling ? `✨ ${Number(e.bling).toLocaleString()} 블링` : ''].filter(Boolean).join(' + ')} 받기`}</button>
+      <button class="btn" data-event-id="${escapeHtml(e.id)}" ${e.claimed ? 'disabled' : ''}>${e.claimed ? '✅ 받았어요' : `${[e.coins ? `🪙 ${Number(e.coins).toLocaleString()} 코인` : '', e.gems ? `💎 ${Number(e.gems).toLocaleString()} 보석` : '', e.bling ? `✨ ${Number(e.bling).toLocaleString()} 블링` : '', e.buffyKeys ? `🔑 버피 열쇠 ${Number(e.buffyKeys).toLocaleString()}개` : ''].filter(Boolean).join(' + ')} 받기`}</button>
     </div>`).join('');
   box.querySelectorAll('button[data-event-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3359,7 +3369,8 @@ function renderBuffyShop() {
   const price = p.buffyPrice || 2000;
   const owned = new Set(p.buffies || []);
   const cat = p.buffyCatalog || [];
-  document.getElementById('buffyBling').textContent = `✨ 내 블링: ${(p.bling || 0).toLocaleString()}`;
+  const keyCount = p.buffyKeys || 0;
+  document.getElementById('buffyBling').textContent = `✨ 내 블링: ${(p.bling || 0).toLocaleString()}  ·  🔑 버피 열쇠: ${keyCount.toLocaleString()}개`;
   const btn = document.getElementById('buffyDrawBtn');
   const allOwned = cat.length > 0 && cat.every((b) => owned.has(b.id));
   btn.textContent = allOwned ? '🎉 모든 버피를 모았어요!' : `✨ 버피 뽑기 (✨ ${price.toLocaleString()})`;
@@ -3368,8 +3379,23 @@ function renderBuffyShop() {
   cat.forEach((b) => { (byChar[b.charId] = byChar[b.charId] || { name: b.charName, items: [] }).items.push(b); });
   document.getElementById('buffyList').innerHTML = Object.keys(byChar).map((cid) => {
     const g = byChar[cid];
-    return `<div class="buffy-char"><h4>${escapeHtml(g.name)}</h4>` + g.items.map((b) => `<div class="buffy-row ${owned.has(b.id) ? 'owned' : ''}"><b>${owned.has(b.id) ? '✅' : '🔒'} ${escapeHtml(b.name)}</b><span>${escapeHtml(b.desc)}</span></div>`).join('') + '</div>';
+    return `<div class="buffy-char"><h4>${escapeHtml(g.name)}</h4>` + g.items.map((b) => `<div class="buffy-row ${owned.has(b.id) ? 'owned' : ''}"><b>${owned.has(b.id) ? '✅' : '🔒'} ${escapeHtml(b.name)}</b><span>${escapeHtml(b.desc)}</span>${!owned.has(b.id) && keyCount > 0 ? `<button class="btn buffy-key-btn" data-buffy-key="${escapeHtml(b.id)}">🔑 열쇠로 얻기</button>` : ''}</div>`).join('') + '</div>';
   }).join('');
+  document.querySelectorAll('#buffyList button[data-buffy-key]').forEach((kb) => {
+    kb.addEventListener('click', () => {
+      const id = kb.getAttribute('data-buffy-key');
+      const item = cat.find((b) => b.id === id);
+      if (!confirm(`🔑 버피 열쇠 1개를 내고 ${item ? item.charName + '의 ' + item.name : '이 버피'}를 얻을까요?\n(${item ? item.desc : ''})`)) return;
+      document.querySelectorAll('#buffyList button[data-buffy-key]').forEach((x) => { x.disabled = true; });
+      socket.timeout(8000).emit('useBuffyKey', { buffyId: id }, (err, res) => {
+        if (err || !res) { document.getElementById('buffyMsg').textContent = '서버 응답이 없습니다. 잠시 후 다시 시도해주세요.'; renderBuffyShop(); return; }
+        if (res.profile) { currentProfile = res.profile; updateProfileUI(); }
+        document.getElementById('buffyMsg').textContent = res.ok ? '' : (res.message || '버피를 얻지 못했습니다.');
+        document.getElementById('buffyResult').textContent = res.ok ? `🎉 ${res.message}` : '';
+        renderBuffyShop();
+      });
+    });
+  });
 }
 function openBuffyShop() {
   document.getElementById('buffyMsg').textContent = '';
@@ -4193,6 +4219,27 @@ document.getElementById('adminGiftBtn').addEventListener('click', () => {
   adminCall('adminGiveCoins', { username, amount }, () => {
     document.getElementById('adminGiftAmount').value = '';
   });
+});
+document.getElementById('adminKeyBtn').addEventListener('click', () => {
+  const username = document.getElementById('adminKeyName').value.trim();
+  const amount = Number(document.getElementById('adminKeyAmount').value);
+  if (!username) { setAdminMsg('버피 열쇠를 받을 아이디를 입력하세요.'); return; }
+  if (!Number.isInteger(amount) || amount < 1 || amount > 100) { setAdminMsg('보낼 버피 열쇠는 1 ~ 100개 사이의 정수로 입력하세요.'); return; }
+  if (!confirm(`${username} 님에게 🔑 버피 열쇠 ${amount.toLocaleString()}개를 보낼까요?`)) return;
+  adminCall('adminGiveBuffyKeys', { username, amount }, () => {
+    document.getElementById('adminKeyAmount').value = '';
+  });
+});
+// 개발자에게 버피 열쇠를 받으면 코인 알림처럼 작은 알림을 잠깐 띄운다
+socket.on('buffyKeyGift', (data) => {
+  const keys = data && Number(data.keys);
+  if (!keys) return;
+  const el = document.createElement('div');
+  el.textContent = `🔑 개발자에게 버피 열쇠 ${keys.toLocaleString()}개를 받았어요!`;
+  el.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);left:50%;transform:translateX(-50%);z-index:99999;padding:10px 18px;border-radius:999px;background:#58e08a;color:#0e2a1c;font-weight:700;box-shadow:0 4px 0 rgba(0,0,0,0.35);transition:opacity .5s;pointer-events:none;';
+  document.body.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; }, 3500);
+  setTimeout(() => el.remove(), 4100);
 });
 // 개발자에게 코인을 받으면 화면을 가리지 않는 작은 알림을 잠깐 띄운다 (매치 중에도 방해되지 않게 alert 대신 사용)
 socket.on('coinGift', (data) => {
