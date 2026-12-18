@@ -214,6 +214,7 @@ const MATCH_CLEANUP_DELAY_MS = 600; // 승리 판정 후 마지막 상태를 한
 // 다른 아이디를 쓰고 싶으면 Render 환경변수 ADMIN_USERNAME 에 넣으면 된다. 반드시 이 아이디로 먼저 가입해서 선점해둘 것! (가입 전에는 누구나 이 아이디를 만들 수 있다)
 const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || 'IQ1972').trim();
 const ADMIN_KEY = ADMIN_USERNAME.toLowerCase();
+const MAX_ADMIN_GIFT_BUFFY_KEYS = 100; // 개발자 모드에서 한 번에 보낼 수 있는 버피 열쇠 최대치
 const MAX_ADMIN_GIFT_COINS = 1000000; // 개발자 모드에서 한 번에 보낼 수 있는 코인 최대치 (잘못 입력해도 큰 사고가 나지 않도록)
 const BAN_PERMANENT = 253402300799000; // 영구 정지 = 9999년까지 정지
 const BAN_MAX_MINUTES = 60 * 24 * 365;  // 기간 정지의 최대 길이: 1년
@@ -1132,6 +1133,8 @@ const CHARACTERS = {
       range: 196,            // 사거리 - 기존 280에서 30% 감소
       windupMin: 0.2,        // 체력이 매우 적을 때도 선딜이 이 시간(초)보다 짧아지지는 않음
       windup: 1.5,           // 체력이 가득 찼을 때의 선딜(초) - 기존 1초에서 1.5초로. 체력이 줄어들수록 비례해서 짧아짐 (체력 50%면 0.75초, 최소 windupMin). 공격 버튼을 누른 뒤 이 시간이 지나야 지진이 실제로 나감. 그동안 이동 불가 + 조준 방향도 고정 (공격 버튼을 누른 순간의 방향으로 나감)
+      hitAssist: true,       // 판정 보정: 상대 몸통 크기만큼 부채꼴 각도를 너그럽게 판정 (중심점이 아니라 몸이 걸치면 적중, 바로 앞에 붙은 적은 방향과 상관없이 적중)
+      hitPadding: 10,        // 서버/클라이언트 위치 오차를 감안한 추가 판정 거리(px) - 화면에 보이는 범위는 그대로
       effectLife: 0.5,
       noReloadWhileAttacking: true, // [밸런스] 공격 대기(선딜) 중에는 재장전이 멈춤 (지진이 나간 뒤 이어서 재장전)
       visual: 'quake',
@@ -1143,6 +1146,8 @@ const CHARACTERS = {
       stunDuration: 2,
       angleDegrees: 100,     // 기본공격보다 훨씬 넓은 범위
       range: 430,            // 기본공격보다 훨씬 먼 사거리
+      hitAssist: true,       // 판정 보정 (기본공격과 같음)
+      hitPadding: 10,
       effectLife: 0.7,
       visual: 'quake',
     },
@@ -2005,7 +2010,7 @@ const rangeOf = (spec) => (spec.spray ? spec.range : spec.speed && spec.lifetime
 
 const gadgetRangeFor = (g) => (g.pushRadius || 150) * 0.9; // 밀치기 가젯을 AI가 쓸 거리
 function describeBasic(b) {
-  if (b.spray) return { name: b.name, damage: b.damage, desc: `[컨트롤러] 세 갈래로 퍼지는 스프레이 구름을 뿌림 (사거리 약 ${rangeOf(b)}, ${b.spray.minDistance}px 안의 가까운 적에게는 피해 없음). 구름은 적을 관통하고 그 자리에 머물다 발사 ${b.lifetime}초 후 사라짐. 구름 안의 적은 ${b.spray.interval}초마다 ${fmtNum(b.damage)} 피해 (겹쳐도 동일, 한 번에 최대 ${b.spray.maxHits}회), 재장전 ${b.ammoRegenSeconds}초` };
+  if (b.spray) return { name: b.name, damage: b.damage, desc: `[컨트롤러] 세 갈래로 퍼지는 스프레이 구름을 뿌림 (사거리 약 ${rangeOf(b)}, ${b.spray.minDistance}px 안의 가까운 적에게는 피해 없음). 구름은 적을 관통하고 그 자리에 머물다 발사 ${b.lifetime}초 후 사라짐. 구름 안의 적은 ${b.spray.interval}초마다 ${fmtNum(b.damage)} 피해 (겹쳐도 동일, 한 번에 최대 ${b.spray.maxHits}회). 뿌린 구름이 모두 사라질 때까지는 다시 공격하거나 재장전할 수 없음, 재장전 ${b.ammoRegenSeconds}초` };
   const parts = [];
   let damage = null;
   const poolLabel = b.type === 'skullwater' ? '물웅덩이' : b.type === 'poopgas' ? '똥가루 구름' : b.type === 'eggthrow' ? '흰자' : '웅덩이';
@@ -2518,6 +2523,11 @@ const GEAR_CATALOG = [
 ];
 function gearById(id) { return GEAR_CATALOG.find((g) => g.id === id) || null; }
 // 탄창이 무조건 3개여야 하는 캐릭터 (시스템: 탄창 3개가 각각 다른 콤보 공격이라 탄창 수를 바꿀 수 없음)
+// 플레이어가 시작할 때의 탄창 수: 캐릭터별 spec.maxAmmo(또는 기본 MAX_AMMO) + 기어 '큰 탄창'(탄창 수 고정 캐릭터 제외). 버피(기본공격, 배추)는 탄창 수를 그 값까지 늘림
+function startingMaxAmmo(character, characterId, gear) {
+  const base = (character.basic.maxAmmo != null ? character.basic.maxAmmo : MAX_AMMO) + (fixedAmmoCharacter(characterId) ? 0 : ((gear && gear.maxAmmoBonus) || 0));
+  return Math.max(base, (gear && gear.buffyBasicMaxAmmo) || 0);
+}
 function fixedAmmoCharacter(charId) {
   const ch = CHARACTERS[charId];
   return !!(ch && (ch.id === 'system' || (ch.basic && (ch.basic.combo || ch.basic.maxAmmo != null))));
@@ -2667,6 +2677,10 @@ const BUFFY_CATALOG = [
   { id: 'bobae_basic', charId: 'bobae', kind: 'basic', desc: '기본공격(보배 던지기) 탄속 25% 증가 (사거리는 그대로)', effect: { basicProjSpeedMult: 1.25 } },
   { id: 'bobae_gadget', charId: 'bobae', kind: 'gadget', desc: '가젯(보조배터리 충전)의 무방비 상태가 1.5초가 아니라 1초 동안만 지속됨', effect: { gadgetChargeTimeSec: 1 } },
   { id: 'bobae_hyper', charId: 'bobae', kind: 'hyper', desc: '하이퍼 차지 발동 중 기본공격 투사체 크기 25% 증가', effect: { hyperProjRadiusMult: 1.25 } },
+  // 배추
+  { id: 'baechu_basic', charId: 'baechu', kind: 'basic', desc: '기본공격(배추 회오리) 탄창이 2개 더 늘어남 (5개 → 7개)', effect: { basicMaxAmmo: 7 } },
+  { id: 'baechu_gadget', charId: 'baechu', kind: 'gadget', desc: '가젯(배춧잎 치유)을 사용하면 즉시 자신의 체력 3000 회복', effect: { gadgetSelfHeal: 3000 } },
+  { id: 'baechu_hyper', charId: 'baechu', kind: 'hyper', desc: '하이퍼 차지 발동 중 궁극기(배추 순간이동)를 쓰면, 순간이동한 지점에서 넓은 범위(반경 220)가 폭발해 적에게 1500 피해 (1레벨 기준)', effect: { hyperTeleportBlastDamage: 1500, hyperTeleportBlastRadius: 220 } },
   // 업할
   { id: 'uphal_basic', charId: 'uphal', kind: 'basic', desc: '기본공격(망치 지진)의 선딜이 체력이 가득 찼을 때 기준 1.5초에서 1.25초로 짧아짐 (체력이 적을수록 비례해서 더 짧아지는 건 그대로)', effect: { basicWindupSec: 1.25 } },
   { id: 'uphal_gadget', charId: 'uphal', kind: 'gadget', desc: '가젯(방어막)을 사용하면 즉시 3초 동안 받는 피해가 10% 감소하는 임시 보호막을 얻음', effect: { gadgetShieldTakenMult: 0.9, gadgetShieldSec: 3 } },
@@ -2700,7 +2714,7 @@ function buffyCatalogPublic() {
 // 캐릭터에 장착된 기어들의 효과 합계 (최대 장착 수까지만 인정)
 function gearBonusOf(u, charId) {
   // reloadSpeed: 재장전 속도 증가율(덧셈) / fullHpTakenMult: 체력이 가득 찰 때 받는 피해 배율(곱셈, 1 = 효과 없음) / lowHpDamageBonus: 체력 50% 이하일 때 공격력 증가율(덧셈) / fullAmmoRangeBonus: 탄창이 가득(3개)일 때 사거리 증가율(덧셈)
-  const total = { reloadSpeed: 0, fullHpTakenMult: 1, lowHpDamageBonus: 0, fullAmmoRangeBonus: 0, healBonus: 0, startShield: 0, ultChargeBonus: 0, projectileSpeedBonus: 0, lowHpSpeedBonus: 0, chainDamageBonus: 0, damageTakenUltCharge: 0, gadgetCooldownSec: 0, bandageHeal: 0, ultStealthSec: 0, lifesteal: 0, hyperDurationBonusSec: 0, maxAmmoBonus: 0, moveSpeedMult: 1, buffyBasicRadiusMult: 1, buffyGadgetSlowMult: 1, buffyGadgetSlowSec: 0, buffyHyperUltRadiusMult: 1, buffyBasicSpeedMult: 1, buffyBasicSpeedSec: 0, buffyGadgetShieldMult: 1, buffyGadgetShieldSec: 0, buffyBasicPoolLifeBonus: 0, buffyGadgetReloadMult: 1, buffyGadgetReloadSec: 0, buffyHyperUltSpeedMult: 1, buffyAllHitSpeedMult: 1, buffyAllHitSpeedSec: 0, buffyAuraSlowMult: 1, buffyAuraRadius: 0, buffyHyperSpreadDegrees: 0, buffyHitSpeedMult: 1, buffyHitSpeedSec: 0, buffyHyperTakenMult: 1, buffyBounceDamageMult: 1, buffyGadgetPierce: false, buffyHyperProjRadiusMult: 1, buffyBasicProjSpeedMult: 1, buffyShieldOnKnock: false, buffyHyperRegenAmount: 0, buffyHyperRegenInterval: 0.5, buffyBasicSelfHeal: 0, buffyGadgetTeamRegenAmount: 0, buffyGadgetTeamRegenInterval: 0.5, buffyGadgetTeamRegenSec: 0, buffyHyperTeamReloadMult: 1, buffyHyperReloadMult: 1, buffyBasicWindupSec: 0, buffyGadgetChargeSec: 0, buffyDashGuardMult: 1, buffyDashGuardSec: 0, buffyGadgetSpeedMult: 1, buffyGadgetSpeedSec: 0, buffyHyperKillReload: false, buffyBasicHeal: 0, buffyPushSpeedMult: 1, buffyPushSpeedSec: 0, buffyHyperMaxChickens: 1, buffyBasicSlowMult: 1, buffyBasicSlowSec: 0, buffyUltHitCharge: 0, buffyDelayGuardMult: 1, buffyBasicRangeMult: 1, buffyAuraReloadMult: 1, buffyAuraDuringGuard: false, buffyHyperWallPass: false, buffyBasicNoChargeSlow: false, buffyGadgetRadiusMult: 1, buffyBasicHitHeal: 0, buffyGadgetTeamSpeed: false, buffyHyperJumpRadiusMult: 1, buffyAllHitHeal: 0, buffyGadgetBreakWalls: false, buffyHyperSpeedMult: 1 };
+  const total = { reloadSpeed: 0, fullHpTakenMult: 1, lowHpDamageBonus: 0, fullAmmoRangeBonus: 0, healBonus: 0, startShield: 0, ultChargeBonus: 0, projectileSpeedBonus: 0, lowHpSpeedBonus: 0, chainDamageBonus: 0, damageTakenUltCharge: 0, gadgetCooldownSec: 0, bandageHeal: 0, ultStealthSec: 0, lifesteal: 0, hyperDurationBonusSec: 0, maxAmmoBonus: 0, moveSpeedMult: 1, buffyBasicRadiusMult: 1, buffyGadgetSlowMult: 1, buffyGadgetSlowSec: 0, buffyHyperUltRadiusMult: 1, buffyBasicSpeedMult: 1, buffyBasicSpeedSec: 0, buffyGadgetShieldMult: 1, buffyGadgetShieldSec: 0, buffyBasicPoolLifeBonus: 0, buffyGadgetReloadMult: 1, buffyGadgetReloadSec: 0, buffyHyperUltSpeedMult: 1, buffyAllHitSpeedMult: 1, buffyAllHitSpeedSec: 0, buffyAuraSlowMult: 1, buffyAuraRadius: 0, buffyHyperSpreadDegrees: 0, buffyHitSpeedMult: 1, buffyHitSpeedSec: 0, buffyHyperTakenMult: 1, buffyBounceDamageMult: 1, buffyGadgetPierce: false, buffyHyperProjRadiusMult: 1, buffyBasicProjSpeedMult: 1, buffyShieldOnKnock: false, buffyHyperRegenAmount: 0, buffyHyperRegenInterval: 0.5, buffyBasicSelfHeal: 0, buffyGadgetTeamRegenAmount: 0, buffyGadgetTeamRegenInterval: 0.5, buffyGadgetTeamRegenSec: 0, buffyHyperTeamReloadMult: 1, buffyHyperReloadMult: 1, buffyBasicWindupSec: 0, buffyGadgetChargeSec: 0, buffyDashGuardMult: 1, buffyDashGuardSec: 0, buffyGadgetSpeedMult: 1, buffyGadgetSpeedSec: 0, buffyHyperKillReload: false, buffyBasicHeal: 0, buffyPushSpeedMult: 1, buffyPushSpeedSec: 0, buffyHyperMaxChickens: 1, buffyBasicSlowMult: 1, buffyBasicSlowSec: 0, buffyUltHitCharge: 0, buffyDelayGuardMult: 1, buffyBasicRangeMult: 1, buffyAuraReloadMult: 1, buffyAuraDuringGuard: false, buffyHyperWallPass: false, buffyBasicNoChargeSlow: false, buffyGadgetRadiusMult: 1, buffyBasicHitHeal: 0, buffyGadgetTeamSpeed: false, buffyHyperJumpRadiusMult: 1, buffyAllHitHeal: 0, buffyGadgetBreakWalls: false, buffyHyperSpeedMult: 1, buffyBasicMaxAmmo: 0, buffyGadgetSelfHeal: 0, buffyHyperTeleportBlastDamage: 0, buffyHyperTeleportBlastRadius: 0 };
   const seenGearIds = new Set(); // 같은 기어는 한 캐릭터에 한 번만 효과 적용 (이전 데이터의 중복 장착 대비)
   for (const g of ownedGearsOf(u).filter((x) => x.charId === charId).filter((x) => !seenGearIds.has(x.gearId) && seenGearIds.add(x.gearId)).slice(0, gearMaxFor(u, charId))) {
     if (!gearAllowedOn(g.gearId, charId)) continue; // 장착할 수 없는 캐릭터에 (잘못) 붙어 있어도 효과는 적용하지 않음
@@ -2779,6 +2793,9 @@ function gearBonusOf(u, charId) {
     if (e.basicNoChargeSlow) total.buffyBasicNoChargeSlow = true; // 버피(기본공격, 똥파리): 충전 중 이동속도 감소 없음
     if (e.gadgetRadiusMult) total.buffyGadgetRadiusMult *= e.gadgetRadiusMult; // 버피(가젯, 똥파리): 가젯 폭발 범위 배율
     if (e.hyperReloadMult) total.buffyHyperReloadMult *= e.hyperReloadMult; // 버피(하이퍼차지, 모카): 발동 중 자신의 재장전 속도 배율
+    if (e.basicMaxAmmo) total.buffyBasicMaxAmmo = Math.max(total.buffyBasicMaxAmmo, e.basicMaxAmmo); // 버피(기본공격, 배추): 탄창 수를 이 값으로 (배추는 탄창 수가 고정이라 기어 '큰 탄창' 대신 따로 처리)
+    if (e.gadgetSelfHeal) total.buffyGadgetSelfHeal += e.gadgetSelfHeal; // 버피(가젯, 배추): 가젯을 쓰면 즉시 자신의 체력 회복
+    if (e.hyperTeleportBlastDamage) { total.buffyHyperTeleportBlastDamage = e.hyperTeleportBlastDamage; total.buffyHyperTeleportBlastRadius = e.hyperTeleportBlastRadius || 200; } // 버피(하이퍼차지, 배추): 하이퍼 중 궁극기로 순간이동하면 도착 지점에서 광역 폭발 (피해는 1레벨 기준)
   }
   // 스타파워: 이 캐릭터에 장착한 스타파워의 효과 (탄창 수는 기어 '큰 탄창'과 같은 값에 더해져 플레이어 생성 시 반영, 이동속도는 기어 이동속도 배율에 곱해짐)
   const spId = equippedStarPowerOf(u, charId);
@@ -2864,6 +2881,7 @@ function normalizeCode(raw) {
 // 보석(gems): 코인과 별개의 재화. 이벤트(gems 항목)로 받고, 지금은 기어 상점 리셋에 쓴다. 이벤트 한 개에 coins 와 gems 를 함께 줄 수 있다.
 const GEM_SHOP_RESET_COST = 5; // 기어 상점 리셋 비용(보석)
 const EVENTS = [
+  { id: 'buffy_key_all_20261218', enabled: true, name: '버피 열쇠 선물', buffyKeys: 1, desc: '모든 유저에게 🔑 버피 열쇠 1개를 선물로 드려요! 버피 상점에서 원하는 버피를 1개 골라 얻을 수 있어요. 계정마다 한 번씩, 새로 가입한 분도 받을 수 있어요.', endsAt: null },
   { id: 'gift_all_20261209', enabled: true, name: '대방출 선물 이벤트', coins: 50000, gems: 100, bling: 15000, desc: '모든 유저에게 🪙 코인 50,000개 + ✨ 블링 15,000개 + 💎 보석 100개를 선물로 드려요! 계정마다 한 번씩, 새로 가입한 분도 받을 수 있어요.', endsAt: null },
   { id: 'bling_20000', enabled: false, name: '2만 블링 선물', coins: 0, gems: 0, bling: 20000, desc: '모든 유저에게 ✨ 블링 20,000개를 선물로 드려요! 버피 상점에서 버피를 10번 뽑을 수 있어요.', endsAt: null },
   { id: 'coin_10000', enabled: false, name: '1만 코인 대방출', coins: 10000, gems: 0, desc: '모든 유저에게 10,000코인을 무료로 드려요!', endsAt: null },
@@ -3647,6 +3665,16 @@ function repeatMissionsView(u) {
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
   {
+    id: '2026-12-18-buffy-key',
+    date: '2026-12-18',
+    tag: 'new',
+    title: '🔑 버피 열쇠 선물 이벤트!',
+    items: [
+      '모든 유저에게 🔑 버피 열쇠를 1개씩 드려요. 메인 화면의 이벤트 카드에서 받아 가세요. (계정마다 한 번)',
+      '버피 열쇠 1개로 버피 상점에서 아직 없는 버피 중 원하는 1개를 골라 얻을 수 있어요.',
+    ],
+  },
+  {
     id: '2026-12-13-jungan-snowman',
     date: '2026-12-13',
     tag: 'new',
@@ -3821,7 +3849,7 @@ const ANNOUNCEMENTS = [
     tag: 'new',
     title: '새 캐릭터 "어준 마스크"가 나왔어요',
     items: [
-      '컨트롤러 어준 마스크는 체력 5500이에요. 기본공격은 세 갈래로 갈라지는 스프레이를 뿌려요. 구름은 가까운 쪽부터 사라지고, 안에 있는 적은 0.5초마다 800 피해를 받아요 (한 번에 최대 3회). 바로 앞의 가까운 적에게는 피해가 없어요.',
+      '컨트롤러 어준 마스크는 체력 5500이에요. 기본공격은 세 갈래로 갈라지는 스프레이를 뿌려요. 구름은 가까운 쪽부터 사라지고, 안에 있는 적은 0.5초마다 800 피해를 받아요 (한 번에 최대 3회). 바로 앞의 가까운 적에게는 피해가 없어요. 뿌린 스프레이가 사라질 때까지는 다시 공격하거나 재장전할 수 없어요.',
       '가젯 "거리두기": 주변의 적을 밀쳐내요.',
       '궁극기 "마스크 발사": 맞은 적은 5초 동안 공격, 재장전, 이동을 할 수 없어요. 대신 그동안에는 어떤 피해도 받지 않아요.',
     ],
@@ -5128,7 +5156,7 @@ function publicProfile(u) {
   for (const id in CHARACTERS) gearMaxByChar[id] = gearMaxFor(u, id);
   const equippedSkins = {};
   for (const id in CHARACTERS) { const sk = equippedSkinOf(u, id); if (sk) equippedSkins[id] = sk; }
-  return { username: u.name, coins: u.coins, gems: u.gems || 0, bling: u.bling || 0, gemResetCost: GEM_SHOP_RESET_COST, wins: u.wins || 0, losses: u.losses || 0, unlocked: effectiveUnlocked(u), prices: allPrices(),
+  return { username: u.name, coins: u.coins, gems: u.gems || 0, bling: u.bling || 0, buffyKeys: u.buffyKeys || 0, gemResetCost: GEM_SHOP_RESET_COST, wins: u.wins || 0, losses: u.losses || 0, unlocked: effectiveUnlocked(u), prices: allPrices(),
     skinCatalog: skinCatalogPublic(), skins: ownedSkinsOf(u), equippedSkins, hypers: ownedHypersOf(u), gears: ownedGearsOf(u), gearShop: gearShopView(u), gearCatalog: GEAR_CATALOG.map((g) => ({ id: g.id, name: g.name, rarity: g.rarity, desc: g.desc, excludeChars: Object.keys(CHARACTERS).filter((cid) => !gearAllowedOn(g.id, cid)) })), gearRarities: Object.values(GEAR_RARITIES), gearMax: GEAR_MAX_PER_CHARACTER, gearMaxByChar, gearExtraSlotLevel: GEAR_EXTRA_SLOT_LEVEL, starPowers: ownedStarPowersOf(u), equippedStarPowers: equippedStarPowersMapOf(u), starPowerCatalog: starPowerCatalogPublic(), starPowerPrice: STAR_POWER_PRICE, starPowerRequiredLevel: STAR_POWER_REQUIRED_LEVEL, gearSellRatio: GEAR_SELL_RATIO, hyperPrice: HYPER_PRICE, hyperRequiredLevel: HYPER_REQUIRED_LEVEL, buffies: ownedBuffiesOf(u), buffyCatalog: buffyCatalogPublic(), buffyPrice: BUFFY_PRICE, trophyRoad: trophyRoadView(u), trophyRoadPlus: trophyRoadPlusView(u), rankedRoad: rankedRoadView(u), trophies, streaks, missions: missionsView(u), repeatMissions: repeatMissionsView(u), ranks: TROPHY_RANKS, characters: buildCharacterInfo(levels), levels, levelTable: LEVEL_TABLE_PUBLIC, maxLevel: MAX_CHARACTER_LEVEL, isAdmin: u.key === ADMIN_KEY, announcements: allAnnouncements(), dailyDraw: dailyDrawView(u), pepero: peperoView(u), boss: bossView(u),
     aiBonusEvent: halloweenBonusView(),
     pass: passView(u), titles: titlesView(u),
@@ -5137,7 +5165,7 @@ function publicProfile(u) {
     rankedEligibility: rankedEligibility(u),
     duoEligibility: duoEligibility(u), // 2:2 참가 조건(캐릭터 8개 이상) 충족 여부와 현재 보유 수 - 클라이언트가 안내에 사용
     rankedScore: u.rankedScore || 0, rankedTiers: RANKED_TIERS.map((t) => ({ id: t.id, name: t.name, min: t.min, icon: t.icon })),
-    events: activeEvents().map((e) => ({ id: e.id, name: e.name, coins: e.coins || 0, gems: e.gems || 0, bling: e.bling || 0, desc: e.desc, endsAt: e.endsAt || null, claimed: (u.redeemed || []).includes(eventClaimCode(e)) })) };
+    events: activeEvents().map((e) => ({ id: e.id, name: e.name, coins: e.coins || 0, gems: e.gems || 0, bling: e.bling || 0, buffyKeys: e.buffyKeys || 0, desc: e.desc, endsAt: e.endsAt || null, claimed: (u.redeemed || []).includes(eventClaimCode(e)) })) };
 }
 
 // ----- 저장소 -----
@@ -5393,7 +5421,7 @@ function createFileDb() {
       scheduleSave();
       return { ok: true, user: cloneUser(u) };
     },
-    async redeemCode(key, code, coins, gems = 0, bling = 0) {
+    async redeemCode(key, code, coins, gems = 0, bling = 0, buffyKeys = 0) {
       const u = users[key];
       if (!u) return { ok: false, reason: 'noUser' };
       u.redeemed = u.redeemed || [];
@@ -5402,6 +5430,7 @@ function createFileDb() {
       u.coins += coins;
       if (gems) u.gems = (u.gems || 0) + gems;
       if (bling) u.bling = (u.bling || 0) + bling;
+      if (buffyKeys) u.buffyKeys = (u.buffyKeys || 0) + buffyKeys;
       scheduleSave();
       return { ok: true, user: cloneUser(u) };
     },
@@ -5463,6 +5492,26 @@ function createFileDb() {
       if (u.buffies.includes(buffyId)) return { ok: false, reason: 'already', user: cloneUser(u) };
       if ((u.bling || 0) < price) return { ok: false, reason: 'bling', user: cloneUser(u) };
       u.bling -= price;
+      u.buffies.push(buffyId);
+      scheduleSave();
+      return { ok: true, user: cloneUser(u) };
+    },
+    // 🔑 버피 열쇠 지급 (이벤트/개발자 모드). 열쇠는 코인/보석/블링과 별개의 아이템
+    async addBuffyKeys(key, n) {
+      const u = users[key];
+      if (!u) return null;
+      u.buffyKeys = (u.buffyKeys || 0) + n;
+      scheduleSave();
+      return cloneUser(u);
+    },
+    // 🔑 버피 열쇠 사용: 열쇠 1개를 내고 고른 버피 1개를 얻음 (열쇠가 없거나 이미 가진 버피면 실패)
+    async useBuffyKey(key, buffyId) {
+      const u = users[key];
+      if (!u) return { ok: false, reason: 'noUser' };
+      u.buffies = u.buffies || [];
+      if (u.buffies.includes(buffyId)) return { ok: false, reason: 'already', user: cloneUser(u) };
+      if ((u.buffyKeys || 0) < 1) return { ok: false, reason: 'noKey', user: cloneUser(u) };
+      u.buffyKeys -= 1;
       u.buffies.push(buffyId);
       scheduleSave();
       return { ok: true, user: cloneUser(u) };
@@ -5938,11 +5987,12 @@ function createMongoDb(uri) {
       if (!user) return { ok: false, reason: 'noUser' };
       return { ok: false, reason: 'used', user };
     },
-    async redeemCode(key, code, coins, gems = 0, bling = 0) {
-      // 사용 기록 확인과 코인/보석/블링 지급을 한 번의 원자적 연산으로 처리 (동시에 여러 번 눌러도 한 번만 지급됨)
+    async redeemCode(key, code, coins, gems = 0, bling = 0, buffyKeys = 0) {
+      // 사용 기록 확인과 코인/보석/블링/버피 열쇠 지급을 한 번의 원자적 연산으로 처리 (동시에 여러 번 눌러도 한 번만 지급됨)
       const inc = { coins };
       if (gems) inc.gems = gems;
       if (bling) inc.bling = bling;
+      if (buffyKeys) inc.buffyKeys = buffyKeys;
       const updated = await col.findOneAndUpdate(
         { key, redeemed: { $ne: code } },
         { $inc: inc, $push: { redeemed: code } },
@@ -6016,6 +6066,22 @@ function createMongoDb(uri) {
     },
     async addBling(key, bling) {
       return col.findOneAndUpdate({ key }, { $inc: { bling } }, { returnDocument: 'after', projection });
+    },
+    async addBuffyKeys(key, n) {
+      return col.findOneAndUpdate({ key }, { $inc: { buffyKeys: n } }, { returnDocument: 'after', projection });
+    },
+    async useBuffyKey(key, buffyId) {
+      // 열쇠가 있고 아직 없는 버피일 때만 한 번의 원자적 연산으로 열쇠 차감 + 버피 지급 (동시에 여러 번 눌러도 열쇠 1개로 1번만)
+      const updated = await col.findOneAndUpdate(
+        { key, buffyKeys: { $gte: 1 }, buffies: { $ne: buffyId } },
+        { $inc: { buffyKeys: -1 }, $push: { buffies: buffyId } },
+        { returnDocument: 'after', projection }
+      );
+      if (updated) return { ok: true, user: updated };
+      const user = await col.findOne({ key }, { projection });
+      if (!user) return { ok: false, reason: 'noUser' };
+      if ((user.buffies || []).includes(buffyId)) return { ok: false, reason: 'already', user };
+      return { ok: false, reason: 'noKey', user };
     },
     async addPassKills(key, n) {
       return col.findOneAndUpdate({ key }, { $inc: { passKills: n } }, { returnDocument: 'after', projection });
@@ -6772,9 +6838,10 @@ function registerAuthHandlers(socket) {
       const evCoins = ev.coins || 0;
       const evGems = ev.gems || 0;
       const evBling = ev.bling || 0;
-      const r = await db.redeemCode(key, eventClaimCode(ev), evCoins, evGems, evBling);
+      const evKeys = ev.buffyKeys || 0;
+      const r = await db.redeemCode(key, eventClaimCode(ev), evCoins, evGems, evBling, evKeys);
       if (r.ok) {
-        const rewardText = [evCoins ? `${evCoins.toLocaleString()}코인` : '', evGems ? `보석 ${evGems.toLocaleString()}개` : '', evBling ? `블링 ${evBling.toLocaleString()}개` : ''].filter(Boolean).join(' + ');
+        const rewardText = [evCoins ? `${evCoins.toLocaleString()}코인` : '', evGems ? `보석 ${evGems.toLocaleString()}개` : '', evBling ? `블링 ${evBling.toLocaleString()}개` : '', evKeys ? `🔑 버피 열쇠 ${evKeys.toLocaleString()}개` : ''].filter(Boolean).join(' + ');
         console.log(`[이벤트] ${ev.name}: ${socket.data.displayName} 님이 ${rewardText} 수령`);
         return ack({ ok: true, message: `🎉 ${ev.name} 이벤트! ${rewardText}를 받았습니다!`, profile: publicProfile(r.user) });
       }
@@ -7100,6 +7167,28 @@ function registerAuthHandlers(socket) {
       ack({ ok: false, message, profile: r.user ? publicProfile(r.user) : undefined });
     } catch (e) {
       console.error('drawBuffy 오류', e);
+      ack({ ok: false, message: '서버 오류가 발생했습니다.' });
+    }
+  });
+
+  // 🔑 버피 열쇠 사용: 열쇠 1개를 내고, 아직 없는 버피 중 원하는 1개를 골라 얻는다 (서버가 열쇠 수/중복 보유/버피 id 를 모두 다시 확인)
+  socket.on('useBuffyKey', async (data, ack) => {
+    if (typeof ack !== 'function') return;
+    try {
+      const key = socket.data.userKey;
+      if (!key) return ack({ ok: false, message: '로그인이 필요합니다.' });
+      if (socketToMatch[socket.id] || isQueued(socket.id)) return ack({ ok: false, message: '매치 중이거나 대기 중에는 쓸 수 없습니다.' });
+      const buffy = buffyById(data && data.buffyId);
+      if (!buffy) return ack({ ok: false, message: '존재하지 않는 버피입니다.' });
+      const r = await db.useBuffyKey(key, buffy.id);
+      if (r.ok) {
+        console.log(`[버피 열쇠] ${socket.data.displayName} 님이 ${buffy.id} 획득`);
+        return ack({ ok: true, buffyId: buffy.id, message: `${CHARACTERS[buffy.charId].name}의 ${buffy.name}를 얻었어요!`, profile: publicProfile(r.user) });
+      }
+      const message = r.reason === 'noKey' ? '버피 열쇠가 없습니다.' : r.reason === 'already' ? '이미 가진 버피예요.' : '버피를 얻지 못했습니다.';
+      ack({ ok: false, message, profile: r.user ? publicProfile(r.user) : undefined });
+    } catch (e) {
+      console.error('useBuffyKey 오류', e);
       ack({ ok: false, message: '서버 오류가 발생했습니다.' });
     }
   });
@@ -8523,6 +8612,9 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     buffyHyperKillReload: !!(gear && gear.buffyHyperKillReload),                    // 버피(하이퍼차지, 꽈리): 하이퍼 차지 발동 중 적을 처치하면 탄창을 전부 재장전
     buffyGadgetChargeSec: (gear && gear.buffyGadgetChargeSec) || 0,                 // 버피(가젯, 보배): 보조배터리 충전의 무방비 시간(초). 0이면 효과 없음 (원래 chargeTime 사용)
     buffyBasicWindupSec: (gear && gear.buffyBasicWindupSec) || 0,                   // 버피(기본공격, 업할): 체력이 가득 찼을 때의 망치 선딜(초). 0이면 효과 없음 (원래 기본공격 선딜 사용)
+    buffyGadgetSelfHeal: (gear && gear.buffyGadgetSelfHeal) || 0,                   // 버피(가젯, 배추): 가젯을 쓰면 즉시 회복하는 자신의 체력
+    buffyHyperTeleportBlastDamage: (gear && gear.buffyHyperTeleportBlastDamage) || 0, // 버피(하이퍼차지, 배추): 하이퍼 중 궁극기 순간이동 도착 지점의 폭발 피해 (1레벨 기준). 0이면 효과 없음
+    buffyHyperTeleportBlastRadius: (gear && gear.buffyHyperTeleportBlastRadius) || 0, // 그 폭발의 반경(px)
     buffyHyperReloadMult: (gear && gear.buffyHyperReloadMult) || 1,                 // 버피(하이퍼차지, 모카): 하이퍼 차지 발동 중 자신의 재장전 속도 배율
     buffyHyperTeamReloadMult: (gear && gear.buffyHyperTeamReloadMult) || 1,         // 버피(하이퍼차지, 진정): 하이퍼 차지 발동 중 자신과 모든 아군의 재장전 속도 배율
     teamRegenUntil: 0,     // (받는 쪽) 이 시각(ms) 전까지 진정의 가젯 버피로 주기적으로 회복
@@ -8645,8 +8737,8 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     airborneLandDamage: 0,
     airborneBy: null,
     airborneStunUntil: 0,
-    ammo: (character.basic.maxAmmo != null ? character.basic.maxAmmo : MAX_AMMO) + (fixedAmmoCharacter(characterId) ? 0 : ((gear && gear.maxAmmoBonus) || 0)), // 캐릭터별 탄창 수(spec.maxAmmo) + 기어 '큰 탄창' 증가
-    maxAmmo: (character.basic.maxAmmo != null ? character.basic.maxAmmo : MAX_AMMO) + (fixedAmmoCharacter(characterId) ? 0 : ((gear && gear.maxAmmoBonus) || 0)),
+    ammo: startingMaxAmmo(character, characterId, gear), // 캐릭터별 탄창 수(spec.maxAmmo) + 기어 '큰 탄창' 증가 + 버피(배추)
+    maxAmmo: startingMaxAmmo(character, characterId, gear),
     chargeStartAt: 0,      // 똥파리: 공격 버튼을 누르기 시작한 시각(ms). 0이면 충전 중이 아님 (충전 시간은 서버가 직접 잼)
     chargeRatio: 0,        // 똥파리: 현재 충전 진행도(0~1) - 클라이언트가 충전 게이지를 그릴 때 사용
     ammoRegenSeconds: character.basic.ammoRegenSeconds || AMMO_REGEN_SECONDS, // 캐릭터별 기본공격 재장전 시간
@@ -8835,6 +8927,13 @@ function sprayTryHit(b, key, now = Date.now()) {
   if (h.n >= b.spray.maxHits || now - h.at < b.spray.interval * 1000 - 10) return false;
   b.sprayHits[key] = { n: h.n + 1, at: now };
   return true;
+}
+
+// 어준 마스크: 내가 뿌린 스프레이 구름이 하나라도 남아 있는 동안은 다시 공격하거나 재장전할 수 없음
+function sprayCloudsActive(match, p) {
+  if (!p || !p.basic || !p.basic.spray) return false;
+  for (const b of match.bullets) if (b.spray && b.ownerId === p.id) return true;
+  return false;
 }
 
 // 스프레이의 근거리 사각지대: 발사한 위치에서 minDistance(px)보다 가까운 대상에게는 구름이 닿아도 피해가 없음
@@ -9322,6 +9421,8 @@ function spawnLob(match, p, spec, sentDistance) {
   // 하이퍼 차지 발동 중 배추의 궁극기: 배추가 더 빠르게 날아감 (속도 x배 = 착지까지 걸리는 시간 1/x)
   const hyperLobSpeed = spec.teleportLob && p.hasHyper && p.hyper && p.hyper.ultimateProjectileSpeedMultiplier && p.hyperUntil && Date.now() < p.hyperUntil ? p.hyper.ultimateProjectileSpeedMultiplier : 1;
   const travel = (spec.flightTime || 1.25) / hyperLobSpeed; // 거리와 상관없이 고정된 비행 시간
+  // 버피(하이퍼차지, 배추): 하이퍼 차지 중에 던진 순간이동 배추는 착지(순간이동) 지점에서 폭발함 (던진 시점 기준이라 날아가는 도중 하이퍼가 끝나도 폭발함)
+  const teleportBlast = spec.teleportLob && p.buffyHyperTeleportBlastDamage > 0 && hyperActiveOf(p) ? { damage: p.buffyHyperTeleportBlastDamage, radius: p.buffyHyperTeleportBlastRadius || 200 } : null;
   bulletIdCounter += 1;
   match.bullets.push({
     id: bulletIdCounter,
@@ -9339,9 +9440,10 @@ function spawnLob(match, p, spec, sentDistance) {
     lob: true,                       // 포물선 투척: 비행 중 충돌 판정 없음, 수명이 끝나면(착지) 폭발
     arcHeight: spec.arcHeight || 100, // 화면 연출용 최고 높이
     explodeDamage: spec.explodeDamage,
-    explodeRadius: spec.explodeRadius != null ? spec.explodeRadius : (spec.poolRadius || 0) * hyperPoolRadius, // 엑헤의 계란은 흰자 범위 (반사 방어막/AI 회피 판정에 쓰임)
+    explodeRadius: teleportBlast ? teleportBlast.radius : (spec.explodeRadius != null ? spec.explodeRadius : (spec.poolRadius || 0) * hyperPoolRadius), // 순간이동 폭발이 붙으면 착지 표시/회피 판정도 폭발 범위로 // 엑헤의 계란은 흰자 범위 (반사 방어막/AI 회피 판정에 쓰임)
     explodeVisual: skinVisual(p, 'slipperExplosion') === 'trayExplosion' ? 'trayExplosion' : 'slipper',
     explodeChargesUlt: !spec.blackHole && !spec.teleportLob, // 기본공격이므로 적중 시 궁극기 게이지 충전 (블랙홀 구체/배추는 폭발 피해 없음)
+    teleportBlast, // 버피(하이퍼차지, 배추): 순간이동 지점 폭발 { damage, radius } (없으면 null)
     teleportOwner: !!spec.teleportLob, // 배추의 궁극기: 착지하면 폭발 대신 던진 사람이 그 자리로 순간이동
     blackHole: spec.blackHole ? { radius: spec.explodeRadius, duration: spec.duration, pullSpeed: spec.bulletPullSpeed } : null, // 근수니의 중력 덩어리: 착지하면 폭발 대신 블랙홀 생성
     selfKnockback: spec.selfKnockback || 0, // 폭발 범위 안의 던진 본인을 밀쳐내는 거리(px)
@@ -9396,6 +9498,10 @@ function teleportOwnerToLob(match, b) {
   p.lastServerControlAt = tpNow;
   const sock = io.sockets.sockets.get(p.id); // AI 봇은 가짜 소켓이라 undefined (봇 위치는 서버가 직접 다룸)
   if (sock) sock.emit('forcePosition', { x: p.x, y: p.y });
+  // 버피(하이퍼차지, 배추): 순간이동한 지점(실제 도착 위치)에서 넓은 범위 폭발. 피해는 1레벨 기준 수치에 공격력 배율이 곱해짐 (applyDamage). 궁극기 게이지는 충전하지 않음
+  if (b.teleportBlast && b.teleportBlast.damage > 0 && !match.over) {
+    explodePoopBomb(match, { x: p.x, y: p.y, ownerId: p.id, team: p.team, explodeDamage: b.teleportBlast.damage, explodeRadius: b.teleportBlast.radius, explodeVisual: 'rocketExplosion', explodeChargesUlt: false, chain: false, selfKnockback: 0 });
+  }
 }
 
 // 발사체와 한 점(px, py) 사이의 거리. sweep 발사체는 이번 틱에 지나온 선분(이전 위치~현재 위치)까지의 최단 거리를 돌려줘서,
@@ -11205,6 +11311,33 @@ function registerAdminHandlers(socket) {
     }
   });
 
+  // 🔑 버피 열쇠 보내기: 개발자가 원하는 유저(자기 자신 포함)에게 버피 열쇠를 지급한다. 서버가 아이디/개수를 다시 검증하고, 접속 중이면 바로 반영하고 알려준다
+  socket.on('adminGiveBuffyKeys', async (data, ack) => {
+    if (!guard(ack)) return;
+    try {
+      const username = data && typeof data.username === 'string' ? data.username.trim() : '';
+      if (!username || username.length > 12) return ack({ ok: false, message: '버피 열쇠를 보낼 아이디를 입력하세요.' });
+      const amount = Number(data && data.amount);
+      if (!Number.isInteger(amount) || amount < 1 || amount > MAX_ADMIN_GIFT_BUFFY_KEYS) return ack({ ok: false, message: `보낼 버피 열쇠는 1 ~ ${MAX_ADMIN_GIFT_BUFFY_KEYS}개 사이의 정수여야 합니다.` });
+      const key = username.toLowerCase();
+      const user = await db.findUser(key);
+      if (!user) return ack({ ok: false, message: '존재하지 않는 아이디입니다.' });
+      const updated = await db.addBuffyKeys(key, amount);
+      if (!updated) return ack({ ok: false, message: '버피 열쇠를 보내지 못했습니다.' });
+      const sid = onlineUsers.get(key);
+      const target = sid && io.sockets.sockets.get(sid);
+      if (target) { // 접속 중이면 바로 반영하고 받았다고 알려줌
+        target.emit('profileUpdate', publicProfile(updated));
+        target.emit('buffyKeyGift', { keys: amount });
+      }
+      console.log(`[관리자] 버피 열쇠 지급: ${updated.name} +${amount} (현재 ${updated.buffyKeys || 0})`);
+      await reply(ack, `🔑 ${updated.name} 님에게 버피 열쇠 ${amount.toLocaleString()}개를 보냈습니다.${target ? ' (접속 중이어서 바로 반영됐어요)' : ' (다음에 접속하면 반영돼요)'}`);
+    } catch (e) {
+      console.error('adminGiveBuffyKeys 오류', e);
+      ack({ ok: false, message: '서버 오류가 발생했습니다.' });
+    }
+  });
+
   // 공지사항 올리기: 서버가 모든 값을 다시 검증하고, 저장한 뒤 접속 중인 모두에게 바로 알린다
   socket.on('adminPostNotice', async (data, ack) => {
     if (!guard(ack)) return;
@@ -11746,6 +11879,7 @@ function registerGameplayHandlers(socket) {
     const now = Date.now();
     if (p.basic.type === 'charge') return; // 똥파리는 shoot이 아니라 chargeStart/chargeRelease로 공격함
     if (p.windupUntil && now < p.windupUntil) return; // 공격 선딜 중에는 다시 공격할 수 없음
+    if (sprayCloudsActive(match, p)) return; // 어준 마스크: 뿌린 스프레이가 사라질 때까지 다시 공격할 수 없음
     // 연사 방지 (최소 발사 간격): 캐릭터에 shotInterval(초)이 있으면 그 값(배추 0.2초), 없으면 공통 FIRE_COOLDOWN_MS.
     // 아주 짧은 간격은 네트워크 지터로 요청이 몰려 들어와도 씹히지 않도록 10ms 여유를 둔다.
     const minShotGapMs = p.basic.shotInterval > 0 ? Math.max(0, p.basic.shotInterval * 1000 - 10) : FIRE_COOLDOWN_MS;
@@ -12272,6 +12406,7 @@ function registerGameplayHandlers(socket) {
       // 배추의 가젯: 이후 기본공격 charges번 동안, 공격할 때마다 원 안의 아군(자신 제외)을 healAmount씩 회복 (재사용 시 횟수가 charges 로 다시 채워짐). 실제 회복은 performMeleeAttack 가 처리
       p.healCharges = gadget.charges || 10;
       p.healChargeAmount = gadget.healAmount || 200;
+      if (p.buffyGadgetSelfHeal > 0) buffyHealSelf(match, p, p.buffyGadgetSelfHeal); // 버피(가젯, 배추): 가젯을 쓰는 즉시 자신의 체력 회복 (최대 체력 초과 불가, 회복 기어 적용)
       effectIdCounter += 1;
       match.effects.push({ id: effectIdCounter, type: 'healAura', x: p.x, y: p.y, ownerId: p.id, life: 0.6, maxLife: 0.6 });
     } else if (gadget.type === 'grapple') {
@@ -13967,7 +14102,8 @@ function updateMatch(match, dt, now) {
     }
 
     // 공격 중(모카: 찌르기 진행 중 / 업할: 공격 대기 중)에는 재장전 시간이 흐르지 않음 (진행도는 유지되고 공격이 끝나면 이어서 재장전)
-    const reloadPaused = isMasked(p, now) || !!(p.basic && p.basic.noReloadWhileAttacking && ((p.windupUntil && now < p.windupUntil) || (p.stabUntil && now < p.stabUntil)));
+    p.sprayLock = sprayCloudsActive(match, p); // 어준 마스크: 스프레이가 남아 있는 동안 true (클라이언트 입력/표시용)
+    const reloadPaused = isMasked(p, now) || p.sprayLock || !!(p.basic && p.basic.noReloadWhileAttacking && ((p.windupUntil && now < p.windupUntil) || (p.stabUntil && now < p.stabUntil)));
     const regenDt = reloadPaused ? 0 : dt;
     if (p.reloadAllAtOnce) {
       // 시스템: 탄창을 전부 쓴 뒤에야 재장전이 시작되고, 시간이 다 차면 한꺼번에 가득 참 (중간에는 한 발씩 차지 않음)
@@ -15316,8 +15452,8 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
-  bullets: new Set(["spray", "sprayHits", "sprayStopped", "startRadius", "maskSeconds", "hitReload", "breakWalls", "edgeBonus", "mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
+  players: new Set(["starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "buffyGadgetSelfHeal", "buffyHyperTeleportBlastDamage", "buffyHyperTeleportBlastRadius", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  bullets: new Set(["spray", "sprayHits", "sprayStopped", "startRadius", "maskSeconds", "hitReload", "breakWalls", "edgeBonus", "mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "teleportBlast", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
   turrets: new Set(["fireInterval", "fireCooldown", "bulletSpeed", "bulletRadius", "bulletLifetime"]),
