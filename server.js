@@ -2069,7 +2069,7 @@ const CHARACTERS = {
     name: '마정원',
     moveSpeedTier: 'fast', // 이동속도: 빠름
     maxHp: 9500, // 1레벨 기준
-    ultimateChargePerHit: 10, // 주먹 1번 적중당 궁극기 충전량(%). 한 번 공격(주먹 2번)을 다 맞히면 20%
+    ultimateChargePerHit: 15, // 주먹 1번 적중당 궁극기 충전량(%). 한 번 공격(주먹 2번)을 다 맞히면 30%
     basic: {
       name: '양손 주먹',
       type: 'multiStab',     // 모카의 찌르기와 같은 방식: 한 번 누르면 stabCount번 연달아 판정 (왼주먹 -> 오른주먹)
@@ -2093,7 +2093,8 @@ const CHARACTERS = {
       distance: 420,         // 최대 점프 거리(px)
       minDistance: 0,
       duration: 1.3,         // 최대 거리로 뛸 때 공중에 떠 있는 시간(초). 다른 점프(모카 0.55초)보다 훨씬 느림
-      landRadius: 170,       // 착지 광역 피해 반경(px)
+      landRadius: 85,        // 착지 광역 피해 반경(px) - 기존 170에서 50% 감소
+      minDuration: 0.15,     // 아주 가까이 뛸 때도 점프 시간이 이 값(초)보다 짧아지지는 않음 (거리에 비례해서 줄어듦: 가까울수록 빨리 착지)
       hitUltCharge: 30,      // 착지로 적을 한 명이라도 맞히면 곧바로 채워지는 궁극기 게이지(%)
     },
     gadget: {
@@ -3321,6 +3322,26 @@ const SKINS = {
     desc: '멋진 전투 로봇으로 변신! 기본공격은 번개 총알이 나가고, 가젯은 기계의 팔이 발사되고, 궁극기는 훨씬 강력해 보이는 거대한 번개 총알이 나가요. (외형만 바뀌고 성능은 그대로예요)',
     // rifleBullet(기본공격)을 번개 총알로, suPierceBullet(가젯)을 날아가는 기계 팔로, suBigBullet(궁극기)을 거대한 번개 총알로 바꿈. 피해/속도/사거리/크기는 그대로
     visuals: { rifleBullet: 'robotBolt', suPierceBullet: 'robotArm', suBigBullet: 'robotBigBolt' },
+  },
+  majeongwon_thug: {
+    id: 'majeongwon_thug',
+    characterId: 'majeongwon',
+    name: '깡패',
+    price: null,
+    gemPrice: 50,
+    premium: true,
+    desc: '선글라스에 흉터, 금목걸이까지 두른 동네 깡패로 변신! 기본공격은 황금 너클을 낀 묵직한 주먹이 "퍽!" 하고 날아가고, 궁극기는 거대한 주먹이 내리꽂히며 바닥이 쩍쩍 갈라지는 범위 공격이 돼요. (외형만 바뀌고 성능은 그대로예요)',
+    // stab(기본공격 주먹 연출)을 깡패 주먹으로, leapLand(궁극기 착지 연출)를 거대 주먹 내려찍기로 바꿈. 피해/범위/사거리/점프 거리는 그대로
+    visuals: { stab: 'thugFist', leapLand: 'thugSlam' },
+  },
+  dol_banana: {
+    id: 'dol_banana',
+    characterId: 'dol',
+    name: '바나나 차차',
+    price: SKIN_PRICE,
+    desc: '노랗게 잘 익은 바나나로 변신! 기본공격은 바나나가 날아가다 사거리 끝에서 5갈래의 바나나 조각으로 갈라지고, 궁극기는 바나나 껍질이 미끄러지듯 돌진해요. 가젯을 쓰면 사방으로 바나나가 발사되며 주변의 적을 밀쳐내요. (외형만 바뀌고 성능은 그대로예요)',
+    // stone(돌)을 바나나로, stoneShard(갈라진 조각)를 바나나 조각으로, stoneRush(돌진 연출)를 바나나 미끄럼 돌진으로, shockwave(가젯 연출)를 사방으로 발사되는 바나나로 바꿈. 피해/속도/사거리/밀치기 범위는 그대로
+    visuals: { stone: 'banana', stoneShard: 'bananaPiece', stoneRush: 'bananaRush', shockwave: 'bananaBurst' },
   },
   minam_ninja: {
     id: 'minam_ninja',
@@ -10033,7 +10054,7 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
       explodeRadius: (spec.explodeRadius || 0) * (isGadgetShot && p.buffyGadgetRadiusMult ? p.buffyGadgetRadiusMult : 1), // 폭발 범위(px) / 버피(가젯, 똥파리): 가젯 폭발 범위 증가
       explodeVisual: spec.explodeVisual || null, // 폭발 이펙트 모양 (차차의 거대 로켓: rocketExplosion). 없으면 기본 폭발
       // 미지의 돌의 돌: 사거리 끝(수명 종료)에서 여러 조각으로 갈라짐 (updateMatch 의 총알 정리에서 spawnStoneShards 로 처리). 기어 투사체 속도 배율도 조각에 같이 적용
-      splitInto: spec.split && !isUltimate ? { ...spec.split, gearSpeed: gearProjSpeed } : null,
+      splitInto: spec.split && !isUltimate ? { ...spec.split, gearSpeed: gearProjSpeed, visual: skinVisual(p, spec.split.visual) } : null, // 스킨이 있으면 갈라진 조각 모양도 바뀜 (바나나 차차)
       // 근수니의 가시: 직선이 아니라 진행 방향 좌우로 사인 곡선을 그리며 날아감 (moveWavyBullet). 이 값들은 파동 투사체에만 붙음
       ...(spec.wave && !isCenterPellet ? {
         waveAmp: spec.wave.amplitude,
@@ -12706,7 +12727,7 @@ function registerGameplayHandlers(socket) {
       }
       if (pushedCount > 0 && p.buffyPushSpeedMult > 1) p.buffyPushSpeedUntil = now + (p.buffyPushSpeedSec || 0.5) * 1000; // 버피(가젯, 엑헤): 적을 1명 이상 밀쳐냈으면 잠깐 이동속도 증가
       effectIdCounter += 1;
-      match.effects.push({ id: effectIdCounter, type: gadget.type === 'shockwave' ? 'shockwave' : 'shieldPush', ownerId: p.id, x: p.x, y: p.y, radius: gadget.pushRadius, life: 0.5, maxLife: 0.5 }); // 퍼져나가는 파동 연출
+      match.effects.push({ id: effectIdCounter, type: gadget.type === 'shockwave' ? 'shockwave' : 'shieldPush', visual: skinVisual(p, 'shockwave'), ownerId: p.id, x: p.x, y: p.y, radius: gadget.pushRadius, life: 0.5, maxLife: 0.5 }); // 퍼져나가는 파동 연출
     } else if (gadget.type === 'maximBlast') {
       castMaximBlast(match, p, gadget);
     } else if (gadget.type === 'reflect') {
@@ -13010,7 +13031,7 @@ function registerGameplayHandlers(socket) {
       p.dashReturnTarget = null;
       p.pushDash = { carried: [], hitIds: [], damage: ult.damage, tickDamage: ult.tickDamage || 0, tickInterval: ult.tickInterval || 0.5, turretHitIds: [] };
       effectIdCounter += 1;
-      match.effects.push({ id: effectIdCounter, type: 'stoneRush', ownerId: p.id, x: p.x, y: p.y, angle: p.angle, dist: ult.range || 600, life: 0.5, maxLife: 0.5 });
+      match.effects.push({ id: effectIdCounter, type: 'stoneRush', visual: skinVisual(p, 'stoneRush'), ownerId: p.id, x: p.x, y: p.y, angle: p.angle, dist: ult.range || 600, life: 0.5, maxLife: 0.5 });
     } else if (ult.type === 'burst') {
       // 꽈리의 고추 발사: 발사 순간의 조준 방향으로 고추를 짧은 간격으로 연달아 발사 (첫 발은 즉시)
       const fireAngle = p.angle;
@@ -13090,7 +13111,7 @@ function registerGameplayHandlers(socket) {
         if (!collidesWithWalls(match.walls, cx, cy, PLAYER_RADIUS + 4)) { tx = cx; ty = cy; break; }
       }
       // 공중 시간은 거리에 비례시켜 짧게 뛰어도 점프 속도가 같게 하되, 너무 순식간이 되지 않도록 최소 0.3초
-      const leapDuration = Math.max(0.3, (ult.duration || 0.4) * (leapDist / maxDist));
+      const leapDuration = Math.max(ult.minDuration || 0.3, (ult.duration || 0.4) * (leapDist / maxDist)); // 거리에 비례 (가까울수록 빨리 착지). minDuration 은 최소 공중 시간
       const leapMs = leapDuration * 1000;
       if (ult.dropBomb) { // 구지: 점프하기 전의 자리에 폭탄을 남김 (착지 피해는 없음)
         spawnBomb(match, p, ult.dropBomb);
