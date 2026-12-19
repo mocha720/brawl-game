@@ -11407,11 +11407,12 @@ function startShowdownWithAiFill() {
   const avgLevel = Math.max(1, Math.round(humans.reduce((s, h) => s + (h.level || 1), 0) / humans.length));
   const avgTrophies = Math.round(humans.reduce((s, h) => s + (h.trophies || 0), 0) / humans.length);
   const entries = humans.slice();
+  const fillUsedNames = new Set(humans.map((h) => h.name)); // 사람 이름과 AI 이름이 겹치지 않게
   for (let i = 0; entries.length < size; i++) {
     const botCharId = pool[i % pool.length];
     aiBotCounter += 1;
     const botSocket = createBotSocket(`ai_${aiBotCounter}`);
-    entries.push({ socket: botSocket, name: `AI ${CHARACTERS[botCharId].name}`, characterId: botCharId, userKey: null, trophies: 0, level: avgLevel, isBot: true, hyper: !!CHARACTERS[botCharId].hyper, gear: randomAiGear(botCharId) });
+    entries.push({ socket: botSocket, name: randomAiName(fillUsedNames), characterId: botCharId, userKey: null, trophies: 0, level: avgLevel, isBot: true, hyper: !!CHARACTERS[botCharId].hyper, gear: randomAiGear(botCharId) });
   }
   startShowdownMatch(entries, { aiTrophies: avgTrophies });
   broadcastQueueStatus('showdown'); // 대기열에 남은 사람(6명 이상이었던 경우)에게 인원 갱신
@@ -15487,7 +15488,38 @@ function randomAiGear(charId) {
   return gearBonusOf({ gears: picks.map((gearId, i) => ({ uid: `ai_gear_${i}`, gearId, charId })) }, charId);
 }
 
+// ===== AI 이름: 진짜 플레이어 닉네임처럼 보이게 만든다 (아이디 규칙 2~12자 한글/영문/숫자/밑줄을 지킴). 한 매치 안에서 겹치지 않게 usedNames 에 기록 =====
+const AI_NAME_ADJ = ['용감한', '졸린', '배고픈', '빠른', '느긋한', '엉뚱한', '수줍은', '씩씩한', '귀여운', '화난', '행복한', '쿨한', '까칠한', '든든한', '심심한', '반짝이는'];
+const AI_NAME_NOUN = ['토끼', '고양이', '호랑이', '다람쥐', '곰돌이', '펭귄', '여우', '판다', '감자', '두부', '라떼', '햄찌', '거북이', '독수리', '붕어빵', '마카롱'];
+const AI_NAME_KO = ['민준', '서연', '지호', '하은', '도윤', '수아', '예준', '지우', '시우', '서윤', '준서', '채원', '건우', '나연', '현우', '유나'];
+const AI_NAME_EN = ['kimchi', 'shadow', 'nova', 'pixel', 'storm', 'mango', 'tiger', 'panda', 'rocket', 'cookie', 'ninja', 'blue', 'frost', 'luna', 'zero', 'mocha'];
+function randomAiName(usedNames) {
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const digits = (n) => String(Math.floor(Math.random() * Math.pow(10, n))).padStart(n, '0');
+  const makers = [
+    () => pick(AI_NAME_ADJ) + pick(AI_NAME_NOUN),            // 용감한토끼
+    () => pick(AI_NAME_KO) + digits(2),                      // 민준37
+    () => pick(AI_NAME_KO) + '_' + digits(2),                // 서연_07
+    () => pick(AI_NAME_EN) + '_' + digits(2),                // nova_77
+    () => pick(AI_NAME_EN) + digits(Math.random() < 0.5 ? 2 : 3), // shadow412
+    () => pick(AI_NAME_EN).replace(/^./, (c) => c.toUpperCase()) + digits(2), // Mango21
+    () => pick(AI_NAME_EN) + pick(AI_NAME_NOUN),             // mango토끼
+  ];
+  for (let tries = 0; tries < 30; tries++) {
+    const name = pick(makers)();
+    const key = name.toLowerCase();
+    if (!USERNAME_RE.test(name)) continue;
+    if (usedNames && [...usedNames].some((u) => String(u).toLowerCase() === key)) continue;
+    if (usedNames) usedNames.add(name);
+    return name;
+  }
+  const fallback = 'player' + digits(4);
+  if (usedNames) usedNames.add(fallback);
+  return fallback;
+}
+
 function startAiMatch(socket, characterId, userKey, level, trophies, skin, hyper, difficulty, gear, aiMode) {
+  const usedNames = new Set([socket.data.displayName]); // 이 매치에서 이미 쓰인 이름 (내 이름과 AI 이름끼리 겹치지 않게)
   const diff = aiDifficultyOf(difficulty);
   const mode = aiMode === '2v2' ? '2v2' : aiMode === 'showdown' ? 'showdown' : '1v1';
   const ids = Object.keys(CHARACTERS);
@@ -15495,7 +15527,7 @@ function startAiMatch(socket, characterId, userKey, level, trophies, skin, hyper
   const makeBot = (botCharId) => {
     aiBotCounter += 1;
     const botSocket = createBotSocket(`ai_${aiBotCounter}`);
-    return { socket: botSocket, name: `AI ${CHARACTERS[botCharId].name}`, characterId: botCharId, userKey: null, trophies: 0, level, isBot: true, hyper: !!CHARACTERS[botCharId].hyper, gear: randomAiGear(botCharId) }; // AI도 무작위 기어 3개를 장착하고, 하이퍼 차지가 있는 캐릭터는 하이퍼 차지를 사용
+    return { socket: botSocket, name: randomAiName(usedNames), characterId: botCharId, userKey: null, trophies: 0, level, isBot: true, hyper: !!CHARACTERS[botCharId].hyper, gear: randomAiGear(botCharId) }; // AI도 무작위 기어 3개를 장착하고, 하이퍼 차지가 있는 캐릭터는 하이퍼 차지를 사용
   };
   const me = { socket, name: socket.data.displayName, characterId, userKey, trophies: trophies || 0, level, skin: skin || null, hyper: !!hyper, gear: gear || null };
   // startMatch 는 앞쪽 teamSize 명을 A팀(나와 같은 편), 나머지를 B팀으로 배정한다
@@ -15520,7 +15552,7 @@ function startAiDuelMatch(socket, userKey, lineup) {
   const bf = botLineup[0];
   const first = lineup[0];
   const me = { socket, name: socket.data.displayName, characterId: first.characterId, userKey, trophies: first.trophies, level: first.level, skin: first.skin, hyper: first.hyper, gear: first.gear, lineup };
-  const bot = { socket: botSocket, name: `AI ${CHARACTERS[bf.characterId].name}`, characterId: bf.characterId, userKey: null, trophies: 0, level: bf.level, isBot: true, hyper: bf.hyper, gear: bf.gear, lineup: botLineup };
+  const bot = { socket: botSocket, name: randomAiName(new Set([socket.data.displayName])), characterId: bf.characterId, userKey: null, trophies: 0, level: bf.level, isBot: true, hyper: bf.hyper, gear: bf.gear, lineup: botLineup };
   startMatch('duel', [me, bot], { ai: true, aiDifficulty: diff.id, aiTrophies: first.trophies || 0 });
 }
 
