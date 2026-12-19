@@ -9870,6 +9870,20 @@ const SKIN_LOOKS = {
     drawFx(p) { drawStormAura(p); },
     draw(R, p) { drawStormWizard(ctx, R, Date.now() / 1000, !!(p && p.hyperLeft > 0)); }, // 하이퍼 차지 발동 중에는 각성 모습
   },
+  majeongwon_thug: {
+    // 깡패: 검은 가죽 재킷 + 선글라스 + 흉터 + 금목걸이. 항상 정면으로 똑바로 서 있음
+    body: '#25252b',
+    avatarRing: '#ffd84a',
+    upright: true,
+    draw(R, p) { drawThugBody(R, p); },
+  },
+  dol_banana: {
+    // 바나나 차차: 노랗게 잘 익은 바나나 몸통 (조준 방향과 상관없이 똑바로 선 모습)
+    body: '#ffd92e',
+    avatarRing: '#e6a800',
+    upright: true,
+    draw(R, p) { drawBananaBody(R, p); },
+  },
   su_robot: {
     // 전투 로봇: 푸른 강철 장갑 + 훑는 청록 눈빛 + 가슴 반응로 + 양옆 팔 대포. 하이퍼 차지 발동 중에는 눈/반응로가 주황빛으로 바뀜
     body: '#33496b',
@@ -15694,7 +15708,7 @@ function drawJiujitsuBlast(e) {
 function isAllyOwner(o) {
   return o.ownerId === myId || (myTeam && o.team === myTeam);
 }
-const SKIN_TEAM_BULLETS = { footKick: 1, fist: 1, fireFist: 1, stormOrb: 1, stormOrbHyper: 1, fireball: 1, iceShard: 1, poisonVial: 1, tire: 1, giftBox: 1, giftBoxHyper: 1, chip: 1, battery: 1, machine: 1, powTwo: 1, reflectLetter: 1, myeongbo: 1, redLight: 1, robotBolt: 1, robotBigBolt: 1, robotArm: 1 };
+const SKIN_TEAM_BULLETS = { footKick: 1, fist: 1, fireFist: 1, stormOrb: 1, stormOrbHyper: 1, fireball: 1, iceShard: 1, poisonVial: 1, tire: 1, giftBox: 1, giftBoxHyper: 1, chip: 1, battery: 1, machine: 1, powTwo: 1, reflectLetter: 1, myeongbo: 1, redLight: 1, robotBolt: 1, robotBigBolt: 1, robotArm: 1, banana: 1, bananaPiece: 1 };
 function drawTeamHalo(b) {
   const ally = isAllyOwner(b);
   ctx.save();
@@ -15763,7 +15777,77 @@ const SKIN_HIT_FIT = {
   robotBolt: [1.8, 0.8],     // 수 전투 로봇 번개 총알 (기본공격)
   robotBigBolt: [1.8, 0.9],  // 수 전투 로봇 거대 번개 총알 (궁극기)
   robotArm: [1.7, 1.1],      // 수 전투 로봇 기계 팔 (가젯)
+  banana: [1.7, 1.0],        // 미지의 돌 바나나 차차 바나나 (기본공격)
+  bananaPiece: [1.5, 1.0],   // 미지의 돌 바나나 차차 바나나 조각
 };
+// ===== 미지의 돌 스킨 '바나나 차차' =====
+// 가로로 누운 바나나 윤곽 (중심이 원점, 반 길이 L, 두께 W). 양 끝은 뾰족하고 가운데가 위로 볼록한 초승달 모양
+function bananaPath(g, L, W) {
+  g.beginPath();
+  g.moveTo(-L, 0);
+  g.quadraticCurveTo(0, -W * 2.3, L, 0);
+  g.quadraticCurveTo(0, -W * 0.45, -L, 0);
+  g.closePath();
+}
+function drawBananaAt(g, x, y, rot, L, W, alpha) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(rot);
+  g.translate(0, W * 0.5); // 초승달의 가운데가 원점 근처에 오도록
+  g.globalAlpha = (g.globalAlpha || 1) * (alpha == null ? 1 : alpha);
+  bananaPath(g, L, W);
+  const gr = g.createLinearGradient(0, -W * 1.2, 0, 0);
+  gr.addColorStop(0, '#fff176'); gr.addColorStop(0.55, '#ffd92e'); gr.addColorStop(1, '#e6a800');
+  g.fillStyle = gr;
+  g.fill();
+  g.lineWidth = Math.max(1, W * 0.22);
+  g.strokeStyle = '#8a6300';
+  g.lineJoin = 'round';
+  g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,0.55)'; // 윤기 나는 줄
+  g.lineWidth = Math.max(0.8, W * 0.14);
+  g.beginPath(); g.moveTo(-L * 0.7, -W * 0.18); g.quadraticCurveTo(0, -W * 1.55, L * 0.7, -W * 0.18); g.stroke();
+  g.fillStyle = '#5b3a12'; // 꼭지(왼쪽)와 까만 끝(오른쪽)
+  g.beginPath(); g.arc(-L, 0, W * 0.3, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#2b1d08';
+  g.beginPath(); g.arc(L, 0, W * 0.26, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+// 바나나 / 갈라진 바나나 조각: 빙글빙글 돌며 날아감 (조각은 더 작음)
+function drawBananaBullet(b) {
+  const piece = b.visual === 'bananaPiece';
+  const r = b.radius;
+  const rot = Date.now() / (piece ? 60 : 110) + (b.id || 0) * 1.3;
+  ctx.save();
+  const L = r * (piece ? 1.5 : 1.7);
+  const W = r * (piece ? 1.0 : 0.9);
+  drawBananaAt(ctx, b.x, b.y, rot, L, W, 1);
+  ctx.restore();
+}
+// 바나나 차차의 몸: 노란 바나나 껍질 느낌 (세로 줄무늬 + 위쪽 꼭지 + 아래쪽 까만 끝 + 얼굴)
+function drawBananaBody(R, p) {
+  ctx.save();
+  ctx.strokeStyle = '#c99700'; ctx.lineWidth = Math.max(1.5, R * 0.08); ctx.lineCap = 'round';
+  for (const k of [-1, 0, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(k * R * 0.18, -R * 0.78);
+    ctx.quadraticCurveTo(k * R * 0.95, 0, k * R * 0.18, R * 0.78);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#6b8e23'; // 위쪽 초록 꼭지
+  ctx.fillRect(-R * 0.14, -R * 1.12, R * 0.28, R * 0.38);
+  ctx.fillStyle = '#5b3a12';
+  ctx.fillRect(-R * 0.17, -R * 1.16, R * 0.34, R * 0.12);
+  ctx.fillStyle = '#2b1d08'; // 아래쪽 까만 끝
+  ctx.beginPath(); ctx.arc(0, R * 0.9, R * 0.16, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; // 눈
+  ctx.beginPath(); ctx.arc(-R * 0.3, -R * 0.12, R * 0.17, 0, Math.PI * 2); ctx.arc(R * 0.3, -R * 0.12, R * 0.17, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#222';
+  ctx.beginPath(); ctx.arc(-R * 0.3, -R * 0.1, R * 0.08, 0, Math.PI * 2); ctx.arc(R * 0.3, -R * 0.1, R * 0.08, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(1.5, R * 0.09);
+  ctx.beginPath(); ctx.arc(0, R * 0.12, R * 0.3, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); // 웃는 입
+  ctx.restore();
+}
 // 미지의 돌의 돌/조각: 빙글빙글 도는 울퉁불퉁한 회색 바위. 돌은 갈라지기 직전에 금이 환하게 빛남
 function drawStoneBullet(b) {
   const shard = b.visual === 'stoneShard';
@@ -16203,6 +16287,7 @@ function drawBulletShape(b) {
     ctx.stroke();
     return;
   }
+  if (b.visual === 'banana' || b.visual === 'bananaPiece') { drawBananaBullet(b); return; } // 바나나 차차: 바나나 / 바나나 조각
   if (b.visual === 'stone' || b.visual === 'stoneShard') { drawStoneBullet(b); return; } // 미지의 돌: 돌 / 갈라진 조각
   if (b.visual === 'bone') { // 보신의 뼈다귀: 날아가는 방향으로 길쭉한 뼈 (양 끝이 두 갈래로 볼록)
     const ang = Math.atan2(b.vy || 0, b.vx || 1);
@@ -18576,6 +18661,30 @@ function drawEffect(e) {
     ctx.restore();
     return;
   }
+  if (e.type === 'stoneRush' && e.visual === 'bananaRush') {
+    // 바나나 차차 궁극기: 바나나 껍질을 밟고 미끄러지듯 쭉 나가는 노란 자국 + 길을 따라 흩어지는 바나나 껍질
+    const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.5)));
+    const dx = Math.cos(e.angle), dy = Math.sin(e.angle);
+    const reach = (e.dist || 600) * Math.min(1, prog * 3 + 0.2);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = `rgba(255,217,46,${0.55 * (1 - prog)})`;
+    ctx.lineWidth = 18;
+    ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + dx * reach, e.y + dy * reach); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,255,200,${0.7 * (1 - prog)})`;
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + dx * reach, e.y + dy * reach); ctx.stroke();
+    for (let i = 0; i < 7; i++) { // 흩어지는 바나나 껍질
+      const t = (i + 1) / 8;
+      if (t * (e.dist || 600) > reach) break;
+      const side = i % 2 ? 1 : -1;
+      const px = e.x + dx * (e.dist || 600) * t - dy * side * (14 + 18 * prog);
+      const py = e.y + dy * (e.dist || 600) * t + dx * side * (14 + 18 * prog);
+      drawBananaAt(ctx, px, py, e.angle + side * (0.9 + prog * 2.5) + i, 9, 4, 1 - prog);
+    }
+    ctx.restore();
+    return;
+  }
   if (e.type === 'stoneRush') {
     // 바위 돌진 출발: 바닥에 끌린 자국 + 출발 지점의 먼지
     const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.5)));
@@ -18961,6 +19070,24 @@ function drawEffect(e) {
     ctx.arc(e.x, e.y, e.radius * (0.25 + 0.75 * prog), 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  } else if (e.type === 'shockwave' && e.visual === 'bananaBurst') {
+    // 바나나 차차 가젯: 사방으로 바나나가 빙글빙글 돌며 발사됨 (밀치는 범위 = 반경)
+    const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.5)));
+    const ease = 1 - (1 - prog) * (1 - prog);
+    ctx.save();
+    ctx.globalAlpha = (1 - prog) * 0.25;
+    ctx.fillStyle = 'rgba(255, 224, 70, 1)';
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.radius * (0.2 + 0.8 * ease), 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = (1 - prog) * 0.9;
+    ctx.strokeStyle = 'rgba(230, 168, 0, 1)'; ctx.lineWidth = 5 * (1 - prog) + 1.5;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.radius * (0.2 + 0.8 * ease), 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const d = e.radius * (0.15 + 0.85 * ease);
+      drawBananaAt(ctx, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, a + prog * 9, 16, 9, Math.max(0, 1 - prog * prog));
+    }
+    ctx.restore();
   } else if (e.type === 'shockwave') {
     // 미지의 돌 가젯 '충격파': 땅이 갈라지듯 흙빛 고리가 퍼지고 먼지 조각이 튐 (밀치는 범위 = 반경). 피해는 없음
     const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.5)));
@@ -19121,6 +19248,8 @@ function drawEffect(e) {
     ctx.restore();
   } else if (e.type === 'leapLand' && (e.visual === 'giftBlast' || e.visual === 'giftBlastHyper')) {
     drawGiftBlast(e, e.visual === 'giftBlastHyper'); // 산타 스킨 궁극기 착지: 선물 폭발
+  } else if (e.type === 'leapLand' && e.visual === 'thugSlam') {
+    drawThugSlam(e); // 깡패 스킨 궁극기 착지: 거대 주먹 내려찍기
   } else if (e.type === 'leapLand' && e.visual === 'shadowLand') {
     drawShadowLand(e);
   } else if (e.type === 'leapLand') {
@@ -19150,6 +19279,8 @@ function drawEffect(e) {
     drawHealPlusEffect(e);
   } else if (e.type === 'melee' && (e.visual === 'santaPunch' || e.visual === 'santaPunchHyper')) {
     drawSantaPunchEffect(e, e.visual === 'santaPunchHyper'); // 산타 스킨 기본공격: 산타 주먹 펀치
+  } else if (e.type === 'melee' && e.visual === 'thugFist') {
+    drawThugFistEffect(e); // 깡패 스킨 기본공격: 황금 너클 주먹
   } else if (e.type === 'melee' && e.visual === 'shadowStab') {
     drawShadowStabEffect(e);
   } else if (e.type === 'melee' && e.visual === 'stab') {
@@ -19871,6 +20002,152 @@ function drawShadowLand(e) {
   ctx.restore();
 }
 
+// ===== 마정원 스킨 '깡패' =====
+// 황금 너클을 낀 주먹 (오른쪽이 앞). s = 주먹 반지름
+function drawThugFistShape(g, s) {
+  g.save();
+  g.fillStyle = '#e0ac69'; g.strokeStyle = '#6b4423'; g.lineWidth = Math.max(1.5, s * 0.14); g.lineJoin = 'round';
+  g.beginPath(); g.arc(0, 0, s, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = '#d99a52'; // 손목
+  g.fillRect(-s * 1.5, -s * 0.55, s * 0.9, s * 1.1);
+  g.fillStyle = '#ffd84a'; g.strokeStyle = '#8a6300'; g.lineWidth = Math.max(1, s * 0.1); // 황금 너클 4개
+  for (let i = 0; i < 4; i++) {
+    const y = (i - 1.5) * s * 0.46;
+    g.beginPath(); g.arc(s * 0.62, y, s * 0.26, 0, Math.PI * 2); g.fill(); g.stroke();
+  }
+  g.strokeStyle = '#8a5a2b'; g.lineWidth = Math.max(1, s * 0.1); // 주먹 쥔 손가락 선
+  g.beginPath(); g.moveTo(s * 0.3, -s * 0.9); g.lineTo(s * 0.3, s * 0.9); g.stroke();
+  g.restore();
+}
+// 기본공격 깡패 주먹(thugFist): 왼손/오른손(e.side)이 번갈아 묵직하게 뻗는 너클 주먹 + 붉은 궤적 + 가장 멀리 뻗은 순간 "퍽!" 타격
+function drawThugFistEffect(e) {
+  const maxLife = e.maxLife || 0.25;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const reach = t < 0.4 ? 1 - Math.pow(1 - t / 0.4, 3) : 1 - Math.pow((t - 0.4) / 0.6, 2);
+  const startD = PLAYER_RADIUS * 0.6;
+  const tipD = startD + reach * (e.radius - startD);
+  const lat = (e.side || 1) * 10;
+  const fade = t < 0.7 ? 1 : Math.max(0, (1 - t) / 0.3);
+  const dx = Math.cos(e.angle), dy = Math.sin(e.angle);
+  const nx = -dy, ny = dx;
+  const tx = e.x + dx * tipD + nx * lat, ty = e.y + dy * tipD + ny * lat;
+  const sx = e.x + dx * startD + nx * lat, sy = e.y + dy * startD + ny * lat;
+  if (tipD - startD > 4) {
+    ctx.save();
+    ctx.globalAlpha = fade;
+    const grad = ctx.createLinearGradient(sx, sy, tx, ty);
+    grad.addColorStop(0, 'rgba(255, 60, 40, 0)');
+    grad.addColorStop(1, 'rgba(255, 90, 50, 0.9)');
+    ctx.strokeStyle = grad; ctx.lineCap = 'round'; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.globalAlpha = fade;
+  uprightAt(ty);
+  ctx.translate(tx, ty - PLAYER_RADIUS * 0.45);
+  ctx.rotate(projAngle(e.angle));
+  drawThugFistShape(ctx, 10);
+  ctx.restore();
+  const peak = 1 - Math.abs(t - 0.4) / 0.25;
+  if (peak > 0) {
+    ctx.save();
+    uprightAt(ty);
+    ctx.translate(tx + dx * 12, ty - PLAYER_RADIUS * 0.45);
+    ctx.globalAlpha = peak;
+    for (let i = 0; i < 8; i++) { // 뾰족한 타격 선
+      const a = (i / 8) * Math.PI * 2 + 0.2;
+      const r1 = 7 + (1 - peak) * 9, r2 = r1 + 15 * peak;
+      ctx.strokeStyle = i % 2 ? '#ffd84a' : '#ff3b30';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); ctx.stroke();
+    }
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
+    ctx.font = `900 ${12 + 8 * peak}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.strokeText('퍽!', 0, -18 * peak - 6); ctx.fillText('퍽!', 0, -18 * peak - 6);
+    ctx.restore();
+  }
+}
+// 궁극기 착지 깡패 내려찍기(thugSlam): 거대한 주먹이 내리꽂힌 자리에서 바닥이 쩍쩍 갈라지고 충격파 + 돌조각이 튐 (피해 범위 = e.radius)
+function drawThugSlam(e) {
+  const maxLife = e.maxLife || 0.7;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const R = e.radius;
+  const out = 1 - Math.pow(1 - Math.min(1, t / 0.45), 3);
+  const fade = t < 0.55 ? 1 : Math.max(0, (1 - t) / 0.45);
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.globalAlpha = fade;
+  const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+  pool.addColorStop(0, 'rgba(40, 20, 10, 0.7)');
+  pool.addColorStop(0.75, 'rgba(120, 50, 20, 0.35)');
+  pool.addColorStop(1, 'rgba(120, 50, 20, 0)');
+  ctx.fillStyle = pool;
+  ctx.beginPath(); ctx.arc(0, 0, R * (0.4 + 0.6 * out), 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#1b1208'; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; // 갈라진 바닥 금
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.35;
+    const len = R * (0.3 + 0.7 * out) * (i % 2 ? 0.8 : 1);
+    ctx.lineWidth = 4 * (1 - t * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * R * 0.1, Math.sin(a) * R * 0.1);
+    ctx.lineTo(Math.cos(a + 0.12) * len * 0.5, Math.sin(a + 0.12) * len * 0.5);
+    ctx.lineTo(Math.cos(a - 0.05) * len * 0.78, Math.sin(a - 0.05) * len * 0.78);
+    ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255, 140, 60, 0.95)'; ctx.lineWidth = 6 * (1 - t) + 2; // 충격파
+  ctx.beginPath(); ctx.arc(0, 0, R * (0.3 + 0.7 * out), 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 230, 150, 0.8)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, R * (0.2 + 0.7 * out), 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#8a8a90'; // 튀는 돌조각
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.2;
+    const d = R * (0.4 + 0.65 * out);
+    ctx.beginPath(); ctx.arc(Math.cos(a) * d, Math.sin(a) * d - 26 * t * (1 - t) * 4, 3.5 * (1 - t) + 1, 0, Math.PI * 2); ctx.fill();
+  }
+  const fall = Math.min(1, t / 0.22); // 앞 22%: 거대한 주먹이 위에서 내리꽂힘
+  if (t < 0.5) {
+    ctx.save();
+    ctx.globalAlpha = fade * (t < 0.3 ? 1 : Math.max(0, 1 - (t - 0.3) / 0.2));
+    uprightAt(0);
+    ctx.translate(0, -R * 1.6 * (1 - fall * fall) - 6);
+    ctx.rotate(Math.PI / 2);
+    drawThugFistShape(ctx, Math.max(18, R * 0.42));
+    ctx.restore();
+  }
+  if (t > 0.2 && t < 0.7) {
+    const k = Math.min(1, (t - 0.2) / 0.1);
+    ctx.globalAlpha = fade * k;
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 4;
+    ctx.font = `900 ${Math.max(16, Math.min(34, R * 0.4))}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.strokeText('쾅!', 0, -R * 0.55); ctx.fillText('쾅!', 0, -R * 0.55);
+  }
+  ctx.restore();
+}
+// 깡패 몸: 검은 가죽 재킷 + 머리 + 선글라스 + 흉터 + 금목걸이
+function drawThugBody(R, p) {
+  ctx.save();
+  ctx.fillStyle = '#e0ac69'; // 얼굴
+  ctx.beginPath(); ctx.arc(0, -R * 0.08, R * 0.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1a1a1d'; // 짧은 머리
+  ctx.beginPath(); ctx.arc(0, -R * 0.08, R * 0.62, Math.PI * 1.08, Math.PI * 1.92); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#0d0d10'; // 선글라스
+  ctx.fillRect(-R * 0.5, -R * 0.22, R * 0.4, R * 0.22);
+  ctx.fillRect(R * 0.1, -R * 0.22, R * 0.4, R * 0.22);
+  ctx.fillRect(-R * 0.12, -R * 0.2, R * 0.24, R * 0.06);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillRect(-R * 0.42, -R * 0.2, R * 0.1, R * 0.05); ctx.fillRect(R * 0.18, -R * 0.2, R * 0.1, R * 0.05);
+  ctx.strokeStyle = '#a03030'; ctx.lineWidth = Math.max(1.2, R * 0.06); ctx.lineCap = 'round'; // 볼 흉터
+  ctx.beginPath(); ctx.moveTo(R * 0.3, R * 0.02); ctx.lineTo(R * 0.45, R * 0.3); ctx.stroke();
+  ctx.strokeStyle = '#3a1a10'; ctx.lineWidth = Math.max(1.5, R * 0.08); // 삐딱한 입
+  ctx.beginPath(); ctx.moveTo(-R * 0.22, R * 0.3); ctx.lineTo(R * 0.2, R * 0.24); ctx.stroke();
+  ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = Math.max(2, R * 0.1); // 금목걸이
+  ctx.beginPath(); ctx.arc(0, R * 0.2, R * 0.62, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();
+  ctx.fillStyle = '#ffd84a';
+  ctx.beginPath(); ctx.arc(0, R * 0.82, R * 0.12, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
 function drawStabEffect(e) {
   const maxLife = e.maxLife || 0.2;
   const t = Math.max(0, Math.min(1, 1 - e.life / maxLife)); // 0 -> 1 진행도
