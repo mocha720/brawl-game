@@ -227,7 +227,7 @@
   :focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
 
   /* ----- 전체 화면 메뉴 (로그인 / 모드 선택 / 캐릭터 선택): 게임 맵의 격자 무늬 위에 올린다 ----- */
-  #joinOverlay, #modeOverlay, #characterOverlay {
+  #joinOverlay, #modeOverlay, #characterOverlay, #duelPickOverlay {
     position: fixed; inset: 0; z-index: 10;
     flex-direction: column; align-items: center; justify-content: flex-start;
     box-sizing: border-box; text-align: center; color: var(--paper);
@@ -239,7 +239,21 @@
       radial-gradient(ellipse at 50% -10%, #3b4196 0%, #1d2046 52%, #10122b 100%);
   }
   #joinOverlay { display: flex; }
-  #modeOverlay, #characterOverlay { display: none; }
+  #modeOverlay, #characterOverlay, #duelPickOverlay { display: none; }
+  /* 듀얼: 캐릭터 3개를 순서대로 고르는 화면 */
+  .duel-sub { margin: 0 0 14px; max-width: 640px; font-size: 14px; line-height: 1.5; color: var(--mute); }
+  #duelSlots { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .duel-slot { width: 112px; min-height: 104px; box-sizing: border-box; padding: 8px 6px; border: 3px dashed var(--lift); border-radius: 18px; background: rgba(0,0,0,0.18); color: var(--paper); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+  .duel-slot.filled { border-style: solid; border-color: var(--sun); background: var(--dusk); box-shadow: 0 5px 0 var(--ink); }
+  .duel-slot .duel-order { font-family: var(--font-display); font-size: 22px; color: var(--sun); }
+  .duel-slot .duel-name { font-size: 14px; font-weight: 700; }
+  .duel-slot .duel-hint { font-size: 11px; color: var(--mute); }
+  #duelPool { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; width: 100%; max-width: 760px; margin-bottom: 16px; }
+  .duel-pick { padding: 10px 6px; border: 3px solid var(--lift); border-radius: 16px; background: var(--dusk); color: var(--paper); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .duel-pick:hover { border-color: var(--sun); }
+  .duel-pick.chosen { opacity: 0.4; border-color: var(--sun); }
+  .duel-pick .duel-dot { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--ink); }
+  .duel-pick b { font-size: 13px; }
   /* 내용이 화면보다 길어도 위가 잘리지 않게: 첫/마지막 자식에 auto 여백을 줘서 가운데 정렬 + 스크롤 */
   #joinOverlay > :first-child, #modeOverlay > :first-child { margin-top: auto; }
   #joinOverlay > :last-child, #modeOverlay > :last-child { margin-bottom: auto; }
@@ -1417,6 +1431,14 @@
       <div class="mode-title">2 : 2</div>
       <div class="mode-desc">팀원과 함께 2대2 협동전 · 매칭 후 벤/픽으로 캐릭터를 골라요<br>참가 조건: 캐릭터 8개 이상 보유<br><b id="duoReqText"></b></div>
     </div>
+    <div class="mode-card" data-mode="duel">
+      <div class="mode-title">🔁 듀얼</div>
+      <div class="mode-desc">1:1 릴레이 대결 · 캐릭터 3개를 순서대로 골라요<br>캐릭터가 쓰러지면 다음 캐릭터가 이어서 싸우고, 3개를 모두 잃으면 패배!<br>이기면 🪙 60코인 (트로피 변동 없음) · 참가 조건: 캐릭터 3개 이상 보유</div>
+    </div>
+    <div class="mode-card" data-mode="aiDuel">
+      <div class="mode-title">🤖 AI 듀얼</div>
+      <div class="mode-desc">캐릭터 3개를 순서대로 골라 AI와 릴레이 대결<br>이기면 🪙 50코인 (트로피 변동 없음) · 참가 조건: 캐릭터 3개 이상 보유<br>(전적·연승에는 영향이 없어요)</div>
+    </div>
     <div class="mode-card" data-mode="ranked">
       <div class="mode-title">🏆 경쟁전</div>
       <div class="mode-desc">1:1 티어전 · 티어가 높은 사람이 캐릭터를 먼저 골라요<br>참가 조건: Lv.9 이상 캐릭터 2개 이상<br>승리 +50~100점 / 패배 -25~50점<br><b id="rankedTierText"></b></div>
@@ -1811,6 +1833,18 @@
   </div>
 </div>
 <canvas id="drawFx"></canvas>
+
+<div id="duelPickOverlay">
+  <div class="screen-head">
+    <button id="duelBackBtn" class="btn btn-ghost btn-sm">← 메인으로</button>
+    <h2 class="screen-title">🔁 듀얼: 캐릭터 3개를 순서대로!</h2>
+    <span></span>
+  </div>
+  <p class="duel-sub">1번 캐릭터가 먼저 싸우고, 쓰러지면 2번, 3번이 이어서 나와요. 3개를 모두 잃은 쪽이 패배! 캐릭터는 아래에서 눌러 순서대로 담고, 위의 칸을 누르면 뺄 수 있어요. 상대의 캐릭터 순서는 나올 때까지 몰라요.</p>
+  <div id="duelSlots"></div>
+  <div id="duelPool"></div>
+  <button id="duelStartBtn" class="btn" disabled>⚔️ 상대 찾기</button>
+</div>
 
 <div id="characterOverlay">
   <div class="screen-head">
@@ -2325,7 +2359,7 @@ const CHARACTERS = [
     name: '지방이',
     color: '#f4a6b8',
     maxHp: 10000,
-    basic: { name: '열 배출', damage: 2000, desc: '[탱커] 패시브 구르기: 같은 방향으로 계속 달리면 점점 빨라지고, 몸으로 부딪히면 속도에 따라 1,000~2,000 피해를 줘요. 기본공격은 열을 내뿜어 잠깐 동안 충돌 피해 2배 + 이동속도 증가.' },
+    basic: { name: '열 배출', damage: 1500, desc: '[탱커] 패시브 구르기: 같은 방향으로 계속 달리면 점점 빨라지고, 몸으로 부딪히면 속도에 따라 1,000~2,000 피해를 줘요. 구르기는 탄창을 쓰지 않아요. 기본공격(열 배출)은 탄창 1개로 주변 반경 140px의 적에게 광역 1,500 피해 + 잠깐 이동속도 증가.' },
     ultimate: { name: '오버드라이브', desc: '조준 불필요, 5초 동안 받는 피해 30% 감소 + 더 빠른 가속' },
     gadget: { name: '오일 교환', desc: '조준 불필요, 즉시 피해 3,000을 막아주는 보호막' },
   },
@@ -5232,7 +5266,7 @@ socket.on('rankedResult', (r) => {
 socket.on('findMatchError', (data) => {
   document.getElementById('matchingOverlay').classList.remove('open');
   alert((data && data.message) || '매칭을 시작할 수 없습니다.');
-  if (selectedMode === '2v2' || selectedMode === 'ranked') goToModeSelect(); // 캐릭터를 미리 고르지 않는 모드는 메인 화면으로
+  if (selectedMode === '2v2' || selectedMode === 'ranked' || selectedMode === 'duel' || selectedMode === 'aiDuel') goToModeSelect(); // 캐릭터를 미리 고르지 않는(또는 따로 고르는) 모드는 메인 화면으로
   else goToCharacterSelect();
 });
 
@@ -5269,6 +5303,12 @@ document.querySelectorAll('.mode-card').forEach((card) => {
       requestMatch();
       return;
     }
+    if (selectedMode === 'duel' || selectedMode === 'aiDuel') { // 듀얼(AI 듀얼 포함): 캐릭터 3개를 순서대로 고른 뒤 대기열로 (최종 확인은 서버가 함)
+      const have = ((currentProfile && currentProfile.unlocked) || []).length;
+      if (have < 3) { alert(`듀얼은 캐릭터를 3개 이상 보유해야 참가할 수 있어요. (현재 ${have}개)`); return; }
+      openDuelPick();
+      return;
+    }
     if (selectedMode === '2v2') { // 사람과 하는 2:2: 캐릭터는 매칭된 뒤 벤/픽 단계에서 고르므로 바로 대기열로
       const el = currentProfile && currentProfile.duoEligibility;
       if (el && !el.ok) { alert(`2:2는 캐릭터를 ${el.need}개 이상 보유해야 참가할 수 있어요. (현재 ${el.have}개)`); return; } // 서버도 한 번 더 확인함
@@ -5278,6 +5318,46 @@ document.querySelectorAll('.mode-card').forEach((card) => {
     }
     goToCharacterSelect();
   });
+});
+
+// ===== 🔁 듀얼: 캐릭터 3개 순서대로 고르기 =====
+let duelLineup = []; // 고른 캐릭터 id 순서
+let duelState = null; // 듀얼 매치 중 진행 상황 { total, mine: [{id,name}], myIdx, myLeft, oppNames: [], oppLeft }
+function openDuelPick() {
+  duelLineup = duelLineup.filter((id) => ((currentProfile && currentProfile.unlocked) || []).includes(id)); // 이전에 고른 순서를 기억하되, 지금도 쓸 수 있는 캐릭터만
+  document.getElementById('modeOverlay').style.display = 'none';
+  document.getElementById('duelPickOverlay').style.display = 'flex';
+  renderDuelPick();
+}
+function renderDuelPick() {
+  const unlocked = new Set((currentProfile && currentProfile.unlocked) || []);
+  const chars = CHARACTERS.filter((c) => unlocked.has(c.id));
+  const nameOf = (id) => { const c = CHARACTERS.find((x) => x.id === id); return c ? c.name : id; };
+  document.getElementById('duelSlots').innerHTML = [0, 1, 2].map((i) => {
+    const id = duelLineup[i];
+    return id
+      ? `<button class="duel-slot filled" data-slot="${i}"><span class="duel-order">${i + 1}번</span><span class="duel-name">${escapeHtml(nameOf(id))}</span><span class="duel-hint">눌러서 빼기</span></button>`
+      : `<button class="duel-slot" data-slot="${i}" disabled><span class="duel-order">${i + 1}번</span><span class="duel-hint">비어 있음</span></button>`;
+  }).join('');
+  document.getElementById('duelPool').innerHTML = chars.map((c) => {
+    const chosen = duelLineup.includes(c.id);
+    return `<button class="duel-pick${chosen ? ' chosen' : ''}" data-id="${escapeHtml(c.id)}"><span class="duel-dot" style="background:${c.color || '#888'}"></span><b>${escapeHtml(c.name)}</b></button>`;
+  }).join('');
+  document.querySelectorAll('#duelSlots .duel-slot.filled').forEach((b) => b.addEventListener('click', () => { duelLineup.splice(Number(b.getAttribute('data-slot')), 1); renderDuelPick(); }));
+  document.querySelectorAll('#duelPool .duel-pick').forEach((b) => b.addEventListener('click', () => {
+    const id = b.getAttribute('data-id');
+    const at = duelLineup.indexOf(id);
+    if (at >= 0) duelLineup.splice(at, 1); // 이미 담긴 캐릭터를 다시 누르면 뺌
+    else if (duelLineup.length < 3) duelLineup.push(id);
+    renderDuelPick();
+  }));
+  document.getElementById('duelStartBtn').disabled = duelLineup.length !== 3;
+}
+document.getElementById('duelBackBtn').addEventListener('click', () => { document.getElementById('duelPickOverlay').style.display = 'none'; goToModeSelect(); });
+document.getElementById('duelStartBtn').addEventListener('click', () => {
+  if (duelLineup.length !== 3) return;
+  document.getElementById('duelPickOverlay').style.display = 'none';
+  requestMatch();
 });
 
 function goToCharacterSelect() {
@@ -5567,12 +5647,14 @@ function doJoin() {
 function requestMatch() {
   document.getElementById('matchResultOverlay').classList.remove('open');
   document.getElementById('matchingStatus').textContent =
-    selectedMode === '2v2' ? '⚔️ 2:2 상대를 찾는 중입니다... (4명이 모이면 벤/픽으로 캐릭터를 골라요)' : selectedMode === 'ranked' ? '🏆 경쟁전 상대를 찾는 중입니다...' : selectedMode === 'ai' ? 'AI 상대를 준비하는 중입니다...' : selectedMode === 'ai2v2' ? 'AI 팀원과 상대를 준비하는 중입니다...' : selectedMode === 'training' ? '🎯 훈련장을 준비하는 중입니다...' : selectedMode === 'boss' ? '👹 보스를 불러오는 중입니다...' : selectedMode === '3v3' ? '3:3 상대를 찾는 중입니다...' : selectedMode === '2v2' ? '2:2 상대를 찾는 중입니다...' : '1:1 상대를 찾는 중입니다...';
+    selectedMode === 'aiDuel' ? '🤖 AI 듀얼 상대를 준비하는 중입니다...' : selectedMode === 'duel' ? '🔁 듀얼 상대를 찾는 중입니다... (둘이 모이면 바로 시작해요)' : selectedMode === '2v2' ? '⚔️ 2:2 상대를 찾는 중입니다... (4명이 모이면 벤/픽으로 캐릭터를 골라요)' : selectedMode === 'ranked' ? '🏆 경쟁전 상대를 찾는 중입니다...' : selectedMode === 'ai' ? 'AI 상대를 준비하는 중입니다...' : selectedMode === 'ai2v2' ? 'AI 팀원과 상대를 준비하는 중입니다...' : selectedMode === 'training' ? '🎯 훈련장을 준비하는 중입니다...' : selectedMode === 'boss' ? '👹 보스를 불러오는 중입니다...' : selectedMode === '3v3' ? '3:3 상대를 찾는 중입니다...' : selectedMode === '2v2' ? '2:2 상대를 찾는 중입니다...' : '1:1 상대를 찾는 중입니다...';
   if (selectedMode === 'showdown') document.getElementById('matchingStatus').textContent = '🥤 쏘우다운 참가자를 찾는 중입니다... (5명이 모이면 시작)';
   if (selectedMode === 'aiShowdown') document.getElementById('matchingStatus').textContent = 'AI 4명을 준비하는 중입니다...';
   document.getElementById('fillAiBtn').style.display = 'none'; // 개발자용 버튼은 서버가 허락할 때만(queueUpdate.canFillAi) 보임
   document.getElementById('matchingOverlay').classList.add('open');
-  if (selectedMode === 'ranked') socket.emit('findRankedMatch'); // 점수는 서버 저장소 기준, 캐릭터는 매칭 후 선택
+  if (selectedMode === 'aiDuel') socket.emit('findAiMatch', { mode: 'duel', lineup: duelLineup.slice(0, 3) }); // AI 듀얼: 대기열 없이 바로 시작
+  else if (selectedMode === 'duel') socket.emit('findMatch', { name: myName, mode: 'duel', lineup: duelLineup.slice(0, 3) }); // 듀얼: 캐릭터 3개를 순서대로 보냄 (서버가 다시 검증)
+  else if (selectedMode === 'ranked') socket.emit('findRankedMatch'); // 점수는 서버 저장소 기준, 캐릭터는 매칭 후 선택
   else if (selectedMode === 'boss') socket.emit('findBossMatch', { characterId: selectedCharacterId }); // 보스전: 하루 1번만 도전 가능 (서버가 확인)
   else if (selectedMode === 'training') socket.emit('findTrainingMatch', { characterId: selectedCharacterId }); // 훈련장: 대기열 없이 바로 시작, 보상/기록 없음
   else if (selectedMode === 'aiShowdown') socket.emit('findAiMatch', { characterId: selectedCharacterId, difficulty: selectedAiDifficulty, mode: 'showdown' }); // AI 쏘우다운: 나 + AI 4명 개인전
@@ -5953,13 +6035,19 @@ socket.on('matchFound', (data) => {
     const teammate = (data.teammateNames || []).join(', ') || '??';
     const opponents = (data.opponentNames || []).join(', ') || '??';
     addChatMessage({ id: 'system', name: '시스템', color: '#f1c40f', text: `팀원: ${teammate} / 상대: ${opponents}` + (matchIsAi ? ` (AI 대결 - 이기면 🪙 ${matchAiInfo ? matchAiInfo.coinReward : 0}코인 + 🏆 트로피 ${matchAiInfo ? matchAiInfo.trophyReward : 0}, 전적·연승에는 영향 없음)` : '') });
-  } else {
+  } else if (matchMode !== 'duel') { // 듀얼은 아래에서 따로 안내함
     const opponent = (data.opponentNames && data.opponentNames[0]) || '??';
     addChatMessage({ id: 'system', name: '시스템', color: '#f1c40f', text: matchIsAi ? `상대: ${opponent} (AI전 - 이기면 🪙 ${matchAiInfo ? matchAiInfo.coinReward : 0}코인 + 🏆 트로피 ${matchAiInfo ? matchAiInfo.trophyReward : 0}, 전적·연승에는 영향 없음)` : `상대: ${opponent}` });
   }
 
   if (matchIsTraining) addChatMessage({ id: 'system', name: '시스템', color: '#f1c40f', text: '🎯 훈련장! 허수아비는 움직이지도 공격하지도 않고 쓰러지지도 않아요. 🔄 충전으로 궁극기/하이퍼/가젯을 바로 채우고, 끝나면 🚪 나가기를 누르세요. (보상·트로피·전적 없음)' });
   if (matchBossInfo) addChatMessage({ id: 'system', name: '시스템', color: '#f1c40f', text: `👹 보스전! ${matchBossInfo.name}을(를) 쓰러뜨리세요. 목숨 ${matchLives}개, 다 쓰면 패배예요.` });
+  duelState = null;
+  if (matchMode === 'duel' && data.duel) { // 듀얼: 내 캐릭터 순서는 알고, 상대 캐릭터는 나올 때마다 공개됨 (처음 나온 캐릭터는 대결 화면에서 이미 보임)
+    const opp = (data.roster || []).find((r) => r.id !== data.id);
+    duelState = { total: data.duel.total, mine: data.duel.lineup, myIdx: 0, myLeft: data.duel.total, oppNames: opp ? [opp.characterName] : [], oppLeft: data.duel.total };
+    addChatMessage({ id: 'system', name: '시스템', color: '#f1c40f', text: `🔁 듀얼! 상대: ${(data.opponentNames || []).join(', ')} — 캐릭터가 쓰러지면 다음 캐릭터가 이어서 싸워요. 내 순서: ${data.duel.lineup.map((l, i) => `${i + 1}.${l.name}`).join(' → ')}` });
+  }
   joined = true;
   showVersusScreen(data); // 상대 캐릭터/트로피를 보여주고 카운트다운 후 시작
   canvas.focus();
@@ -5974,6 +6062,19 @@ socket.on('matchFound', (data) => {
 });
 
 // 매치가 끝나면(승리/패배/상대 이탈) 결과 화면을 보여준다
+// 듀얼: 누군가의 캐릭터가 쓰러졌을 때 / 다음 캐릭터가 나왔을 때
+socket.on('duelDown', (d) => {
+  if (!duelState || !d) return;
+  const mine = d.playerId === myId;
+  if (mine) duelState.myLeft = d.left; else duelState.oppLeft = d.left;
+  addChatMessage({ id: 'system', name: '시스템', color: mine ? '#ff8a8a' : '#8affb0', text: mine ? `💥 내 ${d.characterName}이(가) 쓰러졌어요! 남은 캐릭터 ${d.left}개` : `🎯 상대의 ${d.characterName}을(를) 쓰러뜨렸어요! 상대 남은 캐릭터 ${d.left}개` });
+});
+socket.on('duelSwap', (d) => {
+  if (!duelState || !d) return;
+  if (d.playerId === myId) duelState.myIdx = d.index;
+  else { duelState.oppNames[d.index] = d.characterName; duelState.oppLeft = d.left; }
+  addChatMessage({ id: 'system', name: '시스템', color: '#f1c40f', text: d.playerId === myId ? `🔁 다음 캐릭터 「${d.characterName}」 등장!` : `🔁 상대의 다음 캐릭터 「${d.characterName}」 등장!` });
+});
 // 서버가 내 위치를 강제로 옮김 (근수니의 블랙홀에 빨려 들어감): 로컬 좌표를 새 위치로 맞춰야 다음 입력이 옛 위치에서 이어지지 않는다
 socket.on('forcePosition', (d) => {
   if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.y)) return;
@@ -6062,6 +6163,10 @@ socket.on('matchOver', (data) => {
     titleEl.textContent = iWon ? '승리!' : '패배';
     titleEl.classList.add(iWon ? 'win' : 'lose');
     descEl.textContent = `라운드 ${rw[myTeam] || 0} : ${rw[myTeam === 'A' ? 'B' : 'A'] || 0} (${data.rounds || 0}라운드 · 먼저 ${(matchRounds && matchRounds.toWin) || 2}승)`;
+  } else if (data.reason === 'duelEnd') {
+    titleEl.textContent = iWon ? '승리!' : '패배';
+    titleEl.classList.add(iWon ? 'win' : 'lose');
+    descEl.textContent = iWon ? '🔁 상대의 캐릭터 3개를 모두 쓰러뜨렸어요!' : '🔁 내 캐릭터 3개가 모두 쓰러졌어요...';
   } else if (data.reason === 'gateDestroyed') {
     titleEl.textContent = iWon ? '승리!' : '패배';
     titleEl.classList.add(iWon ? 'win' : 'lose');
@@ -6147,7 +6252,8 @@ function updateDeathOverlay(me) {
   const resultOpen = document.getElementById('matchResultOverlay').classList.contains('open');
   if (!joined || !me || me.alive !== false || resultOpen) { hideDeathOverlay(); return; }
   if (deadSince === null) deadSince = Date.now();
-  const left = Math.max(1, Math.ceil((RESPAWN_DELAY_MS - (Date.now() - deadSince)) / 1000)); // 부활 직전까지 1초로 유지
+  const duelRelay = matchMode === 'duel'; // 듀얼: 부활이 아니라 2초 뒤 다음 캐릭터로 교체됨 (server.js 의 DUEL_SWAP_DELAY_MS 와 같게 유지)
+  const left = Math.max(1, Math.ceil(((duelRelay ? 2000 : RESPAWN_DELAY_MS) - (Date.now() - deadSince)) / 1000)); // 부활 직전까지 1초로 유지
   const txt = document.getElementById('deathText');
   const roundMode = !!(latestState && latestState.round); // 녹아우 라운드제: 시간이 지나도 부활하지 않고 라운드가 끝나야 돌아옴
   // 2대2/3대3에서 살아있는 팀원이 있으면 검은 화면 대신 팀원을 관전
@@ -6177,11 +6283,11 @@ function updateDeathOverlay(me) {
   }
   const label = spectating
     ? (roundMode ? '💀 라운드가 끝날 때까지 팀원을 관전 중' : `💀 ${left}초 후 부활 · 팀원 관전 중`)
-    : roundMode ? '라운드가 끝날 때까지 기다려요' : left + '초 후 부활';
+    : duelRelay ? `🔁 ${left}초 후 다음 캐릭터 등장` : roundMode ? '라운드가 끝날 때까지 기다려요' : left + '초 후 부활';
   if (txt && txt.textContent !== label) txt.textContent = label;
   const sub = document.getElementById('deathSub');
   if (sub) {
-    const subText = matchGameMode === 'boss' ? `남은 목숨 ${'❤️'.repeat(Math.max(0, (latestState && latestState.bossLives) || 0))}` : roundMode ? '살아 있는 팀원이 싸우는 중이에요. 응원해 주세요!' : '곧 다시 돌아와요';
+    const subText = duelRelay && duelState ? `남은 캐릭터 ${duelState.myLeft}개` : matchGameMode === 'boss' ? `남은 목숨 ${'❤️'.repeat(Math.max(0, (latestState && latestState.bossLives) || 0))}` : roundMode ? '살아 있는 팀원이 싸우는 중이에요. 응원해 주세요!' : '곧 다시 돌아와요';
     if (sub.textContent !== subText) sub.textContent = subText;
   }
   if (el.style.display !== 'flex') el.style.display = 'flex';
@@ -18782,6 +18888,32 @@ function drawEffect(e) {
     ctx.arc(e.x, e.y, (PLAYER_RADIUS + 20) * (0.8 + 1.6 * prog), 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
+  } else if (e.type === 'ventBurst') {
+    // 지방이 기본공격 '열 배출'/궁극기: 몸에서 뜨거운 김이 둥글게 퍼짐 (피해 범위 = 반경)
+    const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.6)));
+    const rr = (e.radius || (e.big ? 90 : 60)) * (0.2 + 0.8 * prog);
+    ctx.save();
+    ctx.globalAlpha = (1 - prog) * 0.4;
+    ctx.fillStyle = e.big ? 'rgba(255, 210, 74, 1)' : 'rgba(255, 140, 90, 1)';
+    ctx.beginPath(); ctx.arc(e.x, e.y, rr, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = (1 - prog) * 0.95;
+    ctx.lineWidth = 6 * (1 - prog) + 1.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 1)';
+    ctx.beginPath(); ctx.arc(e.x, e.y, rr, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  } else if (e.type === 'rollBump') {
+    // 지방이 구르기 충돌: 부딪힌 자리에 충격 별 모양이 번쩍 (속도가 빠를수록 큼)
+    const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.4)));
+    const rr = (22 + 30 * (e.ratio || 0)) * (0.5 + prog);
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.globalAlpha = 1 - prog;
+    ctx.strokeStyle = '#fff4a8';
+    ctx.lineWidth = 4 * (1 - prog) + 1;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; ctx.moveTo(Math.cos(a) * rr * 0.4, Math.sin(a) * rr * 0.4); ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    ctx.stroke();
+    ctx.restore();
   } else if (e.type === 'shieldPush') {
     // 엑헤 가젯 '수호의 파동': 보호막이 터지듯 바깥으로 퍼지는 파동 (밀치는 범위 = 반경). 피해는 없음
     const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.5)));
@@ -21162,8 +21294,18 @@ function updateScoreboard() {
   const playersArr = Object.values(latestState.players || {}).filter((p) => !p.isCompanion); // 당황의 AI 짝꿍은 점수판에 안 나옴
 
   const sbTitle = document.querySelector('#scoreboard h3');
-  if (sbTitle) sbTitle.textContent = matchMode === 'showdown' ? '🥤 쏘우다운' : '🏆 1:1 전적';
-  if (matchMode === 'showdown') {
+  if (sbTitle) sbTitle.textContent = matchMode === 'showdown' ? '🥤 쏘우다운' : matchMode === 'duel' ? '🔁 듀얼' : '🏆 1:1 전적';
+  if (matchMode === 'duel' && duelState) { // 듀얼: 내 캐릭터 순서(쓰러진 건 💀, 지금 싸우는 건 ▶)와 상대에게 공개된 캐릭터
+    const row = (icon, text, dim) => `<li${dim ? ' style="opacity:.45"' : ''}>${icon} ${text}</li>`;
+    const myFallen = duelState.total - duelState.myLeft;   // 쓰러진 내 캐릭터 수 (앞에서부터 순서대로 쓰러짐)
+    const oppFallen = duelState.total - duelState.oppLeft; // 쓰러진 상대 캐릭터 수
+    const mineRows = duelState.mine.map((c, i) => row(i < myFallen ? '💀' : i === myFallen ? '▶' : '⏳', `${i + 1}. ${escapeHtml(c.name)}`, i < myFallen)).join('');
+    const oppRows = Array.from({ length: duelState.total }, (_, i) => {
+      const nm = duelState.oppNames[i];
+      return nm ? row(i < oppFallen ? '💀' : '▶', `${i + 1}. ${escapeHtml(nm)}`, i < oppFallen) : row('❓', `${i + 1}. ???`, false);
+    }).join('');
+    list.innerHTML = `<li class="team-header"><b>내 캐릭터 (남은 ${duelState.myLeft}개)</b></li>${mineRows}<li class="team-header"><b>상대 캐릭터 (남은 ${duelState.oppLeft}개)</b></li>${oppRows}`;
+  } else if (matchMode === 'showdown') {
     playersArr.sort((a, b) => (b.alive - a.alive) || (b.score - a.score));
     list.innerHTML = playersArr
       .map((p) => `<li${p.alive ? '' : ' style="opacity:.45"'}>${p.alive ? '' : '💀 '}${escapeHtml(p.name)}${p.id === myId ? ' (나)' : ''} — ⚔${p.score || 0} 🥤${p.drinks || 0}</li>`)
