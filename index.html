@@ -2109,7 +2109,7 @@ const CHARACTER_ROLES = {
   byeongitong: 'tank', uphal: 'tank', baechu: 'tank',
   bobae: 'controller', geunsuni: 'controller', chacha: 'controller',
   ekhe: 'thrower', nai: 'thrower',
-  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower', su: 'dealer', eojun: 'controller', jibangi: 'tank',
+  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower', su: 'dealer', eojun: 'controller', jibangi: 'tank', majeongwon: 'tank',
 };
 
 // ===== 캐릭터 정의 (선택 화면 표시용 - 실제 능력치는 서버가 검증/적용) =====
@@ -2362,6 +2362,15 @@ const CHARACTERS = [
     basic: { name: '열 배출', damage: 1500, desc: '[탱커] 패시브 구르기: 같은 방향으로 계속 달리면 점점 빨라지고, 몸으로 부딪히면 속도에 따라 1,000~2,000 피해를 줘요. 구르기는 탄창을 쓰지 않아요. 기본공격(열 배출)은 탄창 1개로 주변 반경 140px의 적에게 광역 1,500 피해 + 잠깐 이동속도 증가.' },
     ultimate: { name: '오버드라이브', desc: '조준 불필요, 5초 동안 받는 피해 30% 감소 + 더 빠른 가속' },
     gadget: { name: '오일 교환', desc: '조준 불필요, 즉시 피해 3,000을 막아주는 보호막' },
+  },
+  {
+    id: 'majeongwon',
+    name: '마정원',
+    color: '#e8590c',
+    maxHp: 9500,
+    basic: { name: '양손 주먹', damage: 750, desc: '[탱커] 양손 주먹으로 한 번씩, 총 2번 때림 (주먹 한 번당 750 피해, 사거리 짧음). 탄창 1개로 최대 1,500 피해' },
+    ultimate: { name: '대지 도약', damage: 2000, desc: '조준한 방향으로 느리게 점프, 착지 지점 주변 적에게 2,000 광역 피해. 적을 맞히면 궁극기 게이지 즉시 30% 충전' },
+    gadget: { name: '돌진 띄우기', desc: '조준한 방향으로 기본공격 사거리만큼 돌진, 부딪힌 적은 500 피해 + 공중에 떠올랐다가 떨어질 때 500 피해. 적에게 적중하면 궁극기 게이지 즉시 20% 충전' },
   },
   {
     id: 'su',
@@ -12260,6 +12269,7 @@ function drawPlayer(p, isMe) {
   if (p.characterId === 'dol' && !skinLook) drawStoneBody(R3, isMe); // 미지의 돌: 바위 몸통
   if (p.characterId === 'maxim' && !skinLook) drawMaximBody(R3, p); // 맥심: 고글 + 머리 위 불붙은 심지
   if (p.characterId === 'su' && !skinLook) drawSuGuns(R3, p); // 수: 양손의 권총
+  if (p.characterId === 'majeongwon' && !skinLook) drawMajeongwonBody(R3, p); // 마정원: 머리띠 + 표정
   if (p.characterId === 'jibangi' && !skinLook) drawJibangiBody(R3, p); // 지방이: 굴러가는 타이어 무늬 + 표정 + 열 배출 연기
   if (p.characterId === 'eojun' && !skinLook) { ctx.save(); ctx.translate(0, PLAYER_RADIUS * 0.2); drawFaceMaskShape(PLAYER_RADIUS * 0.55); ctx.restore(); } // 어준 마스크: 얼굴의 마스크
   if (p.characterId === 'danghwang') drawDanghwangBody(R3, p); // 당황: 당(분홍, 당황한 얼굴) / 황(노랑, 고글)
@@ -13238,6 +13248,27 @@ function drawSuGuns(R, p) {
 }
 
 // 지방이: 타이어처럼 도는 줄무늬(속도가 빠를수록 빨리 돎) + 눈/입 (빠르면 이를 악문 표정) + 열 배출/오버드라이브 연출
+// 마정원: 붉은 머리띠 + 부릅뜬 눈 (탱커)
+function drawMajeongwonBody(R, p) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, R * 0.97, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = '#c92a2a';
+  ctx.fillRect(-R, -R * 0.58, R * 2, R * 0.28); // 머리띠
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(-R, -R * 0.58, R * 2, R * 0.05);
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(-R * 0.3, -R * 0.02, R * 0.16, 0, Math.PI * 2); ctx.arc(R * 0.3, -R * 0.02, R * 0.16, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#222';
+  ctx.beginPath(); ctx.arc(-R * 0.3, 0, R * 0.07, 0, Math.PI * 2); ctx.arc(R * 0.3, 0, R * 0.07, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(1.5, R * 0.1); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-R * 0.5, -R * 0.2); ctx.lineTo(-R * 0.12, -R * 0.1); ctx.moveTo(R * 0.5, -R * 0.2); ctx.lineTo(R * 0.12, -R * 0.1); ctx.stroke(); // 찌푸린 눈썹
+  ctx.beginPath(); ctx.moveTo(-R * 0.25, R * 0.4); ctx.lineTo(R * 0.25, R * 0.4); ctx.stroke(); // 입
+  ctx.restore();
+}
 function drawJibangiBody(R, p) {
   const t = performance.now() / 1000;
   const ratio = Math.max(0, Math.min(1, p.rollRatio || 0));
