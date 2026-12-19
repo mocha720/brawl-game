@@ -2075,7 +2075,7 @@ const CHARACTER_ROLES = {
   byeongitong: 'tank', uphal: 'tank', baechu: 'tank',
   bobae: 'controller', geunsuni: 'controller', chacha: 'controller',
   ekhe: 'thrower', nai: 'thrower',
-  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower', su: 'dealer', eojun: 'controller',
+  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower', su: 'dealer', eojun: 'controller', jibangi: 'tank',
 };
 
 // ===== 캐릭터 정의 (선택 화면 표시용 - 실제 능력치는 서버가 검증/적용) =====
@@ -2319,6 +2319,15 @@ const CHARACTERS = [
     basic: { name: '삼각 폭탄 투척', damage: 1200, desc: '[투척수] 폭탄을 멀리(최대 700px) 포물선으로 던져요. 벽을 넘어가고, 착지 지점에 폭탄 3개가 정삼각형 모양으로 설치돼요. 폭탄은 착지 2.5초 뒤에 터지며 개당 1200 피해를 주고, 적이 닿으면 즉시 터져요.' },
     ultimate: { name: '추격 폭탄', desc: '조준 불필요, 적을 자동으로 쫓아가는 폭탄(체력 4500)을 설치해요. 적에게 닿아 터지면 즉시 2500 피해를 주고, 궁극기 게이지가 곧바로 30% 차요. 10초가 지나면 사라지고, 적이 부수면 터지지 않아요.' },
     gadget: { name: '자폭 신호', desc: '즉시 발동, 1초 동안 받는 피해 50% 감소. 1초 뒤 폭발해서 주변 적에게 1500 피해를 주고 밀쳐내요.' },
+  },
+  {
+    id: 'jibangi',
+    name: '지방이',
+    color: '#f4a6b8',
+    maxHp: 10000,
+    basic: { name: '열 배출', damage: 2000, desc: '[탱커] 패시브 구르기: 같은 방향으로 계속 달리면 점점 빨라지고, 몸으로 부딪히면 속도에 따라 1,000~2,000 피해를 줘요. 기본공격은 열을 내뿜어 잠깐 동안 충돌 피해 2배 + 이동속도 증가.' },
+    ultimate: { name: '오버드라이브', desc: '조준 불필요, 5초 동안 받는 피해 30% 감소 + 더 빠른 가속' },
+    gadget: { name: '오일 교환', desc: '조준 불필요, 즉시 피해 3,000을 막아주는 보호막' },
   },
   {
     id: 'su',
@@ -12145,6 +12154,7 @@ function drawPlayer(p, isMe) {
   if (p.characterId === 'dol' && !skinLook) drawStoneBody(R3, isMe); // 미지의 돌: 바위 몸통
   if (p.characterId === 'maxim' && !skinLook) drawMaximBody(R3, p); // 맥심: 고글 + 머리 위 불붙은 심지
   if (p.characterId === 'su' && !skinLook) drawSuGuns(R3, p); // 수: 양손의 권총
+  if (p.characterId === 'jibangi' && !skinLook) drawJibangiBody(R3, p); // 지방이: 굴러가는 타이어 무늬 + 표정 + 열 배출 연기
   if (p.characterId === 'eojun' && !skinLook) { ctx.save(); ctx.translate(0, PLAYER_RADIUS * 0.2); drawFaceMaskShape(PLAYER_RADIUS * 0.55); ctx.restore(); } // 어준 마스크: 얼굴의 마스크
   if (p.characterId === 'danghwang') drawDanghwangBody(R3, p); // 당황: 당(분홍, 당황한 얼굴) / 황(노랑, 고글)
 
@@ -13117,6 +13127,55 @@ function drawSuGuns(R, p) {
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = '#222';
     ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// 지방이: 타이어처럼 도는 줄무늬(속도가 빠를수록 빨리 돎) + 눈/입 (빠르면 이를 악문 표정) + 열 배출/오버드라이브 연출
+function drawJibangiBody(R, p) {
+  const t = performance.now() / 1000;
+  const ratio = Math.max(0, Math.min(1, p.rollRatio || 0));
+  const venting = !!(p.ventUntil && sNow() < p.ventUntil);
+  const overdrive = !!(p.overdriveUntil && sNow() < p.overdriveUntil);
+  ctx.save();
+  ctx.lineCap = 'round';
+  // 타이어 줄무늬
+  const spin = t * (2 + ratio * 16);
+  ctx.strokeStyle = overdrive ? '#ffd24a' : (venting ? '#ff7a45' : '#4a3f47');
+  ctx.lineWidth = R * 0.16;
+  for (let i = 0; i < 6; i++) {
+    const a = spin + (i * Math.PI) / 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.84, a, a + 0.5);
+    ctx.stroke();
+  }
+  // 눈
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.ellipse(sx * R * 0.3, -R * 0.14, R * 0.2, R * (ratio > 0.6 ? 0.14 : 0.24), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#222';
+    ctx.beginPath();
+    ctx.arc(sx * R * 0.3, -R * 0.12, R * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 입: 느리면 미소, 빠르면 이를 악문 일자
+  ctx.strokeStyle = '#7a2f4a';
+  ctx.lineWidth = R * 0.1;
+  ctx.beginPath();
+  if (ratio > 0.6) { ctx.moveTo(-R * 0.3, R * 0.34); ctx.lineTo(R * 0.3, R * 0.34); }
+  else { ctx.arc(0, R * 0.16, R * 0.3, 0.2 * Math.PI, 0.8 * Math.PI); }
+  ctx.stroke();
+  // 열 배출 중: 몸에서 김이 올라옴
+  if (venting || overdrive) {
+    for (let i = 0; i < 3; i++) {
+      const k = (t * 1.6 + i / 3) % 1;
+      ctx.fillStyle = `rgba(255,255,255,${0.55 * (1 - k)})`;
+      ctx.beginPath();
+      ctx.arc((i - 1) * R * 0.5, -R * (0.9 + k * 1.1), R * (0.22 + k * 0.28), 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.restore();
 }
