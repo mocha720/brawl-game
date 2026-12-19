@@ -87,6 +87,9 @@ const MODES = {
   // trophyLoss: 패배할 때 그 매치에서 쓴 캐릭터가 잃는 트로피 (0 아래로는 내려가지 않음)
   '1v1': { size: 2, teamSize: 1, winScore: 5, coinReward: 45, trophyReward: 15, trophyLoss: 5 },
   '2v2': { size: 4, teamSize: 2, winScore: 8, coinReward: 60, trophyReward: 12, trophyLoss: 4 },
+  // 듀얼: 2명이 각자 캐릭터 3개를 순서대로 골라 릴레이로 싸움. 한 캐릭터가 쓰러지면 다음 캐릭터가 이어서 싸우고, 3개를 모두 잃은 쪽이 패배.
+  // 트로피는 캐릭터 3개가 섞여 있어 걸지 않고, 코인만 줌 (상대가 중도 이탈해서 이긴 경우는 절반)
+  duel: { size: 2, teamSize: 1, winScore: 0, coinReward: 60, trophyReward: 0, trophyLoss: 0, lineupSize: 3 },
   // 쏘우다운: 5명이 모이면 시작하는 개인전 (모두 서로 다른 팀). 트로피는 순위로 정산 (SHOWDOWN_TROPHIES)
   showdown: { size: 5, teamSize: 1, winScore: 0, coinReward: 0, trophyReward: 0, trophyLoss: 0 },
   // 사람과 하는 3:3은 폐지됨 (예전 클라이언트가 '3v3' 을 보내도 findMatch 에서 거절함)
@@ -2024,12 +2027,12 @@ const CHARACTERS = {
     roll: JIBANGI_ROLL, // 패시브 '구르기': 가속 + 충돌 피해
     basic: {
       name: '열 배출',
-      type: 'vent',          // 투사체 없음. 누르면 열을 내뿜어서 잠깐 동안 충돌 피해가 커지고 빨라짐
-      damage: 0,
+      type: 'vent',          // 투사체 없음. 누르면 자기 주변에 열을 내뿜어 광역 피해를 주고, 잠깐 빨라짐 (탄창 1개 소모. 구르기 자체는 탄창을 쓰지 않음)
+      damage: 1500,          // 주변 광역 피해 (1레벨 기준)
+      blastRadius: 140,      // 광역 범위: 자신을 중심으로 한 반지름(px)
       maxAmmo: 2,            // 탄창 2개
       ammoRegenSeconds: 2.2, // 재장전 시간: 탄창 1개당 2.2초
-      ventSeconds: 1.5,      // 효과 지속 시간(초)
-      ventDamageMult: 2,     // 효과 중 충돌 피해 배율
+      ventSeconds: 1.5,      // 쓴 뒤 빨라지는 시간(초)
       ventSpeedMult: 1.3,    // 효과 중 이동속도 배율
       ventRollBoost: 0.5,    // 쓰는 순간 구르기 속도(0~1)가 이만큼 올라감
       roll: JIBANGI_ROLL,    // 설명 문구 생성용
@@ -2069,7 +2072,7 @@ const gadgetRangeFor = (g) => (g.pushRadius || 150) * 0.9; // 밀치기 가젯�
 function describeBasic(b) {
   if (b.type === 'vent') {
     const r = b.roll;
-    return { name: b.name, damage: r.maxDamage, desc: `[탱커] 패시브 '구르기': 같은 방향으로 계속 달리면 점점 빨라져요 (${r.rampSeconds}초 만에 최고 이동속도 ${fmtMult(r.maxSpeedMult)}배). 멈추거나 방향을 크게 꺾거나 벽에 부딪히면 속도가 초기화돼요. 달리면서 몸으로 부딪히면 현재 속도에 따라 ${fmtNum(r.minDamage)}~${fmtNum(r.maxDamage)} 피해를 주고 (같은 적은 ${r.hitCooldownSec}초마다, 부딪히면 속도 ${Math.round(r.hitSpeedLoss * 100)}% 감소) 적을 밀쳐내요. 기본공격(열 배출)은 ${b.ventSeconds}초 동안 충돌 피해 ${b.ventDamageMult}배 + 이동속도 ${Math.round((b.ventSpeedMult - 1) * 100)}% 증가. 탄창 ${b.maxAmmo}개, 재장전은 탄창 1개당 ${b.ammoRegenSeconds}초` };
+    return { name: b.name, damage: b.damage, desc: `[탱커] 패시브 '구르기': 같은 방향으로 계속 달리면 점점 빨라져요 (${r.rampSeconds}초 만에 최고 이동속도 ${fmtMult(r.maxSpeedMult)}배). 멈추거나 방향을 크게 꺾거나 벽에 부딪히면 속도가 초기화돼요. 달리면서 몸으로 부딪히면 현재 속도에 따라 ${fmtNum(r.minDamage)}~${fmtNum(r.maxDamage)} 피해를 주고 (같은 적은 ${r.hitCooldownSec}초마다, 부딪히면 속도 ${Math.round(r.hitSpeedLoss * 100)}% 감소) 적을 밀쳐내요. 구르기는 탄창을 쓰지 않아요. 기본공격(열 배출)은 탄창 1개를 써서 자기 주변 반경 ${b.blastRadius}px의 적에게 광역 ${fmtNum(b.damage)} 피해를 주고, ${b.ventSeconds}초 동안 이동속도가 ${Math.round((b.ventSpeedMult - 1) * 100)}% 빨라져요. 탄창 ${b.maxAmmo}개, 재장전은 탄창 1개당 ${b.ammoRegenSeconds}초` };
   }
   if (b.spray) return { name: b.name, damage: b.damage, desc: `[컨트롤러] 세 갈래로 퍼지는 스프레이 구름을 뿌림 (사거리 약 ${rangeOf(b)}, ${b.spray.minDistance}px 안의 가까운 적에게는 피해 없음). 구름은 적을 관통하고 그 자리에 머물다 발사 ${b.lifetime}초 후 사라짐. 구름 안의 적은 ${b.spray.interval}초마다 ${fmtNum(b.damage)} 피해 (겹쳐도 동일, 한 번에 최대 ${b.spray.maxHits}회). 뿌린 구름이 모두 사라질 때까지는 다시 공격하거나 재장전할 수 없음, 재장전 ${b.ammoRegenSeconds}초` };
   const parts = [];
@@ -3728,6 +3731,17 @@ function repeatMissionsView(u) {
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
   {
+    id: '2026-12-19-duel',
+    date: '2026-12-19',
+    tag: 'new',
+    title: '🔁 새 모드 「듀얼」 추가!',
+    items: [
+      '2명이 각자 캐릭터 3개를 순서대로 골라 싸우는 릴레이 모드예요. 캐릭터를 3개 이상 가지고 있으면 참가할 수 있어요.',
+      '1번 캐릭터가 먼저 싸우고, 쓰러지면 2초 뒤 2번, 3번 캐릭터가 이어서 나와요. 캐릭터 3개를 모두 잃은 쪽이 패배!',
+      '상대의 캐릭터 순서는 나올 때까지 알 수 없어요. 이기면 🪙 60코인을 받아요. (트로피는 변하지 않아요)',
+    ],
+  },
+  {
     id: '2026-12-19-jibangi',
     date: '2026-12-19',
     tag: 'new',
@@ -3735,7 +3749,7 @@ const ANNOUNCEMENTS = [
     items: [
       '굴러다니며 몸으로 부딪혀 싸우는 탱커예요. 체력 10000 (1레벨 기준).',
       '같은 방향으로 계속 달리면 점점 빨라지고, 몸으로 부딪히면 속도에 따라 1000~2000 피해를 줘요. 멈추거나 방향을 꺾거나 벽에 부딪히면 속도가 초기화돼요.',
-      '기본공격 「열 배출」은 잠깐 동안 충돌 피해 2배 + 이동속도 증가, 궁극기 「오버드라이브」는 받는 피해 감소 + 빠른 가속, 가젯 「오일 교환」은 보호막이에요.',
+      '기본공격 「열 배출」은 탄창 1개로 주변에 광역 피해 + 잠깐 이동속도 증가 (구르기는 탄창을 쓰지 않아요), 궁극기 「오버드라이브」는 받는 피해 감소 + 빠른 가속, 가젯 「오일 교환」은 보호막이에요.',
     ],
   },
   {
@@ -7486,7 +7500,7 @@ function registerAuthHandlers(socket) {
 // AI 연습 대결 정산: 사람이 점수로 이겼을 때만 난이도별 코인 + 고정 트로피(쓴 캐릭터)를 지급한다.
 // 전적(승/패)과 연승, 미션은 기록하지 않으므로 AI 승리는 연승을 올리지도 끊지도 않는다. 졌을 때는 트로피가 깎이지 않는다.
 async function settleAiMatch(match, winnerTeam, reason) {
-  if (reason !== 'scoreLimit' && reason !== 'gateDestroyed' && reason !== 'gemsCollected' && reason !== 'zoneFilled' && reason !== 'roundsWon' && reason !== 'showdownWon') return; // 모드와 상관없이 정상적으로 승부가 난 경우에만 보상
+  if (reason !== 'scoreLimit' && reason !== 'gateDestroyed' && reason !== 'gemsCollected' && reason !== 'zoneFilled' && reason !== 'roundsWon' && reason !== 'showdownWon' && reason !== 'duelEnd') return; // 모드와 상관없이 정상적으로 승부가 난 경우에만 보상
   const diff = aiDifficultyOf(match.aiDifficulty);
   for (const pid in match.players) {
     const p = match.players[pid];
@@ -7495,7 +7509,7 @@ async function settleAiMatch(match, winnerTeam, reason) {
     if (!key) continue;
     try {
       const bonus = rollHalloweenBonus(); // 🎃 할로윈 이벤트 중이면 승리할 때마다 50~500코인 추가 (기본 보상과 한 번에 지급)
-      let user = await db.addAiReward(key, diff.coinReward + bonus, p.characterId, diff.trophyReward);
+      let user = await db.addAiReward(key, diff.coinReward + bonus, p.characterId, match.mode === 'duel' ? 0 : diff.trophyReward); // AI 듀얼은 캐릭터 3개가 섞여 있어 트로피는 주지 않고 코인만
       // AI 2:2 승리: 내가 직접 적을 처치한 횟수(p.score) 1번마다 블링 지급 (내 편 AI의 처치는 포함하지 않음)
       const kills = match.mode === '2v2' ? Math.max(0, p.score || 0) : 0;
       const blingReward = kills * AI_2V2_KILL_BLING;
@@ -9169,6 +9183,7 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
     if (target.characterId === 'danghwang') removeCompanions(match, target.id); // 당황 본인이 죽으면 짝꿍도 함께 사라짐
     if (target.minion) { killBossMinion(match, target); return; } // 보신이 소환한 AI: 목숨/리스폰/점수 없이 쓰러지면 사라짐
     creditPassKill(match, shooter, target); // 🎫 짭브롤 패스: 사람 vs 사람 킬만 누적
+    if (match.duelMode) { onDuelDeath(match, target, shooter); return; } // 듀얼: 다음 캐릭터가 이어서 싸우거나, 3개를 모두 잃으면 패배
     if (match.gameMode === 'showdown') { onShowdownDeath(match, target, shooter); return; } // 쏘우다운: 부활 없음. 순위 확정 + 드링크 절반 떨굼
     if (match.boss) { // 보스전: 죽을 때마다 목숨이 하나 줄고, 다 쓰면 패배 (남아 있으면 아래 일반 부활 처리로 3초 뒤 부활)
       target.lives = (target.lives || 0) - 1;
@@ -9213,6 +9228,72 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
       respawnPlayer(m, respawned, RESPAWN_INVINCIBLE_MS);
     }, RESPAWN_DELAY);
   }
+}
+
+// ===== 🔁 듀얼 (릴레이) =====
+// 클라이언트가 보낸 캐릭터 순서를 서버가 검증: 정확히 3개, 서로 다름, 존재하는 캐릭터, 내가 잠금해제한 캐릭터. 통과하면 id 배열, 아니면 null
+function validDuelLineupIds(socket, raw) {
+  const size = MODES.duel.lineupSize;
+  const ids = Array.isArray(raw) ? raw.slice(0, size + 1) : [];
+  if (ids.length !== size || new Set(ids).size !== size || ids.some((id) => typeof id !== 'string' || !CHARACTERS[id] || !socket.data.unlocked.has(id))) return null;
+  return ids;
+}
+// 서버 저장소에서 캐릭터마다 레벨/스킨/하이퍼/기어/트로피를 읽어 라인업을 만든다 (실패하면 null)
+async function loadDuelLineup(userKey, ids) {
+  try {
+    const u = await db.findUser(userKey);
+    if (!u) return null;
+    return ids.map((characterId) => ({ characterId, trophies: (u.trophies && u.trophies[characterId]) || 0, level: levelOf(u, characterId), skin: equippedSkinOf(u, characterId), hyper: hasHyper(u, characterId), gear: gearBonusOf(u, characterId) }));
+  } catch (e) {
+    console.error('듀얼 캐릭터 정보 조회 실패', userKey, e);
+    return null;
+  }
+}
+const DUEL_SWAP_DELAY_MS = 2000;       // 캐릭터가 쓰러진 뒤 다음 캐릭터가 나오기까지 (그동안 쓰러진 자리에서 사라짐)
+const DUEL_SWAP_INVINCIBLE_MS = 2000;  // 다음 캐릭터가 나온 직후 무적 시간
+// 듀얼에서 캐릭터가 쓰러졌을 때: 다음 캐릭터가 있으면 잠시 뒤 교체, 없으면 그 사람이 패배
+function onDuelDeath(match, target, shooter) {
+  const d = match.duel && match.duel[target.id];
+  if (!d || match.over) return;
+  d.index += 1;
+  const left = d.lineup.length - d.index;
+  io.to(match.id).emit('duelDown', { playerId: target.id, name: target.name, characterName: target.characterName, left, total: d.lineup.length });
+  if (left <= 0) { // 마지막 캐릭터까지 쓰러짐 -> 상대 승리
+    match.over = true;
+    const winnerTeam = target.team === 'A' ? 'B' : 'A';
+    io.to(match.id).emit('matchOver', {
+      reason: 'duelEnd',
+      winnerTeam,
+      teamScore: match.teamScore,
+      coinReward: match.ai ? (target.isBot ? aiDifficultyOf(match.aiDifficulty).coinReward : 0) : (MODES.duel.coinReward || 0), // AI 듀얼: 내가 이기면 AI전 코인
+      ai: !!match.ai,
+      aiDifficultyName: match.ai ? aiDifficultyOf(match.aiDifficulty).name : undefined,
+      aiTrophyReward: 0,
+    });
+    settleMatch(match, winnerTeam, 'duelEnd');
+    setTimeout(() => endMatch(match.id), MATCH_CLEANUP_DELAY_MS);
+    return;
+  }
+  const deadId = target.id;
+  setTimeout(() => swapDuelCharacter(match.id, deadId), DUEL_SWAP_DELAY_MS);
+}
+
+// 다음 캐릭터로 교체: 같은 플레이어(소켓/이름/팀/점수)는 그대로 두고, 캐릭터와 관련된 모든 상태를 새 캐릭터 기준으로 새로 만든다. 상대의 체력은 그대로 이어짐
+function swapDuelCharacter(matchId, playerId) {
+  const m = matches[matchId];
+  if (!m || m.over) return;
+  const p = m.players[playerId];
+  const d = m.duel && m.duel[playerId];
+  if (!p || !d) return;
+  const c = d.lineup[d.index];
+  if (!c) return;
+  const keep = { score: p.score, spawnSlot: p.spawnSlot };
+  if (p.isBot) keep.isBot = true; // AI 듀얼: AI 표시도 새 캐릭터에 그대로 이어짐 (클라이언트 표시/AI 보상 판정에 쓰임)
+  const fresh = buildPlayer(p.id, p.name, c.characterId, p.team, teamSpawnPoint(m.walls, p.team, p.spawnSlot || 0, MODES[m.mode].teamSize), c.level, c.skin, c.hyper, c.gear);
+  for (const k of Object.keys(p)) delete p[k]; // 이전 캐릭터의 상태가 하나도 남지 않도록 비우고 새로 채움 (같은 객체라서 다른 곳의 참조는 유지됨)
+  Object.assign(p, fresh, keep);
+  respawnPlayer(m, p, DUEL_SWAP_INVINCIBLE_MS);
+  io.to(m.id).emit('duelSwap', { playerId: p.id, name: p.name, team: p.team, index: d.index, left: d.lineup.length - d.index, total: d.lineup.length, characterId: p.characterId, characterName: p.characterName });
 }
 
 // 쓰러졌던(또는 라운드가 바뀌는) 플레이어를 자기 팀 시작 위치에 풀 체력/초기 상태로 되돌린다. 리스폰과 라운드 시작이 함께 쓴다.
@@ -10237,13 +10318,34 @@ function performMeleeAttack(match, p, spec, isUltimate, angle = p.angle, stabInd
 // ===== 지방이: 구르기 / 충돌 피해 / 열 배출 =====
 const ROLL_MOVE_GRACE_MS = 150; // 마지막으로 움직인 지 이 시간 안이면 '달리는 중'으로 봄
 
-// 기본공격 '열 배출': 투사체 없이 잠깐 동안 충돌 피해가 커지고 빨라짐
+// 기본공격 '열 배출': 자기 주변(blastRadius)의 적/터렛/닭에게 광역 피해를 주고, 잠깐 동안 빨라짐
 function startVent(match, p, now) {
   const b = p.basic;
   p.ventUntil = now + (b.ventSeconds || 1.5) * 1000;
   p.rollRatio = Math.min(1, (p.rollRatio || 0) + (b.ventRollBoost || 0));
+  const radius = b.blastRadius || 140;
   effectIdCounter += 1;
-  match.effects.push({ id: effectIdCounter, type: 'ventBurst', ownerId: p.id, x: p.x, y: p.y, big: false, life: 0.6, maxLife: 0.6 });
+  match.effects.push({ id: effectIdCounter, type: 'ventBurst', ownerId: p.id, x: p.x, y: p.y, radius, big: false, life: 0.6, maxLife: 0.6 });
+  for (const tid in match.players) {
+    if (match.over) break;
+    if (tid === p.id) continue;
+    const t = match.players[tid];
+    if (!t.alive || (!FRIENDLY_FIRE && t.team === p.team)) continue;
+    if (Math.hypot(t.x - p.x, t.y - p.y) > radius + PLAYER_RADIUS) continue;
+    applyDamage(match, t, b.damage, p.id, { chargeShooter: true });
+  }
+  for (const turret of match.turrets) {
+    if (!FRIENDLY_FIRE && turret.team === p.team) continue;
+    if (Math.hypot(turret.x - p.x, turret.y - p.y) > radius + turret.radius) continue;
+    turret.hp -= b.damage * getDamageMultiplier(p) * (p.nonCharDamageMult || 1);
+  }
+  match.turrets = match.turrets.filter((t) => t.hp > 0);
+  for (const chicken of match.chickens) {
+    if (!FRIENDLY_FIRE && chicken.team === p.team) continue;
+    if (Math.hypot(chicken.x - p.x, chicken.y - p.y) > radius + chicken.radius) continue;
+    hitChicken(match, chicken, b.damage * getDamageMultiplier(p) * (p.nonCharDamageMult || 1), p.id, { charge: true });
+  }
+  match.chickens = match.chickens.filter((c) => c.hp > 0);
 }
 
 // 매 틱: 구르기 속도(rollRatio)를 갱신하고 부딪힌 적에게 피해를 줌
@@ -10277,8 +10379,7 @@ function updateRollers(match, dt, now) {
     // ===== 충돌 피해: 달리는 동안 몸이 닿은 적/터렛/닭에게 현재 속도에 따라 minDamage ~ maxDamage 피해 (1레벨 기준, 공격력 배율은 applyDamage 가 곱함) =====
     if (!moving || match.over) continue;
     const ratio = p.rollRatio;
-    const vent = !!(p.basic && p.basic.type === 'vent' && p.ventUntil && now < p.ventUntil);
-    const dmg = Math.round((r.minDamage + (r.maxDamage - r.minDamage) * ratio) * (vent ? p.basic.ventDamageMult || 1 : 1));
+    const dmg = Math.round(r.minDamage + (r.maxDamage - r.minDamage) * ratio);
     const cdMs = r.hitCooldownSec * 1000;
     let hitAny = false;
     for (const tid in match.players) {
@@ -10778,7 +10879,18 @@ function tryMatchmaking(mode) {
   queues[mode] = queues[mode].filter((q) => q.socket.connected);
 
   let matched = false;
-  while (queues[mode].length >= cfg.size) {
+  if (mode === 'duel') { // 듀얼: 가장 오래 기다린 사람과 '다른 계정'의 사람을 짝지음 (같은 계정끼리는 매칭하지 않음)
+    while (queues.duel.length >= 2) {
+      const first = queues.duel[0];
+      const idx = queues.duel.findIndex((q, i) => i > 0 && q.userKey !== first.userKey);
+      if (idx < 0) break;
+      const second = queues.duel.splice(idx, 1)[0];
+      queues.duel.shift();
+      startMatch('duel', [first, second]);
+      matched = true;
+    }
+  }
+  while (mode !== 'duel' && queues[mode].length >= cfg.size) {
     const entries = queues[mode].splice(0, cfg.size);
     if (mode === '2v2') startDuoDraft(entries); // 사람과 하는 2:2는 매칭된 뒤 벤/픽으로 캐릭터를 정한다
     else startMatch(mode, entries);
@@ -11110,7 +11222,7 @@ function startMatchInner(mode, entries, opts = {}) {
 
   // 보스전은 항상 벽이 없는 오픈맵 (바닥 무늬/덤불은 무작위 맵 그대로, 벽만 없앰. 원본 MAP_LAYOUTS 는 건드리지 않고 복사본 사용)
   const presetMap = opts.presetMapId ? MAP_LAYOUTS.find((m) => m.id === opts.presetMapId) : null; // 2:2 벤/픽 전에 미리 정해진 맵
-  const tallArena = mode === '1v1' || mode === '2v2'; // 1:1/2:2 (보스전/훈련장 포함)는 세로로 긴 맵
+  const tallArena = mode === '1v1' || mode === '2v2' || mode === 'duel'; // 1:1/2:2 (보스전/훈련장 포함)는 세로로 긴 맵
   const baseMap = presetMap || pickRandomMapLayout();
   const sizedMap = tallArena ? duelMapOf(baseMap) : baseMap;
   const map = opts.boss ? { ...sizedMap, walls: [] } : sizedMap; // 늘린 뒤에 벽을 비워야 함 (duelMapOf 는 맵 id 로 결과를 저장해 둠)
@@ -11164,6 +11276,13 @@ function startMatchInner(mode, entries, opts = {}) {
     match.winScore = 1e9;       // 킬 수로 매치가 끝나지 않게 함
     match.startsAt = Date.now() + MATCH_COUNTDOWN_MS;
   }
+  if (mode === 'duel') { // 듀얼: 게임 종류 투표 없이 바로 시작 (카운트다운만). 킬 수로는 끝나지 않고, 캐릭터 3개를 모두 잃은 쪽이 패배
+    match.duelMode = true;
+    match.duel = {};            // 플레이어 id -> { lineup: [{ characterId, level, skin, hyper, gear }], index }
+    match.voteOpen = false;
+    match.winScore = 1e9;
+    match.startsAt = Date.now() + MATCH_COUNTDOWN_MS;
+  }
   if (opts.ranked) match.ranked = true; // 경쟁전: 일반 1:1 정산에 더해 경쟁전 점수도 정산 (settleRankedMatch)
   matches[matchId] = match;
   if (match.arenaH) useArena(match); // 스폰 위치/타이머 등을 세로 맵 기준으로 계산 (startMatch 가 끝나면 원래 크기로 복원)
@@ -11177,6 +11296,7 @@ function startMatchInner(mode, entries, opts = {}) {
     match.players[e.socket.id] = buildPlayer(e.socket.id, e.name, e.characterId, team, teamSpawnPoint(match.walls, team, slot, cfg.teamSize), e.level, e.skin, e.hyper, e.gear);
     match.players[e.socket.id].spawnSlot = slot; // 리스폰할 때 같은 자리를 쓰기 위해 기억
     match.accounts[e.socket.id] = e.userKey;
+    if (match.duelMode) match.duel[e.socket.id] = { lineup: e.lineup, index: 0 }; // 듀얼: 이 사람이 고른 캐릭터 순서 (맨 앞 캐릭터는 위 buildPlayer 로 이미 만들어짐)
     if (e.isBot) {
       match.players[e.socket.id].isBot = true; // 클라이언트가 AI 상대의 탄창을 머리 위에 표시하는 데 사용
       if (opts.training) {
@@ -11244,6 +11364,7 @@ function startMatchInner(mode, entries, opts = {}) {
       training: !!opts.training, // 훈련장 여부
       ranked: !!opts.ranked, // 경쟁전 여부
       aiDifficulty: opts.ai ? aiDifficultyOf(opts.aiDifficulty) : null, // { id, name, coinReward, trophyReward }
+      duel: match.duelMode ? { total: e.lineup.length, lineup: e.lineup.map((l) => ({ id: l.characterId, name: CHARACTERS[l.characterId].name })) } : null, // 듀얼: 내가 고른 캐릭터 순서 (상대 순서는 알려주지 않고, 나올 때마다 duelSwap 으로 공개)
       gameMode: match.gameMode,
       vote: match.voteOpen ? { options: Object.keys(GAME_MODES).map((id) => ({ id, name: GAME_MODES[id].name, desc: GAME_MODES[id].desc })), maps: MAP_LAYOUTS.map((mm) => { const m = match.arenaH ? duelMapOf(mm) : mm; return { id: m.id, name: m.name, walls: m.walls, bushes: m.bushes }; }), endsInMs: MODE_VOTE_MS } : null,
       startsInMs: match.voteOpen ? MODE_VOTE_MS : MATCH_COUNTDOWN_MS,
@@ -11628,6 +11749,26 @@ io.on('connection', (socket) => {
       return;
     }
 
+    // 듀얼: 캐릭터 3개를 순서대로 골라서 대기열에 들어간다. 서버가 개수/중복/잠금해제 여부를 모두 다시 확인하고, 레벨/스킨/하이퍼/기어는 서버 저장소 기준으로 읽음
+    if (mode === 'duel') {
+      const ids = validDuelLineupIds(socket, data && data.lineup);
+      if (!ids) {
+        socket.emit('findMatchError', { message: `듀얼은 잠금해제한 서로 다른 캐릭터 ${MODES.duel.lineupSize}개를 순서대로 골라야 해요.` });
+        return;
+      }
+      const duelUserKey = socket.data.userKey;
+      const lineup = await loadDuelLineup(duelUserKey, ids);
+      if (!lineup) { socket.emit('findMatchError', { message: '계정 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' }); return; }
+      if (!socket.connected || socket.data.userKey !== duelUserKey) return;
+      if (socketToMatch[socket.id] || isQueued(socket.id)) return;
+      if (serverPause.on) { socket.emit('findMatchError', { message: serverPause.message }); return; }
+      const first = lineup[0];
+      queues.duel.push({ socket, name, userKey: duelUserKey, characterId: first.characterId, trophies: first.trophies, level: first.level, skin: first.skin, hyper: first.hyper, gear: first.gear, lineup });
+      broadcastQueueStatus('duel');
+      tryMatchmaking('duel');
+      return;
+    }
+
     const requestedId = data && data.characterId;
     // 서버가 직접 캐릭터 ID를 검증 (클라이언트가 보낸 능력치는 절대 신뢰하지 않음)
     if (!CHARACTERS[requestedId] || !socket.data.unlocked.has(requestedId)) {
@@ -11752,6 +11893,18 @@ io.on('connection', (socket) => {
     if (isQueued(socket.id)) return;
     if (!socket.data.userKey) { socket.emit('findMatchError', { message: '로그인이 필요합니다.' }); return; }
     if (serverPause.on) { socket.emit('findMatchError', { message: serverPause.message }); return; }
+    if (data && data.mode === 'duel') { // AI 듀얼: 캐릭터 3개를 순서대로 골라서 AI와 릴레이 대결 (AI도 무작위 캐릭터 3개)
+      const ids = validDuelLineupIds(socket, data.lineup);
+      if (!ids) { socket.emit('findMatchError', { message: `듀얼은 잠금해제한 서로 다른 캐릭터 ${MODES.duel.lineupSize}개를 순서대로 골라야 해요.` }); return; }
+      const duelUserKey = socket.data.userKey;
+      const lineup = await loadDuelLineup(duelUserKey, ids);
+      if (!lineup) { socket.emit('findMatchError', { message: '계정 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' }); return; }
+      if (!socket.connected || socket.data.userKey !== duelUserKey) return;
+      if (socketToMatch[socket.id] || isQueued(socket.id)) return;
+      if (serverPause.on) { socket.emit('findMatchError', { message: serverPause.message }); return; }
+      startAiDuelMatch(socket, duelUserKey, lineup);
+      return;
+    }
     const requestedId = data && data.characterId;
     if (!CHARACTERS[requestedId] || !socket.data.unlocked.has(requestedId)) {
       socket.emit('findMatchError', { message: '잠금해제되지 않은 캐릭터입니다.' });
@@ -12062,7 +12215,6 @@ function registerGameplayHandlers(socket) {
     const minShotGapMs = p.basic.shotInterval > 0 ? Math.max(0, p.basic.shotInterval * 1000 - 10) : FIRE_COOLDOWN_MS;
     if (now - p.lastShotAt < minShotGapMs) return;
     if (p.ammo <= 0) return; // 탄창이 비어있으면 발사 불가
-    if (p.basic.type === 'vent' && p.ventUntil && now < p.ventUntil) return; // 지방이: 열 배출 효과가 끝나기 전에는 다시 쓸 수 없음 (탄창 낭비 방지)
     if (p.basic.noOverlap && p.stabUntil && now < p.stabUntil) return; // 수: 연사 중에는 다음 연사 불가
 
     const ammoBeforeShot = p.ammo;
@@ -15354,6 +15506,22 @@ function startAiMatch(socket, characterId, userKey, level, trophies, skin, hyper
     ? [me, makeBot(ids[0]), makeBot(ids[1]), makeBot(ids[2])]
     : [me, makeBot(ids[0])];
   startMatch(mode, entries, { ai: true, aiDifficulty: diff.id, aiTrophies: trophies || 0 }); // AI 난이도는 내 캐릭터 트로피에 맞춰짐
+}
+
+// AI 듀얼: 나는 고른 캐릭터 3개, AI는 무작위로 서로 다른 캐릭터 3개 (레벨은 내 캐릭터 평균, 무작위 기어). AI 난이도는 내 첫 캐릭터의 트로피에 맞춰짐
+function startAiDuelMatch(socket, userKey, lineup) {
+  const diff = aiDifficultyOf();
+  const ids = Object.keys(CHARACTERS);
+  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  const avgLevel = Math.max(1, Math.round(lineup.reduce((s, l) => s + (l.level || 1), 0) / lineup.length));
+  const botLineup = ids.slice(0, MODES.duel.lineupSize).map((characterId) => ({ characterId, trophies: 0, level: avgLevel, skin: null, hyper: !!CHARACTERS[characterId].hyper, gear: randomAiGear(characterId) }));
+  aiBotCounter += 1;
+  const botSocket = createBotSocket(`ai_${aiBotCounter}`);
+  const bf = botLineup[0];
+  const first = lineup[0];
+  const me = { socket, name: socket.data.displayName, characterId: first.characterId, userKey, trophies: first.trophies, level: first.level, skin: first.skin, hyper: first.hyper, gear: first.gear, lineup };
+  const bot = { socket: botSocket, name: `AI ${CHARACTERS[bf.characterId].name}`, characterId: bf.characterId, userKey: null, trophies: 0, level: bf.level, isBot: true, hyper: bf.hyper, gear: bf.gear, lineup: botLineup };
+  startMatch('duel', [me, bot], { ai: true, aiDifficulty: diff.id, aiTrophies: first.trophies || 0 });
 }
 
 // ===== 훈련장 =====
