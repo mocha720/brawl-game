@@ -89,7 +89,7 @@ const MODES = {
   '2v2': { size: 4, teamSize: 2, winScore: 8, coinReward: 60, trophyReward: 12, trophyLoss: 4 },
   // 듀얼: 2명이 각자 캐릭터 3개를 순서대로 골라 릴레이로 싸움. 한 캐릭터가 쓰러지면 다음 캐릭터가 이어서 싸우고, 3개를 모두 잃은 쪽이 패배.
   // 트로피는 캐릭터 3개가 섞여 있어 걸지 않고, 코인만 줌 (상대가 중도 이탈해서 이긴 경우는 절반)
-  duel: { size: 2, teamSize: 1, winScore: 0, coinReward: 60, trophyReward: 0, trophyLoss: 0, lineupSize: 3 },
+  duel: { size: 2, teamSize: 1, winScore: 0, coinReward: 60, trophyReward: 10, trophyLoss: 0, lineupSize: 3 }, // trophyReward: 이기면 라인업의 캐릭터 3개가 각각 이만큼 트로피를 얻음 (연승 보너스는 캐릭터마다 따로 계산)
   // 쏘우다운: 5명이 모이면 시작하는 개인전 (모두 서로 다른 팀). 트로피는 순위로 정산 (SHOWDOWN_TROPHIES)
   showdown: { size: 5, teamSize: 1, winScore: 0, coinReward: 0, trophyReward: 0, trophyLoss: 0 },
   // 사람과 하는 3:3은 폐지됨 (예전 클라이언트가 '3v3' 을 보내도 findMatch 에서 거절함)
@@ -810,6 +810,7 @@ const CHARACTERS = {
     },
     gadget: {
       name: '질주',
+      cooldownSec: 9,       // 가젯 재사용 대기시간(초)
       type: 'sprint',       // 조준한 방향으로 짧은 거리를 순식간에 돌진 (적에게 피해/기절을 주지 않는 도주용, 적과 부딪혀도 그대로 통과)
       // instant 없음: 가젯 버튼을 누르면 '장전'되고, 조준한 뒤 공격 입력(마우스 클릭 / 오른쪽 스틱 놓기)으로 발사한다 (다시 누르면 장전 취소)
       speed: 970,           // 돌진 속도(px/초)
@@ -1070,7 +1071,7 @@ const CHARACTERS = {
     gadget: {
       name: '쌈장 변신',
       type: 'samjang',       // 조준한 방향으로 몸이 쌈장(스킨을 장착하면 먹구름)으로 변해 duration초 동안 이동: 그동안 어떤 피해도 받지 않고 벽을 통과함 (맵 끝은 넘지 못함)
-      speed: 130,            // 변신해서 이동하는 속도(px/초) -> 2초 동안 약 260px (이동 거리 50% 감소: 520 -> 260)
+      speed: 91,             // 변신해서 이동하는 속도(px/초) -> 2초 동안 약 182px (이동 거리 30% 추가 감소: 260 -> 182, 그전 520 -> 260)
       duration: 2,           // 변신 지속 시간(초)
       lifetime: 2,           // (클라이언트 조준 거리 표시용: speed * lifetime = 이동 거리)
     },
@@ -2076,7 +2077,7 @@ const CHARACTERS = {
       fist: true,            // 설명 문구에서 '주먹'으로 표시
       damage: 750,           // 주먹 1번당 피해 (1레벨 기준) -> 탄창 1개(= 공격 1번)로 2번 때려서 1500
       stabCount: 2,          // 양손 1번씩
-      stabInterval: 0.18,    // 주먹 사이 간격(초)
+      stabInterval: 0.257,   // 주먹 사이 간격(초) - 펀치 속도 30% 느리게 (기존 0.18초 -> 0.18 / 0.7)
       angleDegrees: 80,      // 부채꼴 각도
       range: MAJEONGWON_PUNCH_RANGE, // 사거리(px)
       hitAssist: true,
@@ -2089,7 +2090,7 @@ const CHARACTERS = {
     ultimate: {
       name: '대지 도약',
       type: 'leap',          // 벽을 무시하고 점프, 착지 지점 주변 적에게 광역 피해
-      damage: 2000,          // 착지 광역 피해 (1레벨 기준)
+      damage: 1250,          // 착지 광역 피해 (1레벨 기준)
       distance: 420,         // 최대 점프 거리(px)
       minDistance: 0,
       duration: 1.3,         // 최대 거리로 뛸 때 공중에 떠 있는 시간(초). 다른 점프(모카 0.55초)보다 훨씬 느림
@@ -3823,7 +3824,7 @@ const ANNOUNCEMENTS = [
       '이동속도가 빠른 탱커예요. 체력 9500 (1레벨 기준).',
       '기본공격 「양손 주먹」: 양손 주먹으로 한 번씩 때려요. 주먹 한 번당 750 피해, 탄창 1개로 최대 1500 피해를 줄 수 있어요.',
       '가젯 「돌진 띄우기」: 기본공격 사거리만큼 앞으로 돌진해요. 부딪힌 적은 500 피해를 받고 공중에 떠올랐다가, 땅에 떨어질 때 500 피해를 한 번 더 받아요.',
-      '궁극기 「대지 도약」: 느린 속도로 점프해서 날아가 착지 지점 주변 적에게 2000 광역 피해를 줘요.',
+      '궁극기 「대지 도약」: 느린 속도로 점프해서 날아가 착지 지점 주변 적에게 1250 광역 피해를 줘요.',
     ],
   },
   {
@@ -3834,7 +3835,7 @@ const ANNOUNCEMENTS = [
     items: [
       '2명이 각자 캐릭터 3개를 순서대로 골라 싸우는 릴레이 모드예요. 캐릭터를 3개 이상 가지고 있으면 참가할 수 있어요.',
       '1번 캐릭터가 먼저 싸우고, 쓰러지면 2초 뒤 2번, 3번 캐릭터가 이어서 나와요. 캐릭터 3개를 모두 잃은 쪽이 패배!',
-      '상대의 캐릭터 순서는 나올 때까지 알 수 없어요. 이기면 🪙 60코인을 받아요. (트로피는 변하지 않아요)',
+      '상대의 캐릭터 순서는 나올 때까지 알 수 없어요. 이기면 🪙 60코인과, 사용한 캐릭터 3개가 각각 🏆 10 트로피를 받아요. 캐릭터마다 연승이 쌓이면 더 받을 수 있어요. (AI 듀얼은 코인만 받고 트로피는 변하지 않아요)',
     ],
   },
   {
@@ -5392,7 +5393,7 @@ function createFileDb() {
       return true;
     },
     // newStreak: 그 캐릭터의 새 연승 수 (null이면 연승 기록을 건드리지 않음)
-    async addResult(key, coins, won, charId, trophies, newStreak) {
+    async addResult(key, coins, won, charId, trophies, newStreak, skipCount) {
       const u = users[key];
       if (!u) return null;
       u.coins += coins;
@@ -5406,7 +5407,7 @@ function createFileDb() {
         u.streaks = u.streaks || {};
         u.streaks[charId] = newStreak;
       }
-      if (won) u.wins = (u.wins || 0) + 1; else u.losses = (u.losses || 0) + 1;
+      if (!skipCount) { if (won) u.wins = (u.wins || 0) + 1; else u.losses = (u.losses || 0) + 1; } // skipCount: 듀얼처럼 한 매치에서 캐릭터 여러 개를 정산할 때 승/패 횟수는 한 번만 셈
       scheduleSave();
       return cloneUser(u);
     },
@@ -5924,8 +5925,8 @@ function createMongoDb(uri) {
     async createUser(u) {
       try { await col.insertOne({ ...u }); return true; } catch (e) { if (e && e.code === 11000) return false; throw e; }
     },
-    async addResult(key, coins, won, charId, trophies, newStreak) {
-      const inc = { coins, wins: won ? 1 : 0, losses: won ? 0 : 1 };
+    async addResult(key, coins, won, charId, trophies, newStreak, skipCount) {
+      const inc = { coins, wins: !skipCount && won ? 1 : 0, losses: !skipCount && !won ? 1 : 0 };
       const path = `trophies.${charId}`; // charId는 서버가 검증한 캐릭터 id만 들어옴
       if (trophies && CHARACTERS[charId]) inc[path] = trophies;
       const update = { $inc: inc };
@@ -7651,29 +7652,41 @@ async function settleMatch(match, winnerTeam, reason, leaverId) {
     // 패배 페널티: 점수로 져서 끝난 매치는 패배한 팀 전원, 중도 이탈로 끝난 매치는 나간 사람만 (남은 팀원은 깎이지 않음)
     const penalized = !won && (reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'roundsWon' || pid === leaverId);
     try {
-      // 연승 계산: 이 매치에서 쓴 캐릭터의 직전 연승 수를 서버 저장소에서 읽는다
-      let previousStreak = 0;
-      if (won) {
-        const before = await db.findUser(key);
-        previousStreak = (before && before.streaks && before.streaks[p.characterId]) || 0;
+      // 듀얼: 이긴 사람은 라인업의 캐릭터 3개가 각각 트로피를 얻고(연승 보너스는 캐릭터마다 따로), 진 사람은 3개의 연승이 모두 끊김. 일반 모드는 쓴 캐릭터 1개만
+      const duelIds = match.mode === 'duel' && match.duel && match.duel[pid] ? [...new Set(match.duel[pid].lineup.map((l) => l.characterId))].filter((id) => CHARACTERS[id]) : null;
+      const settleIds = duelIds && duelIds.length ? duelIds : [p.characterId];
+      const duelLoss = !!duelIds && !won && (reason === 'duelEnd' || pid === leaverId);
+      const before = won || duelLoss ? await db.findUser(key) : null;
+      let user = null;
+      let newStreak = null;
+      let streakBonus = 0;
+      const duelGains = [];
+      for (let ci = 0; ci < settleIds.length; ci++) {
+        const cid = settleIds[ci];
+        // 연승 계산: 이 매치에서 쓴 캐릭터의 직전 연승 수를 서버 저장소에서 읽는다
+        const previousStreak = won ? ((before && before.streaks && before.streaks[cid]) || 0) : 0;
+        // 연승 보너스는 기본 보상과 같은 비율로 계산 (상대 이탈 승리는 기본 보상이 절반이라 보너스도 절반)
+        const bonus = won ? streakBonusTrophies(trophyReward, previousStreak) : 0;
+        const delta = won ? trophyReward + bonus : (penalized ? -trophyLoss : 0);
+        // 승리: 연승 +1 / 페널티 받는 패배: 연승 0 / 페널티 없는 패배(팀원 이탈 등): 연승 유지 (듀얼 패배는 3개 모두 0)
+        const ns = won ? previousStreak + 1 : (penalized || duelLoss ? 0 : null);
+        if (cid === p.characterId) { newStreak = ns; streakBonus = bonus; }
+        if (duelIds && won) duelGains.push({ characterId: cid, name: CHARACTERS[cid].name, gain: delta, bonus });
+        if (ci === 0) {
+          // 미션 진행도 누적 (정상 종료된 매치만). addResult보다 먼저 해서 아래 profileUpdate에 최신 진행도가 담기게 함
+          if (reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'roundsWon') {
+            await db.addMissionProgress(key, missionDay(), missionIncrements(won, match.mode, p.score || 0));
+            await db.addRepeatProgress(key, repeatIncrements(won, match.mode, p.score || 0)); // 무한 미션도 같은 조건으로 누적
+          }
+        }
+        user = await db.addResult(key, ci === 0 && won ? coinReward : 0, won, cid, delta, ns, ci > 0) || user; // 코인/승패 횟수는 첫 번째 정산에서만
       }
-      // 연승 보너스는 기본 보상과 같은 비율로 계산 (상대 이탈 승리는 기본 보상이 절반이라 보너스도 절반)
-      const streakBonus = won ? streakBonusTrophies(trophyReward, previousStreak) : 0;
-      const trophyDelta = won ? trophyReward + streakBonus : (penalized ? -trophyLoss : 0);
-      // 승리: 연승 +1 / 페널티 받는 패배: 연승 0 / 페널티 없는 패배(팀원 이탈 등): 연승 유지
-      const newStreak = won ? previousStreak + 1 : (penalized ? 0 : null);
-      // 미션 진행도 누적 (정상 종료된 매치만). addResult보다 먼저 해서 아래 profileUpdate에 최신 진행도가 담기게 함
-      if (reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'roundsWon') {
-        await db.addMissionProgress(key, missionDay(), missionIncrements(won, match.mode, p.score || 0));
-        await db.addRepeatProgress(key, repeatIncrements(won, match.mode, p.score || 0)); // 무한 미션도 같은 조건으로 누적
-      }
-      const user = await db.addResult(key, won ? coinReward : 0, won, p.characterId, trophyDelta, newStreak);
       const s = io.sockets.sockets.get(pid);
       if (s && user) {
         s.data.unlocked = new Set(effectiveUnlocked(user));
         s.emit('profileUpdate', {
           ...publicProfile(user),
-          lastResult: { characterId: p.characterId, won, streak: newStreak != null ? newStreak : ((user.streaks && user.streaks[p.characterId]) || 0), streakBonus },
+          lastResult: { characterId: p.characterId, won, streak: newStreak != null ? newStreak : ((user.streaks && user.streaks[p.characterId]) || 0), streakBonus, duelGains: duelGains.length ? duelGains : undefined },
         });
       }
     } catch (e) {
@@ -11512,7 +11525,7 @@ function startShowdownWithAiFill() {
     const botCharId = pool[i % pool.length];
     aiBotCounter += 1;
     const botSocket = createBotSocket(`ai_${aiBotCounter}`);
-    entries.push({ socket: botSocket, name: randomAiName(fillUsedNames), characterId: botCharId, userKey: null, trophies: 0, level: avgLevel, isBot: true, hyper: !!CHARACTERS[botCharId].hyper, gear: randomAiGear(botCharId) });
+    entries.push({ socket: botSocket, name: randomAiName(fillUsedNames), characterId: botCharId, userKey: null, trophies: 0, level: avgLevel, isBot: true, skin: randomAiSkin(botCharId), hyper: !!CHARACTERS[botCharId].hyper, gear: randomAiGear(botCharId) });
   }
   startShowdownMatch(entries, { aiTrophies: avgTrophies });
   broadcastQueueStatus('showdown'); // 대기열에 남은 사람(6명 이상이었던 경우)에게 인원 갱신
@@ -15607,6 +15620,12 @@ function runAiBot(match, botId, ai, dt, now) {
   }
 }
 
+// AI 봇에게 줄 스킨: 그 캐릭터의 스킨 중 하나를 무작위로 장착 (스킨이 없는 캐릭터는 null). 스킨은 외형만 바꾸므로 성능에는 영향이 없다
+function randomAiSkin(charId) {
+  const pool = Object.values(SKINS).filter((sk) => sk.characterId === charId).map((sk) => sk.id);
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+}
+
 // AI전 시작: 사람 1명 + 무작위 캐릭터를 쓰는 AI 봇 1명의 1:1 매치. 대기열을 거치지 않고 바로 시작한다.
 // AI 봇에게 줄 기어: 카탈로그에서 서로 다른 3개를 무작위로 골라 장착한 것으로 계산한다 (사람과 같은 gearBonusOf 를 사용)
 function randomAiGear(charId) {
@@ -15656,7 +15675,7 @@ function startAiMatch(socket, characterId, userKey, level, trophies, skin, hyper
   const makeBot = (botCharId) => {
     aiBotCounter += 1;
     const botSocket = createBotSocket(`ai_${aiBotCounter}`);
-    return { socket: botSocket, name: randomAiName(usedNames), characterId: botCharId, userKey: null, trophies: 0, level, isBot: true, hyper: !!CHARACTERS[botCharId].hyper, gear: randomAiGear(botCharId) }; // AI도 무작위 기어 3개를 장착하고, 하이퍼 차지가 있는 캐릭터는 하이퍼 차지를 사용
+    return { socket: botSocket, name: randomAiName(usedNames), characterId: botCharId, userKey: null, trophies: 0, level, isBot: true, skin: randomAiSkin(botCharId), hyper: !!CHARACTERS[botCharId].hyper, gear: randomAiGear(botCharId) }; // AI도 무작위 기어 3개를 장착하고, 하이퍼 차지가 있는 캐릭터는 하이퍼 차지를 사용
   };
   const me = { socket, name: socket.data.displayName, characterId, userKey, trophies: trophies || 0, level, skin: skin || null, hyper: !!hyper, gear: gear || null };
   // startMatch 는 앞쪽 teamSize 명을 A팀(나와 같은 편), 나머지를 B팀으로 배정한다
@@ -15675,13 +15694,13 @@ function startAiDuelMatch(socket, userKey, lineup) {
   const ids = Object.keys(CHARACTERS);
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
   const avgLevel = Math.max(1, Math.round(lineup.reduce((s, l) => s + (l.level || 1), 0) / lineup.length));
-  const botLineup = ids.slice(0, MODES.duel.lineupSize).map((characterId) => ({ characterId, trophies: 0, level: avgLevel, skin: null, hyper: !!CHARACTERS[characterId].hyper, gear: randomAiGear(characterId) }));
+  const botLineup = ids.slice(0, MODES.duel.lineupSize).map((characterId) => ({ characterId, trophies: 0, level: avgLevel, skin: randomAiSkin(characterId), hyper: !!CHARACTERS[characterId].hyper, gear: randomAiGear(characterId) }));
   aiBotCounter += 1;
   const botSocket = createBotSocket(`ai_${aiBotCounter}`);
   const bf = botLineup[0];
   const first = lineup[0];
   const me = { socket, name: socket.data.displayName, characterId: first.characterId, userKey, trophies: first.trophies, level: first.level, skin: first.skin, hyper: first.hyper, gear: first.gear, lineup };
-  const bot = { socket: botSocket, name: randomAiName(new Set([socket.data.displayName])), characterId: bf.characterId, userKey: null, trophies: 0, level: bf.level, isBot: true, hyper: bf.hyper, gear: bf.gear, lineup: botLineup };
+  const bot = { socket: botSocket, name: randomAiName(new Set([socket.data.displayName])), characterId: bf.characterId, userKey: null, trophies: 0, level: bf.level, isBot: true, skin: bf.skin, hyper: bf.hyper, gear: bf.gear, lineup: botLineup };
   startMatch('duel', [me, bot], { ai: true, aiDifficulty: diff.id, aiTrophies: first.trophies || 0 });
 }
 
