@@ -71,6 +71,7 @@ const HYPER_CHARGE_BONUS = 1.15; // 모든 캐릭터의 하이퍼 차지 게이�
 const RESPAWN_DELAY = 3000;     // ms
 const TICK_RATE = 20;           // 초당 서버 틱 수
 const TICK_MS = 1000 / TICK_RATE;
+const ORBIT_SUBSTEPS = 3;       // 짭새의 도는 원: 한 틱을 이 횟수로 쪼개서 판정 (스쳐 지나가는 적을 놓치지 않게)
 // 돌진 이동 거리: 돌진은 틱 단위로 계산되는 속도 곡선(v0*(1.636*남은비율+0.182))이라 실제 이동 거리가 speed*duration 이 아니라 speed*(duration + 0.818*틱 간격)이 된다.
 // (예: 860px/초, 0.15초 -> 164px.) 설명 문구와 클라이언트 조준 거리 표시가 실제 이동 거리와 맞도록 이 값을 쓴다.
 const DASH_EXTRA_SEC = 0.818 * (TICK_MS / 1000);
@@ -1436,19 +1437,20 @@ const CHARACTERS = {
     ultimateChargePerHit: 23.8, // 적중 1번당 궁극기 충전량(%). 기본값(17)의 1.4배 (기존 34 = 2배에서 충전 속도 30% 감소: 34 x 0.7). 원에 맞춰서 충전되는 양도 이 값을 쓰므로 함께 줄어듦
     basic: {
       name: '가시 발사',
-      damage: 1500,          // 1레벨 기준
+      damage: 1000,          // 1레벨 기준 ([밸런스] 1500 -> 1000)
       speed: 500,            // px/초
       radius: 9,
       lifetime: 0.5,         // 초 (사거리 = 500 x 0.5 = 250)
       ammoRegenSeconds: 2.4, // [밸런스] 재장전 시간: 탄창 1개당 2.4초 (기본 1.8초보다 느림)
       visual: 'thorn',
       // 패시브: 몸 주위를 도는 원. 원에 닿은 적은 damage 피해 (같은 적은 hitCooldown초에 한 번만 맞음). 공격력 배율은 damage 에 자동 적용
-      orbit: { count: 3, radius: 78, orbRadius: 13, speed: 3.6, damage: 1500, hitCooldown: 1.0, hitsToActivate: 3 }, // hitsToActivate: 처음에는 원이 없고, 기본공격(가시)을 이 횟수만큼 적중시켜야 원이 생김 (죽으면 사라지고 다시 맞혀야 함). radius: 몸 중심에서 원까지 거리(px), orbRadius: 원 크기(px), speed: 회전 속도(라디안/초)
+      orbit: { count: 3, radius: 78, orbRadius: 13, speed: 3.6, damage: 1500, hitCooldown: 1.0, hitsToActivate: 3, duration: 10 }, // duration: 원이 생긴 뒤 이 시간(초)이 지나면 사라짐 (다시 hitsToActivate 번 맞혀야 생김) // hitsToActivate: 처음에는 원이 없고, 기본공격(가시)을 이 횟수만큼 적중시켜야 원이 생김 (죽으면 사라지고 다시 맞혀야 함). radius: 몸 중심에서 원까지 거리(px), orbRadius: 원 크기(px), speed: 회전 속도(라디안/초)
     },
     ultimate: {
       name: '질주',
       type: 'dash',          // 조준한 방향으로 돌진하며 닿은 적(관통)에게 피해
-      damage: 2000,          // 1레벨 기준
+      damage: 1500,          // 1레벨 기준 ([밸런스] 2000 -> 1500)
+      invincibleDuringDash: true, // 돌진하는 동안 무적 (어떤 피해도 받지 않음)
       stunDuration: 0,       // 기절 없음
       speed: 900,            // [밸런스] 돌진 속도 -40% (기존 1500)
       duration: 0.222,       // [밸런스] 돌진 거리 -35% (기존 실제 이동 ≈361px -> ≈235px). 서버 틱(0.05초) 단위로 이동해서 속도를 낮춘 만큼 시간을 살짝 늘려 맞춤 (표시용 speed x duration = 약 200px)
@@ -1460,6 +1462,15 @@ const CHARACTERS = {
       type: 'stealth',       // 조준 불필요, 즉시 발동해서 duration초 동안 적에게 보이지 않음
       instant: true,
       duration: 2,
+    },
+    hyper: {
+      name: '하이퍼 차지',
+      duration: 10,             // 지속 시간(초)
+      chargeMultiplier: 0.32,   // 게이지 충전량 배율. 짭새는 궁극기 충전량(ultimateChargePerHit 23.8)이 기본(17)의 1.4배라서, 다른 캐릭터와 같은 속도로 차도록 0.45 / 1.4 = 약 0.32 (거기에 전체 보너스 +15%가 곱해짐). 발동 중에는 충전되지 않음
+      speedMultiplier: 1.1,     // 이동속도 배율 (1.1 = 10% 증가)
+      damageMultiplier: 1.1,    // 공격력 배율 (1.1 = 10% 강화)
+      damageTakenMultiplier: 0.95, // 받는 피해 배율 (0.95 = 5% 감소)
+      orbitCountMultiplier: 2,  // 발동 중 주변을 도는 원의 개수 배율 (2 = 3개 -> 6개)
     },
   },
   dol: {
@@ -2258,7 +2269,7 @@ function describeBasic(b) {
     parts.push(`재장전 속도 ${Math.round((AMMO_REGEN_SECONDS / b.ammoRegenSeconds - 1) * 100)}% 빠름`);
   }
   if (b.noReloadWhileAttacking) parts.push('공격하는 동안에는 재장전이 멈춤');
-  if (b.orbit) parts.push(`${b.orbit.hitsToActivate > 0 ? `기본공격을 ${b.orbit.hitsToActivate}번 적중시키면 몸 주위에 원 ${b.orbit.count}개가 생겨서 계속 돌게 됨 (죽으면 사라지고 다시 ${b.orbit.hitsToActivate}번 맞혀야 함)` : `몸 주위에 원 ${b.orbit.count}개가 계속 돌고 있음`}. 원에 닿은 적은 ${fmtNum(b.orbit.damage)} 피해 (같은 적은 ${b.orbit.hitCooldown}초에 한 번만 맞음). 원에 맞춰도 궁극기가 충전됨`);
+  if (b.orbit) parts.push(`${b.orbit.hitsToActivate > 0 ? `기본공격을 ${b.orbit.hitsToActivate}번 적중시키면 몸 주위에 원 ${b.orbit.count}개가 생겨서 계속 돌게 됨 (죽으면 사라지고 다시 ${b.orbit.hitsToActivate}번 맞혀야 함)` : `몸 주위에 원 ${b.orbit.count}개가 계속 돌고 있음`}. ${b.orbit.duration > 0 ? `원은 생긴 뒤 ${b.orbit.duration}초가 지나면 사라짐. ` : ''}원에 닿은 적은 ${fmtNum(b.orbit.damage)} 피해 (같은 적은 ${b.orbit.hitCooldown}초에 한 번만 맞음). 원에 맞춰도 궁극기가 충전됨`);
   return { name: b.name, damage, desc: parts.join(', ') };
 }
 
@@ -2290,7 +2301,7 @@ function describeUltimate(u) {
       desc = `${u.duration}초 동안 적에게 보이지 않음`;
       break;
     case 'dash':
-      desc = `바라보는 방향으로 약 ${fmtNum(Math.round(u.speed * u.duration))}px를 매우 빠르게 돌진, 적을 관통하며 지나간 모든 적에게 ${fmtNum(u.damage)} 피해${u.stunDuration ? ` + ${u.stunDuration}초 기절` : ''}`;
+      desc = `바라보는 방향으로 약 ${fmtNum(Math.round(u.speed * u.duration))}px를 매우 빠르게 돌진, 적을 관통하며 지나간 모든 적에게 ${fmtNum(u.damage)} 피해${u.stunDuration ? ` + ${u.stunDuration}초 기절` : ''}${u.invincibleDuringDash ? '. 돌진하는 동안은 무적' : ''}`;
       break;
     case 'pushDash':
       damage = u.damage;
@@ -2552,6 +2563,7 @@ function describeHyper(hy) {
   if (hy.damageTakenMultiplier && hy.damageTakenMultiplier !== 1) buffs.push(`받는 피해 ${pct(hy.damageTakenMultiplier)}% 감소`);
   parts.push(`기본공격을 적중시켜 게이지를 채우고(궁극기보다 충전량 ${pct(effCharge)}% ${effCharge < 1 ? '감소' : '증가'}) 발동하면 ${hy.duration}초 동안 ${buffs.join(', ')}`);
   parts.push('발동 중에는 하이퍼 차지 게이지가 충전되지 않음');
+  if (hy.orbitCountMultiplier) parts.push(`발동 중 주변을 도는 원의 개수가 ${hy.orbitCountMultiplier}배가 되고, 원에 같은 적이 맞는 간격도 그만큼 짧아져 ${hy.orbitCountMultiplier}배 더 자주 맞음`);
   if (hy.ultimateBoomerang) parts.push('발동 중 궁극기를 쓰면 앞으로 날아갔다가 다시 돌아오며, 갈 때와 올 때 모두 적을 맞힘');
   if (hy.ultimateDashReturn) parts.push('발동 중 궁극기를 쓰면 돌진했다가 출발한 자리로 다시 돌아오며, 갈 때와 올 때 모두 피해와 기절을 줌');
   if (hy.ultimateRadiusMultiplier) parts.push(`발동 중 궁극기의 공격 범위 ${pct(hy.ultimateRadiusMultiplier)}% 증가`);
@@ -8906,7 +8918,7 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     ultimateChargePerHit: character.ultimateChargePerHit || ULTIMATE_CHARGE_PER_HIT, // 캐릭터별로 다르게 설정 가능 (예: 슈는 펠릿이 많아 더 낮게)
     ultimateCharge: 0, // 0~100 (궁극기를 여러 개 모을 수 있는 캐릭터는 0~ultMaxCharge. 100마다 궁극기 1개)
     ultMaxCharge: 100 * ((character.ultimate && character.ultimate.maxCharges) || 1), // 모을 수 있는 궁극기 개수 x 100
-    orbit: character.basic && character.basic.orbit ? { count: character.basic.orbit.count, radius: character.basic.orbit.radius, orbRadius: character.basic.orbit.orbRadius, speed: character.basic.orbit.speed, t0: Date.now(), need: character.basic.orbit.hitsToActivate || 0, hits: 0, active: !(character.basic.orbit.hitsToActivate > 0) } : null, // 몸 주위를 도는 원 (짭새). 각도 = speed x (서버시각 - t0)
+    orbit: character.basic && character.basic.orbit ? { count: character.basic.orbit.count, radius: character.basic.orbit.radius, orbRadius: character.basic.orbit.orbRadius, speed: character.basic.orbit.speed, t0: Date.now(), until: 0, need: character.basic.orbit.hitsToActivate || 0, hits: 0, active: !(character.basic.orbit.hitsToActivate > 0) } : null, // 몸 주위를 도는 원 (짭새). 각도 = speed x (서버시각 - t0)
     // 하이퍼 차지: 획득한 플레이어(+hyper 스펙이 있는 캐릭터)만 가짐. 게이지는 궁극기처럼 기본공격 적중으로 참
     hasHyper: !!(hyperOwned && character.hyper),
     hyper: hyperOwned && character.hyper ? character.hyper : null,
@@ -9467,7 +9479,7 @@ function respawnPlayer(m, respawned, invincibleMs) {
   respawned.buffyAllHitUntil = 0;
   respawned.buffyAuraSlowUntil = 0;
   respawned.buffyShotHits = {};
-  if (respawned.orbit && respawned.orbit.need > 0) { respawned.orbit.active = false; respawned.orbit.hits = 0; } // 짭새: 죽으면 원이 사라지고 기본공격을 다시 맞혀야 생김
+  if (respawned.orbit && respawned.orbit.need > 0) { respawned.orbit.active = false; respawned.orbit.hits = 0; respawned.orbit.until = 0; } // 짭새: 죽으면 원이 사라지고 기본공격을 다시 맞혀야 생김
   respawned.speedBoostUntil = 0; // 리스폰 시 가젯 효과(이동속도 증가/충전/공격력 증가)도 초기화
   respawned.gadgetGuardUntil = 0;
   respawned.teamRegenUntil = 0; // 진정의 가젯 버피 회복도 초기화
@@ -13044,6 +13056,7 @@ function registerGameplayHandlers(socket) {
       p.dashDirY = Math.sin(p.angle);
       p.dashTimeLeft = ult.duration || 0.4;
       p.dashTotal = p.dashTimeLeft; // 돌진 속도 곡선(처음 빠르고 점점 느려짐)을 계산하기 위한 전체 시간
+      if (ult.invincibleDuringDash) p.invincibleUntil = Math.max(p.invincibleUntil || 0, Date.now() + p.dashTimeLeft * 1000 + TICK_MS); // 짭새: 돌진하는 동안 무적 (끝난 뒤 한 틱 안에 풀림)
       p.dashHitIds = []; // 이번 돌진에서 이미 맞힌 대상 (관통 돌진이 같은 적을 두 번 때리지 않도록)
       // 하이퍼 차지 발동 중이면: 돌진이 끝난 뒤 출발했던 자리로 다시 돌진해서 돌아오며, 돌아오는 길에도 피해를 줌 (변기통)
       const hyperDashReturn = p.hasHyper && p.hyper && p.hyper.ultimateDashReturn && p.hyperUntil && Date.now() < p.hyperUntil;
@@ -13385,55 +13398,68 @@ function endSamjang(match, p) {
 // ===== 짭새의 패시브: 몸 주위를 도는 원 =====
 // 원 위치는 (서버시각 - t0) 로 계산하므로 클라이언트도 같은 식으로 그린다. 같은 적은 hitCooldown초에 한 번만 맞는다 (원 3개가 연달아 지나가도 한 번).
 function updateOrbits(match, now) {
+  if (!match.orbitLast) match.orbitLast = {}; // 짭새별로 '지난번에 판정한 시각' (orbit 객체에 넣으면 매 틱 클라이언트로 전송되므로 따로 보관)
   for (const pid in match.players) {
     if (match.over) return;
     const p = match.players[pid];
     const o = p.orbit;
     if (!o || !p.alive || !p.basic || !p.basic.orbit) continue;
+    const prevT = match.orbitLast[pid] !== undefined ? match.orbitLast[pid] : now - TICK_MS;
+    match.orbitLast[pid] = now;
+    if (o.active && o.until > 0 && now >= o.until) { o.active = false; o.hits = 0; o.until = 0; continue; } // 생긴 지 duration초가 지나면 원이 사라짐 (다시 기본공격을 need번 맞혀야 생김)
     if (!o.active) continue; // 기본공격을 충분히 적중시키기 전에는 원이 아직 없음
     if (p.leaping || p.airborneTimeLeft > 0) continue;
     const spec = p.basic.orbit; // 레벨에 따라 damage 가 커진 값
-    const cdMs = (spec.hitCooldown || 1) * 1000;
+    const orbMul = hyperActiveOf(p) && p.hyper.orbitCountMultiplier ? p.hyper.orbitCountMultiplier : 1; // 하이퍼 차지 발동 중 원 개수 배율
+    const cdMs = ((spec.hitCooldown || 1) * 1000) / orbMul; // 원이 N배가 되면 같은 적을 맞히는 간격도 1/N 이 되어 N배 더 자주 맞음
     if (!match.orbitHits) match.orbitHits = {};
     const hits = match.orbitHits;
-    const baseAngle = (o.speed * (now - o.t0)) / 1000;
-    for (let i = 0; i < o.count; i++) {
-      const ang = baseAngle + (Math.PI * 2 * i) / o.count;
-      const ox = p.x + Math.cos(ang) * o.radius;
-      const oy = p.y + Math.sin(ang) * o.radius;
-      for (const tid in match.players) {
-        if (match.over) return;
-        const t = match.players[tid];
-        if (tid === pid || !t.alive) continue;
-        if (!FRIENDLY_FIRE && t.team === p.team) continue;
-        if (t.leaping || t.airborneTimeLeft > 0) continue;
-        if (Math.hypot(t.x - ox, t.y - oy) >= PLAYER_RADIUS + o.orbRadius) continue;
-        const key = `${pid}:${tid}`;
-        if (now - (hits[key] || 0) < cdMs) continue;
-        hits[key] = now;
-        applyDamage(match, t, spec.damage, pid, { chargeShooter: true }); // 원에 맞아도 궁극기 충전
+    // 원은 1틱(50ms)에 약 14px 움직이고 적도 움직이므로, 틱 시각에서만 검사하면 스쳐 지나가는 적을 놓친다.
+    // 지난 틱부터 지금까지를 ORBIT_SUBSTEPS 칸으로 나눠서 각 시각의 원 위치를 모두 검사한다 (지금 위치 기준으로 이어서 검사).
+    const orbCount = Math.round(o.count * orbMul); // 하이퍼 차지 발동 중에는 원이 2배
+    const fromT = Math.max(prevT, o.t0);
+    const steps = now > fromT ? ORBIT_SUBSTEPS : 1;
+    for (let s = 1; s <= steps; s++) {
+      const tAt = steps === 1 ? now : fromT + ((now - fromT) * s) / steps;
+      const baseAngle = (o.speed * (tAt - o.t0)) / 1000;
+      for (let i = 0; i < orbCount; i++) {
+        const ang = baseAngle + (Math.PI * 2 * i) / orbCount;
+        const ox = p.x + Math.cos(ang) * o.radius;
+        const oy = p.y + Math.sin(ang) * o.radius;
+        for (const tid in match.players) {
+          if (match.over) return;
+          const t = match.players[tid];
+          if (tid === pid || !t.alive) continue;
+          if (!FRIENDLY_FIRE && t.team === p.team) continue;
+          if (t.leaping || t.airborneTimeLeft > 0) continue;
+          if (Math.hypot(t.x - ox, t.y - oy) >= PLAYER_RADIUS + o.orbRadius) continue;
+          const key = `${pid}:${tid}`;
+          if (now - (hits[key] || 0) < cdMs) continue;
+          hits[key] = now;
+          applyDamage(match, t, spec.damage, pid, { chargeShooter: true }); // 원에 맞아도 궁극기 충전
+        }
+        // 적 터렛(성스럽다 등)
+        for (const turret of match.turrets) {
+          if (!FRIENDLY_FIRE && turret.team === p.team) continue;
+          if (Math.hypot(turret.x - ox, turret.y - oy) >= turret.radius + o.orbRadius) continue;
+          const key = `${pid}:t${turret.id}`;
+          if (now - (hits[key] || 0) < cdMs) continue;
+          hits[key] = now;
+          turret.hp -= spec.damage * getDamageMultiplier(p);
+          chargeGauges(p);
+        }
+        match.turrets = match.turrets.filter((t) => t.hp > 0);
+        // 보스
+        for (const chicken of match.chickens) {
+          if (!chicken.boss || chicken.hp <= 0 || chicken.team === p.team) continue;
+          if (Math.hypot(chicken.x - ox, chicken.y - oy) >= chicken.radius + o.orbRadius) continue;
+          const key = `${pid}:c${chicken.id}`;
+          if (now - (hits[key] || 0) < cdMs) continue;
+          hits[key] = now;
+          hitChicken(match, chicken, spec.damage * getDamageMultiplier(p), p.id, { charge: true });
+        }
+        match.chickens = match.chickens.filter((c) => c.hp > 0);
       }
-      // 적 터렛(성스럽다 등)
-      for (const turret of match.turrets) {
-        if (!FRIENDLY_FIRE && turret.team === p.team) continue;
-        if (Math.hypot(turret.x - ox, turret.y - oy) >= turret.radius + o.orbRadius) continue;
-        const key = `${pid}:t${turret.id}`;
-        if (now - (hits[key] || 0) < cdMs) continue;
-        hits[key] = now;
-        turret.hp -= spec.damage * getDamageMultiplier(p);
-        chargeGauges(p);
-      }
-      match.turrets = match.turrets.filter((t) => t.hp > 0);
-      // 보스
-      for (const chicken of match.chickens) {
-        if (!chicken.boss || chicken.hp <= 0 || chicken.team === p.team) continue;
-        if (Math.hypot(chicken.x - ox, chicken.y - oy) >= chicken.radius + o.orbRadius) continue;
-        const key = `${pid}:c${chicken.id}`;
-        if (now - (hits[key] || 0) < cdMs) continue;
-        hits[key] = now;
-        hitChicken(match, chicken, spec.damage * getDamageMultiplier(p), p.id, { charge: true });
-      }
-      match.chickens = match.chickens.filter((c) => c.hp > 0);
     }
   }
 }
@@ -14179,7 +14205,7 @@ function updateMatch(match, dt, now) {
             const orbOwner = match.players[b.ownerId];
             if (orbOwner && orbOwner.alive && orbOwner.orbit && !orbOwner.orbit.active && !b.isUltimate && orbOwner.gadget !== undefined) {
               orbOwner.orbit.hits += 1;
-              if (orbOwner.orbit.hits >= orbOwner.orbit.need) { orbOwner.orbit.active = true; orbOwner.orbit.t0 = Date.now(); }
+              if (orbOwner.orbit.hits >= orbOwner.orbit.need) { orbOwner.orbit.active = true; orbOwner.orbit.t0 = Date.now(); const orbLife = (orbOwner.basic && orbOwner.basic.orbit && orbOwner.basic.orbit.duration) || 0; orbOwner.orbit.until = orbLife > 0 ? orbOwner.orbit.t0 + orbLife * 1000 : 0; } // 생긴 뒤 duration초가 지나면 사라짐
             }
           }
           if (b.hitReload > 0) { const hrShooter = match.players[b.ownerId]; if (hrShooter && hrShooter.alive && hrShooter.id !== target.id && hrShooter.team !== target.team) addReloadProgress(hrShooter, b.hitReload); } // 스타파워(구지 '속사 포격'): 적중하면 즉시 탄창 재장전
