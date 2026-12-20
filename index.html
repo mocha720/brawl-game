@@ -2109,7 +2109,7 @@ const CHARACTER_ROLES = {
   byeongitong: 'tank', uphal: 'tank', baechu: 'tank',
   bobae: 'controller', geunsuni: 'controller', chacha: 'controller',
   ekhe: 'thrower', nai: 'thrower',
-  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower', su: 'dealer', eojun: 'controller', jibangi: 'tank', majeongwon: 'tank',
+  gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower', su: 'dealer', eojun: 'controller', jibangi: 'tank', majeongwon: 'tank', haemulpajeon: 'assassin',
 };
 
 // ===== 캐릭터 정의 (선택 화면 표시용 - 실제 능력치는 서버가 검증/적용) =====
@@ -2371,6 +2371,15 @@ const CHARACTERS = [
     basic: { name: '양손 주먹', damage: 600, desc: '[탱커] 양손 주먹으로 한 번씩, 총 2번 때림 (주먹 한 번당 600 피해, 사거리 짧음). 탄창 1개로 최대 1,200 피해' },
     ultimate: { name: '대지 도약', damage: 1250, desc: '조준한 방향으로 느리게 점프, 착지 지점 주변 적에게 1,250 광역 피해. 적을 맞히면 궁극기 게이지 즉시 30% 충전' },
     gadget: { name: '돌진 띄우기', desc: '조준한 방향으로 기본공격 사거리만큼 돌진, 부딪힌 적은 500 피해 + 공중에 떠올랐다가 떨어질 때 500 피해. 적에게 적중하면 궁극기 게이지 즉시 20% 충전' },
+  },
+  {
+    id: 'haemulpajeon',
+    name: '해물파전',
+    color: '#e8a838',
+    maxHp: 7000,
+    basic: { name: '발차기', damage: 2200, desc: '[어쌔신] 바라보는 방향 전방 75도 부채꼴(사거리 110)로 발차기를 한 번 해서 2,200 피해. 발차기 사거리 끝에서 신발이 날아가 맞은 적에게 500 피해 (신발 사거리 약 250, 발차기와 신발을 모두 맞으면 최대 2,700 피해)' },
+    ultimate: { name: '연쇄 돌진', damage: 2000, desc: '조준한 방향으로 최대 약 300px를 빠르게 돌진해 처음 닿은 대상(적, 터렛·문·상자 같은 설치물 포함)에게 2,000 피해. 맞힌 대상에서 100px 안에 아직 맞히지 않은 적이나 설치물이 있으면 곧바로 그 대상에게 돌진해서 또 2,000 피해를 줌 (최대 4번 돌진, 같은 대상은 한 번만 맞힘)' },
+    gadget: { name: '회전 발차기', desc: '조준 불필요, 주변 사방으로 발을 휘둘러 반경 110px 안의 모든 적을 0.5초 동안 기절시킴 (피해는 없음) (15초마다 사용 가능)' },
   },
   {
     id: 'su',
@@ -15082,6 +15091,139 @@ function drawComedownPreview(canvasEl) {
 }
 
 // 1타: 날아가는 발 (발등 + 5개의 발가락 + 도복 바지단 + 뒤로 남는 발차기 궤적)
+// ===== 해물파전 =====
+// 신발: 발차기 끝에서 날아가는 방향으로 발끝이 향하는 운동화 (살짝 흔들리며 날아감)
+function drawShoeBullet(b) {
+  const r = b.radius;
+  const ang = Math.atan2(b.vy || 0, b.vx || 1);
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(ang);
+  const tail = ctx.createLinearGradient(-r * 4.2, 0, -r * 1.2, 0);
+  tail.addColorStop(0, 'rgba(255, 190, 110, 0)');
+  tail.addColorStop(1, 'rgba(255, 225, 170, 0.55)');
+  ctx.fillStyle = tail;
+  ctx.beginPath(); ctx.moveTo(-r * 4.2, 0); ctx.lineTo(-r * 1.2, -r * 0.75); ctx.lineTo(-r * 1.2, r * 0.75); ctx.closePath(); ctx.fill();
+  ctx.rotate(Math.sin(Date.now() / 70 + (b.id || 0)) * 0.22);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(1.5, r * 0.16);
+  ctx.strokeStyle = '#5d3a1f';
+  ctx.fillStyle = '#e8590c'; // 갑피(발등)
+  ctx.beginPath();
+  ctx.moveTo(-r * 1.3, r * 0.5);
+  ctx.lineTo(-r * 1.3, -r * 0.75);
+  ctx.quadraticCurveTo(-r * 0.3, -r * 0.95, r * 0.3, -r * 0.25);
+  ctx.quadraticCurveTo(r * 1.0, r * 0.0, r * 1.5, r * 0.15);
+  ctx.lineTo(r * 1.5, r * 0.5);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff3e0'; // 밑창
+  ctx.beginPath(); ctx.rect(-r * 1.35, r * 0.5, r * 2.9, r * 0.42); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#fff3e0'; ctx.lineWidth = Math.max(1, r * 0.12); // 끈
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-r * 0.15 + i * r * 0.32, -r * 0.3 + i * r * 0.1); ctx.lineTo(r * 0.05 + i * r * 0.32, -r * 0.05 + i * r * 0.1); ctx.stroke(); }
+  ctx.restore();
+}
+
+// 발차기: 부채꼴 범위를 옅게 깔고, 발이 호를 그리며 휘둘러지는 연출
+function drawKickFootEffect(e) {
+  const maxLife = e.maxLife || 0.25;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const half = ((e.arcDegrees || 75) * Math.PI) / 180 / 2;
+  const R = e.radius;
+  const fade = t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.4);
+  const k = Math.min(1, t / 0.65);
+  const swing = -half + 2 * half * (1 - Math.pow(1 - k, 2)); // 처음에 빠르게 휘두르고 점점 느려짐
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.rotate(e.angle);
+  ctx.globalAlpha = fade;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, -half, half); ctx.closePath();
+  ctx.fillStyle = 'rgba(255, 214, 140, 0.16)'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255, 170, 60, 0.7)'; ctx.stroke();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.82, Math.max(-half, swing - 0.9), swing); ctx.stroke();
+  const fx = Math.cos(swing) * R * 0.82, fy = Math.sin(swing) * R * 0.82;
+  ctx.translate(fx, fy);
+  ctx.rotate(swing + Math.PI / 2);
+  ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = '#5d3a1f';
+  ctx.fillStyle = '#e8590c'; // 신발
+  ctx.beginPath(); ctx.ellipse(0, 0, 9, 15, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff3e0';
+  ctx.beginPath(); ctx.ellipse(0, -6, 7, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); // 앞코
+  ctx.restore();
+}
+
+// 회전 발차기 가젯: 몸 둘레를 따라 발 4개가 빙글 돌며 퍼져나가는 기절 범위
+function drawSpinKickEffect(e) {
+  const maxLife = e.maxLife || 0.5;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const R = e.radius * (0.35 + 0.65 * (1 - Math.pow(1 - Math.min(1, t / 0.5), 2)));
+  const fade = t < 0.5 ? 1 : Math.max(0, 1 - (t - 0.5) / 0.5);
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.globalAlpha = fade * 0.9;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 214, 140, 0.18)'; ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255, 170, 60, 0.9)'; ctx.stroke();
+  const spin = t * Math.PI * 4;
+  ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = '#5d3a1f';
+  for (let i = 0; i < 4; i++) {
+    const a = spin + (i * Math.PI) / 2;
+    ctx.save();
+    ctx.translate(Math.cos(a) * R * 0.85, Math.sin(a) * R * 0.85);
+    ctx.rotate(a + Math.PI / 2);
+    ctx.fillStyle = '#e8590c';
+    ctx.beginPath(); ctx.ellipse(0, 0, 8, 14, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff3e0';
+    ctx.beginPath(); ctx.ellipse(0, -5, 6, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle = 'rgba(255, 245, 200, 1)'; ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center';
+  ctx.globalAlpha = fade;
+  ctx.fillText('💫', 0, -R - 6);
+  ctx.restore();
+}
+
+// 연쇄 돌진 궤적: 출발점에서 도착점까지 빛줄기 + 잔상
+function drawChainDashTrail(e) {
+  const maxLife = e.maxLife || 0.4;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const a = 1 - t;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.globalAlpha = a * 0.55;
+  ctx.strokeStyle = e.homing ? 'rgba(255, 120, 60, 1)' : 'rgba(255, 190, 80, 1)';
+  ctx.lineWidth = 26 * a + 4;
+  ctx.beginPath(); ctx.moveTo(e.x1, e.y1); ctx.lineTo(e.x2, e.y2); ctx.stroke();
+  ctx.globalAlpha = a * 0.95;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 1)';
+  ctx.lineWidth = 6 * a + 1;
+  ctx.beginPath(); ctx.moveTo(e.x1, e.y1); ctx.lineTo(e.x2, e.y2); ctx.stroke();
+  ctx.restore();
+}
+
+// 연쇄 돌진이 대상에 닿은 자리: 방사형 충격
+function drawChainHitEffect(e) {
+  const maxLife = e.maxLife || 0.4;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const R = (e.radius || 36) * (0.4 + 0.9 * t);
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.globalAlpha = (1 - t) * 0.95;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255, 240, 200, 1)'; ctx.lineWidth = 4 * (1 - t) + 1;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 140, 50, 1)'; ctx.lineWidth = 3;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * R * 0.45, Math.sin(a) * R * 0.45);
+    ctx.lineTo(Math.cos(a) * R * 1.05, Math.sin(a) * R * 1.05);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawFootKickBullet(b) {
   const r = b.radius;
   ctx.save();
@@ -16277,6 +16419,7 @@ function drawBulletShape(b) {
   if (b.visual === 'suBigBullet' || b.visual === 'suPierceBullet') b = { ...b, visual: 'rifleBullet' }; // 수의 궁극기/가젯 총알: 스킨이 없으면 기본 총알 모양 그대로
   if (b.visual === 'rocket' || b.visual === 'miniRocket' || b.visual === 'bigRocket') { drawRocketBullet(b); return; } // 차차: 기본공격/궁극기 로켓
   if (b.visual === 'footKick') { drawFootKickBullet(b); return; }
+  if (b.visual === 'shoe') { drawShoeBullet(b); return; } // 해물파전: 발차기 끝에서 날아가는 신발
   if (b.visual === 'fist') { drawFistBullet(b, false); return; }
   if (b.visual === 'fireFist') { drawFistBullet(b, true); return; }
   if (b.visual === 'fireTornado') { drawFireTornado(b); return; }
@@ -19104,6 +19247,12 @@ function drawEffect(e) {
       drawBananaAt(ctx, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, a + prog * 9, 16, 9, Math.max(0, 1 - prog * prog));
     }
     ctx.restore();
+  } else if (e.type === 'spinKick') {
+    drawSpinKickEffect(e); // 해물파전 가젯: 사방으로 휘두르는 발
+  } else if (e.type === 'chainDash') {
+    drawChainDashTrail(e); // 해물파전 궁극기: 돌진 궤적
+  } else if (e.type === 'chainHit') {
+    drawChainHitEffect(e); // 해물파전 궁극기: 맞은 자리 충격
   } else if (e.type === 'shockwave') {
     // 미지의 돌 가젯 '충격파': 땅이 갈라지듯 흙빛 고리가 퍼지고 먼지 조각이 튐 (밀치는 범위 = 반경). 피해는 없음
     const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.5)));
@@ -19317,6 +19466,8 @@ function drawEffect(e) {
     drawHeroSwordEffect(e);
   } else if (e.type === 'melee' && e.visual === 'cookieTree') {
     drawCookieTreeEffect(e);
+  } else if (e.type === 'melee' && e.visual === 'kickFoot') {
+    drawKickFootEffect(e); // 해물파전 기본공격: 발차기
   } else if (e.type === 'melee' && e.visual === 'haemulPajeon') {
     drawHaemulPajeonEffect(e);
   } else if (e.type === 'melee') {
@@ -21576,6 +21727,7 @@ function drawAimRangeIndicator() {
       if (me.gearRangeBonus > 0 && me.ammo >= 3) range *= 1 + me.gearRangeBonus; // 기어: 탄창이 3개일 때 사거리 증가
     } else {
       range = me.basic.range || me.basic.distance || me.basic.speed * me.basic.lifetime; // 근접 공격(찌르기 등)은 range, 투척(나이)은 distance
+      if (me.basic.shoe) range += me.basic.shoe.speed * me.basic.shoe.lifetime; // 해물파전: 발차기 사거리 + 그 끝에서 날아가는 신발의 사거리
       if (me.gearRangeBonus > 0 && me.ammo >= 3 && !me.basic.range && !me.basic.distance && me.basic.speed && me.basic.lifetime) range *= 1 + me.gearRangeBonus; // 기어: 탄창이 3개일 때 발사체 기본공격 사거리 증가
       if (me.buffyBasicRangeMult > 1 && me.basic.range) range *= me.buffyBasicRangeMult; // 버피(기본공격, 중간): 사거리 증가
       if (me.starLowHpRatio > 0 && me.hp <= me.maxHp * me.starLowHpRatio && me.basic.range) range *= me.starLowHpRangeMult; // 스타파워(변기통 '강타'): 체력이 낮을 때 사거리 증가 (서버 판정과 같게)
