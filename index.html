@@ -2369,7 +2369,7 @@ const CHARACTERS = [
     color: '#e8590c',
     maxHp: 9500,
     basic: { name: '양손 주먹', damage: 750, desc: '[탱커] 양손 주먹으로 한 번씩, 총 2번 때림 (주먹 한 번당 750 피해, 사거리 짧음). 탄창 1개로 최대 1,500 피해' },
-    ultimate: { name: '대지 도약', damage: 2000, desc: '조준한 방향으로 느리게 점프, 착지 지점 주변 적에게 2,000 광역 피해. 적을 맞히면 궁극기 게이지 즉시 30% 충전' },
+    ultimate: { name: '대지 도약', damage: 1250, desc: '조준한 방향으로 느리게 점프, 착지 지점 주변 적에게 1,250 광역 피해. 적을 맞히면 궁극기 게이지 즉시 30% 충전' },
     gadget: { name: '돌진 띄우기', desc: '조준한 방향으로 기본공격 사거리만큼 돌진, 부딪힌 적은 500 피해 + 공중에 떠올랐다가 떨어질 때 500 피해. 적에게 적중하면 궁극기 게이지 즉시 20% 충전' },
   },
   {
@@ -5049,7 +5049,9 @@ socket.on('profileUpdate', (data) => {
     const diff = ((data.trophies && data.trophies[id]) || 0) - (before[id] || 0);
     const lr = data.lastResult;
     const descEl = document.getElementById('matchResultDesc');
-    if (diff !== 0) {
+    if (lr.duelGains && lr.duelGains.length) { // 듀얼 승리: 캐릭터 3개가 각각 얻은 트로피
+      descEl.textContent += '  |  🏆 ' + lr.duelGains.map((g) => `${g.name} +${g.gain}${g.bonus > 0 ? `(연승 +${g.bonus})` : ''}`).join(', ') + ' 트로피';
+    } else if (diff !== 0) {
       descEl.textContent += `  |  🏆 ${diff > 0 ? '+' : ''}${diff} 트로피`;
       if (lr.streakBonus > 0) descEl.textContent += ` (연승 보너스 +${lr.streakBonus})`;
     }
