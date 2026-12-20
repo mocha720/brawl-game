@@ -2225,7 +2225,7 @@ const CHARACTERS = [
     name: '진우Park',
     color: '#ff5fa2',
     maxHp: 6500,
-    basic: { name: '하트 발사하기', desc: '하트를 발사해 적의 현재 체력의 30% 피해 (보호막이 있으면 보호막까지 합친 체력 기준), 맞은 적의 체력이 750 이하면 즉사, 사거리 약 500' },
+    basic: { name: '하트 발사하기', desc: '하트를 발사해 적의 현재 체력의 35% 피해 (보호막이 있으면 보호막까지 합친 체력 기준), 최소 800 피해, 사거리 약 500' },
     ultimate: { name: '소다Bang', damage: 2000, desc: '조준한 방향으로 벽을 무시하고 점프, 거리는 조준으로 100~180px 조절 (공중에서는 피격 불가), 착지 지점 주변 적에게 2,000 피해 + 220만큼 밀쳐냄' },
     gadget: { name: '소다 마시기', desc: '체력을 즉시 2,000 회복 (최대 체력까지) (15초마다 사용 가능)' },
   },
@@ -2368,7 +2368,7 @@ const CHARACTERS = [
     name: '마정원',
     color: '#e8590c',
     maxHp: 9500,
-    basic: { name: '양손 주먹', damage: 750, desc: '[탱커] 양손 주먹으로 한 번씩, 총 2번 때림 (주먹 한 번당 750 피해, 사거리 짧음). 탄창 1개로 최대 1,500 피해' },
+    basic: { name: '양손 주먹', damage: 600, desc: '[탱커] 양손 주먹으로 한 번씩, 총 2번 때림 (주먹 한 번당 600 피해, 사거리 짧음). 탄창 1개로 최대 1,200 피해' },
     ultimate: { name: '대지 도약', damage: 1250, desc: '조준한 방향으로 느리게 점프, 착지 지점 주변 적에게 1,250 광역 피해. 적을 맞히면 궁극기 게이지 즉시 30% 충전' },
     gadget: { name: '돌진 띄우기', desc: '조준한 방향으로 기본공격 사거리만큼 돌진, 부딪힌 적은 500 피해 + 공중에 떠올랐다가 떨어질 때 500 피해. 적에게 적중하면 궁극기 게이지 즉시 20% 충전' },
   },
@@ -18719,6 +18719,15 @@ function drawEffect(e) {
     const now = Date.now() / 1000;
     ctx.save();
     ctx.translate(e.x, e.y);
+    if (e.slowRadius > 0) { // 하이퍼 차지 블랙홀: 바깥쪽에 '이동속도 감소' 구역 (연한 하늘색 점선 고리)
+      const SR = e.slowRadius * (0.35 + 0.65 * appear) * (0.55 + 0.45 * fade);
+      ctx.fillStyle = `rgba(120, 190, 255, ${0.07 * k})`;
+      ctx.beginPath(); ctx.arc(0, 0, SR, 0, Math.PI * 2); ctx.fill();
+      ctx.setLineDash([4, 10]); ctx.lineDashOffset = now * 30; ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgba(150, 210, 255, ${0.6 * k})`;
+      ctx.beginPath(); ctx.arc(0, 0, SR, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
     // 범위 바닥 (가장자리는 옅고 안쪽일수록 어두운 보랏빛)
     const bg = ctx.createRadialGradient(0, 0, R * 0.1, 0, 0, R);
     bg.addColorStop(0, `rgba(8, 0, 20, ${0.85 * k})`);
