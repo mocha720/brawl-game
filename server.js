@@ -1202,7 +1202,7 @@ const CHARACTERS = {
       // 맞은 대상의 '현재 체력'의 일정 비율만큼 피해를 주는 하트 (보호막이 있으면 보호막 + 체력을 합친 값의 비율).
       // 고정 피해(damage)가 없으므로 레벨 강화의 공격력 배율은 이 비율에는 적용되지 않는다 (체력 강화만 적용).
       currentHpRatio: 0.35,  // 기존 0.3(30%)에서 버프 (적 현재 체력+보호막의 35%)
-      executeBelowHp: 750,  // 맞은 적의 현재 체력이 이 값 이하이면 보호막과 상관없이 즉사 (무적/점프 중인 대상은 기존처럼 피해를 받지 않음)
+      minDamage: 800,       // 최소 피해 (1레벨 기준, 레벨이 오르면 공격력 배율 적용): 비율 피해가 이 값보다 작으면 이 값만큼 피해 (기존에는 체력 750 이하인 적을 즉사시켰음)
       speed: 500,           // 중거리: 속도 x 수명 = 사거리 약 500px
       radius: 11,
       lifetime: 1.0,
@@ -1395,6 +1395,7 @@ const CHARACTERS = {
       lifetime: 2.2,         // 초 (사거리 약 572)
       wave: { amplitude: 24, length: 130 }, // 직선이 아니라 구불구불한 궤도: 좌우로 amplitude(px)만큼 흔들리며, 한 번 구불거리는 데 length(px)만큼 나아감
       closeRange: { distance: 150, damageMultiplier: 0.5 }, // 발사 지점에서 이 거리(px) 안에서 적중하면 피해가 damageMultiplier배로 줄어듦 (멀리서 맞히면 그대로)
+      ammoRegenSeconds: 2.5, // [밸런스] 재장전 시간: 탄창 1개당 2.5초 (기본 1.8초보다 느림)
       visual: 'thorn',
     },
     ultimate: {
@@ -1414,6 +1415,17 @@ const CHARACTERS = {
       name: '순간이동',
       type: 'teleport',      // 조준한 방향으로 distance(px)만큼 즉시 순간이동 (벽을 넘어감)
       distance: 260,
+    },
+    hyper: {
+      name: '하이퍼 차지',
+      duration: 10,             // 지속 시간(초)
+      chargeMultiplier: 0.45,   // 게이지 충전량 배율 (0.45 = 궁극기 충전량의 45%, 거기에 전체 보너스 +15%가 곱해짐). 발동 중에는 충전되지 않음
+      speedMultiplier: 1.1,     // 이동속도 배율 (1.1 = 10% 증가)
+      damageMultiplier: 1.1,    // 공격력 배율 (1.1 = 10% 강화)
+      damageTakenMultiplier: 0.95, // 받는 피해 배율 (0.95 = 5% 감소)
+      blackholeRadiusMultiplier: 1.5,      // 발동 중 궁극기(중력 덩어리) 블랙홀 범위 배율 (1.5 = 50% 증가, 반경 135 -> 202)
+      blackholeSlowMultiplier: 0.8,        // 발동 중 블랙홀 주변 적의 이동속도 배율 (0.8 = 20% 감소)
+      blackholeSlowRadiusMultiplier: 1.5,  // 느려지는 '주변'의 반경 = 블랙홀 반경의 이 배수 (블랙홀 안쪽의 적은 끌려가 움직일 수 없으므로, 바깥쪽 고리 구간이 실제로 느려짐)
     },
   },
   jjapsae: {
@@ -2075,7 +2087,7 @@ const CHARACTERS = {
       name: '양손 주먹',
       type: 'multiStab',     // 모카의 찌르기와 같은 방식: 한 번 누르면 stabCount번 연달아 판정 (왼주먹 -> 오른주먹)
       fist: true,            // 설명 문구에서 '주먹'으로 표시
-      damage: 750,           // 주먹 1번당 피해 (1레벨 기준) -> 탄창 1개(= 공격 1번)로 2번 때려서 1500
+      damage: 600,           // 주먹 1번당 피해 (1레벨 기준) -> 탄창 1개(= 공격 1번)로 2번 때려서 1200
       stabCount: 2,          // 양손 1번씩
       stabInterval: 0.257,   // 주먹 사이 간격(초) - 펀치 속도 30% 느리게 (기존 0.18초 -> 0.18 / 0.7)
       angleDegrees: 80,      // 부채꼴 각도
@@ -2201,7 +2213,7 @@ function describeBasic(b) {
     if (b.delay > 0) parts.push(`공격 버튼을 누르고 ${b.delay}초 뒤에 발동 (기다리는 동안 이동 가능, 공격 방향은 누른 순간으로 고정)`);
   } else if (b.currentHpRatio > 0) {
     // 진우Park의 하트: 고정 피해가 아니라 대상의 현재 체력 비율로 피해를 줌
-    parts.push(`하트를 발사해 적의 현재 체력의 ${Math.round(b.currentHpRatio * 100)}% 피해 (보호막이 있으면 보호막까지 합친 체력 기준)${b.executeBelowHp > 0 ? `, 맞은 적의 체력이 ${fmtNum(b.executeBelowHp)} 이하면 즉사` : ''}`);
+    parts.push(`하트를 발사해 적의 현재 체력의 ${Math.round(b.currentHpRatio * 100)}% 피해 (보호막이 있으면 보호막까지 합친 체력 기준)${b.executeBelowHp > 0 ? `, 맞은 적의 체력이 ${fmtNum(b.executeBelowHp)} 이하면 즉사` : ''}${b.minDamage > 0 ? `, 최소 ${fmtNum(b.minDamage)} 피해` : ''}`);
     const r = rangeOf(b);
     if (r) parts.push(`사거리 약 ${r}`);
   } else if (b.poolOnImpact) {
@@ -2552,6 +2564,8 @@ function describeHyper(hy) {
   if (hy.basicChargeRateMultiplier) parts.push(`발동 중 기본공격 충전 속도 ${pct(hy.basicChargeRateMultiplier)}% 증가`);
   if (hy.chargingDamageTakenMultiplier) parts.push(`발동 중 기본공격을 충전하는 동안 받는 피해 ${100 - Math.round(hy.chargingDamageTakenMultiplier * 100)}% 추가 감소`);
   if (hy.ultimateLandRadiusMultiplier) parts.push(`발동 중 궁극기 착지 피해 범위 ${pct(hy.ultimateLandRadiusMultiplier)}% 증가`);
+  if (hy.blackholeRadiusMultiplier) parts.push(`발동 중 궁극기(중력 덩어리) 블랙홀 범위 ${pct(hy.blackholeRadiusMultiplier)}% 증가`);
+  if (hy.blackholeSlowMultiplier) parts.push(`발동 중 만든 블랙홀 주변(블랙홀 반경의 ${hy.blackholeSlowRadiusMultiplier || 1.5}배 안)의 적은 이동속도가 ${100 - Math.round(hy.blackholeSlowMultiplier * 100)}% 느려짐`);
   if (hy.ultimateDistanceMultiplier) parts.push(`발동 중 궁극기 점프 거리 ${pct(hy.ultimateDistanceMultiplier)}% 증가`);
   if (hy.dashDistanceMultiplier) parts.push(`발동 중 기본공격(돌진) 거리 ${pct(hy.dashDistanceMultiplier)}% 증가`);
   if (hy.basicCenterAngleMultiplier) parts.push(`발동 중 기본공격 크리티컬(정면 큰 피해) 범위 ${pct(hy.basicCenterAngleMultiplier)}% 증가`);
@@ -3822,7 +3836,7 @@ const ANNOUNCEMENTS = [
     title: '🥊 새 캐릭터 「마정원」 추가!',
     items: [
       '이동속도가 빠른 탱커예요. 체력 9500 (1레벨 기준).',
-      '기본공격 「양손 주먹」: 양손 주먹으로 한 번씩 때려요. 주먹 한 번당 750 피해, 탄창 1개로 최대 1500 피해를 줄 수 있어요.',
+      '기본공격 「양손 주먹」: 양손 주먹으로 한 번씩 때려요. 주먹 한 번당 600 피해, 탄창 1개로 최대 1200 피해를 줄 수 있어요.',
       '가젯 「돌진 띄우기」: 기본공격 사거리만큼 앞으로 돌진해요. 부딪힌 적은 500 피해를 받고 공중에 떠올랐다가, 땅에 떨어질 때 500 피해를 한 번 더 받아요.',
       '궁극기 「대지 도약」: 느린 속도로 점프해서 날아가 착지 지점 주변 적에게 1250 광역 피해를 줘요.',
     ],
@@ -9090,7 +9104,7 @@ function bulletDamageFor(b, target) {
   if (target.isGate && b.currentHpRatio > 0) return JINWOOPARK_GATE_DAMAGE;
   // 처형: 현재 체력이 기준 이하면 보호막까지 뚫고 확실히 죽을 만큼의 피해를 줌
   if (b.executeBelowHp > 0 && (target.hp || 0) <= b.executeBelowHp) return (target.hp || 0) + (target.shieldHp || 0) + 1;
-  if (b.currentHpRatio > 0) return Math.max(1, Math.round(((target.hp || 0) + (target.shieldHp || 0)) * b.currentHpRatio));
+  if (b.currentHpRatio > 0) return Math.max(1, b.minHitDamage || 0, Math.round(((target.hp || 0) + (target.shieldHp || 0)) * b.currentHpRatio)); // 최소 피해 적용 (진우Park)
   if (b.closeRange && Math.hypot(b.x - b.originX, b.y - b.originY) < b.closeRange.distance) return b.damage * b.closeRange.damageMultiplier; // 가까운 거리 피해 감소
   if (b.distScale) { // 거리 비례 피해 (구지): 날아간 거리 / 사거리 비율만큼 최소 -> 최대 피해로 커짐
     const ratio = Math.max(0, Math.min(1, Math.hypot(b.x - b.originX, b.y - b.originY) / b.distScale.range));
@@ -9721,7 +9735,7 @@ function spawnLob(match, p, spec, sentDistance) {
     explodeChargesUlt: !spec.blackHole && !spec.teleportLob, // 기본공격이므로 적중 시 궁극기 게이지 충전 (블랙홀 구체/배추는 폭발 피해 없음)
     teleportBlast, // 버피(하이퍼차지, 배추): 순간이동 지점 폭발 { damage, radius } (없으면 null)
     teleportOwner: !!spec.teleportLob, // 배추의 궁극기: 착지하면 폭발 대신 던진 사람이 그 자리로 순간이동
-    blackHole: spec.blackHole ? { radius: spec.explodeRadius, duration: spec.duration, pullSpeed: spec.bulletPullSpeed } : null, // 근수니의 중력 덩어리: 착지하면 폭발 대신 블랙홀 생성
+    blackHole: spec.blackHole ? { radius: spec.explodeRadius, duration: spec.duration, pullSpeed: spec.bulletPullSpeed, slowMultiplier: spec.bhSlowMultiplier || 0, slowRadiusMultiplier: spec.bhSlowRadiusMultiplier || 0 } : null, // 근수니의 중력 덩어리: 착지하면 폭발 대신 블랙홀 생성
     selfKnockback: spec.selfKnockback || 0, // 폭발 범위 안의 던진 본인을 밀쳐내는 거리(px)
     // 엑헤의 계란: 착지하면 폭발 대신 깨져서 직접 피해 + 흰자 웅덩이 (eggSplat)
     eggSplat: !!spec.eggSplat,
@@ -10028,6 +10042,7 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
       damage: pelletDamage,
       closeRange: spec.closeRange || null, // 가까운 거리에서 맞으면 피해 감소 (근수니의 가시)
       distScale: spec.distanceScaling ? { min: spec.minDamage, max: spec.maxDamage, range: Math.max(1, spec.speed * bulletLife * gearProjSpeed) } : null, // 거리 비례 피해 (구지): range = 이 총알의 실제 사거리
+      minHitDamage: spec.currentHpRatio > 0 ? (spec.minDamage || 0) : 0, // 비율 피해(진우Park의 하트)의 최소 피해
       executeBelowHp: spec.executeBelowHp || 0, // 0보다 크면 맞은 대상의 현재 체력이 이 값 이하일 때 즉사 (진우Park의 하트)
       currentHpRatio: spec.currentHpRatio > 0 && !isUltimate && !isGadgetShot && p.hasHyper && p.hyper && p.hyper.basicCurrentHpRatio && p.hyperUntil && Date.now() < p.hyperUntil ? p.hyper.basicCurrentHpRatio : (spec.currentHpRatio || 0), // 0보다 크면 고정 피해 대신 대상 현재 체력(+보호막)의 비율만큼 피해 (진우Park의 하트). 하이퍼 차지 발동 중에는 하이퍼의 비율(40%)을 씀
       radius: spec.radius * hyperUltRadius * buffyBasicRadius * hyperProjRadius * hyperShotRadius, // 하이퍼 차지 발동 중 궁극기(시스템)는 크기가 커짐 / 버피(기본공격)는 기본공격 투사체가 커짐
@@ -10134,7 +10149,7 @@ function createBlackHole(match, b) {
   const y = Math.max(0, Math.min(ARENA_HEIGHT, b.targetY));
   const spot = findFreeSpotNear(match.walls, x, y, cfg.radius); // 중심이 벽 안이면 빨려 들어간 적이 벽에 끼지 않게 가까운 빈 자리로
   effectIdCounter += 1;
-  match.effects.push({ id: effectIdCounter, type: 'blackHole', x, y, radius: cfg.radius, ownerId: b.ownerId, life: cfg.duration, maxLife: cfg.duration });
+  match.effects.push({ id: effectIdCounter, type: 'blackHole', x, y, radius: cfg.radius, slowRadius: cfg.slowMultiplier > 0 && cfg.slowMultiplier < 1 ? cfg.radius * (cfg.slowRadiusMultiplier || 1.5) : 0, ownerId: b.ownerId, life: cfg.duration, maxLife: cfg.duration });
   match.blackHoles.push({
     x, y, pullX: spot.x, pullY: spot.y,
     radius: cfg.radius,
@@ -10142,6 +10157,8 @@ function createBlackHole(match, b) {
     ownerId: b.ownerId,
     life: cfg.duration,
     pullSpeed: cfg.pullSpeed,
+    slowMult: cfg.slowMultiplier > 0 && cfg.slowMultiplier < 1 ? cfg.slowMultiplier : 1, // 하이퍼 차지로 만든 블랙홀: 주변 적의 이동속도 배율
+    slowRadius: cfg.radius * (cfg.slowRadiusMultiplier || 1.5),
     inside: new Set(), // 지금 범위 안에 있는 적 id (범위를 벗어나면 풀려나고, 다시 들어오면 또 끌려감)
   });
 }
@@ -13112,7 +13129,8 @@ function registerGameplayHandlers(socket) {
       spawnBomb(match, p, ult);
     } else if (ult.type === 'blackhole') {
       // 근수니의 중력 덩어리: 조준한 거리(클라이언트가 보낸 distance, 서버가 범위 제한)로 거대한 구체를 벽을 무시하고 던짐. 착지하면 블랙홀 생성
-      spawnLob(match, p, { ...ult, explodeRadius: ult.landRadius, blackHole: true }, data && data.distance);
+      const bhHyper = p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil ? p.hyper : null; // 하이퍼 차지 발동 중이면 블랙홀이 커지고 주변 적이 느려짐
+      spawnLob(match, p, { ...ult, explodeRadius: ult.landRadius * ((bhHyper && bhHyper.blackholeRadiusMultiplier) || 1), blackHole: true, bhSlowMultiplier: bhHyper ? bhHyper.blackholeSlowMultiplier : 0, bhSlowRadiusMultiplier: bhHyper ? bhHyper.blackholeSlowRadiusMultiplier : 0 }, data && data.distance);
     } else if (ult.type === 'teleportLob') {
       // 배추의 순간이동: 조준한 거리(서버가 범위 제한)로 배추를 느리게 던짐. 착지하면 던진 사람이 그 위치로 순간이동 (updateMatch 의 lob 착지 처리)
       spawnLob(match, p, { ...ult, explodeRadius: PLAYER_RADIUS + 6, teleportLob: true }, data && data.distance); // explodeRadius 는 폭발이 아니라 화면의 착지 지점 표시 크기
@@ -14359,6 +14377,16 @@ function updateMatch(match, dt, now) {
       if (Math.hypot(target.x - pool.x, target.y - pool.y) < PLAYER_RADIUS + pool.radius) {
         target.speedMultiplier = Math.min(target.speedMultiplier, pool.slowMultiplier);
       }
+    }
+  }
+
+  // 근수니 하이퍼 차지: 블랙홀 주변(블랙홀 반경의 slowRadius 배수 안)에 있는 적은 이동속도가 느려짐 (아군은 영향 없음)
+  for (const h of match.blackHoles || []) {
+    if (!(h.slowMult < 1) || !(h.life > 0)) continue;
+    for (const pid in match.players) {
+      const target = match.players[pid];
+      if (!target.alive || target.team === h.team) continue;
+      if (Math.hypot(target.x - h.x, target.y - h.y) < h.slowRadius) target.speedMultiplier = Math.min(target.speedMultiplier, h.slowMult);
     }
   }
 
