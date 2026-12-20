@@ -71,6 +71,7 @@ const HYPER_CHARGE_BONUS = 1.15; // 모든 캐릭터의 하이퍼 차지 게이�
 const RESPAWN_DELAY = 3000;     // ms
 const TICK_RATE = 20;           // 초당 서버 틱 수
 const TICK_MS = 1000 / TICK_RATE;
+const ORBIT_STICKY_MS = 800;  // 짭새의 원: 원에 닿은 뒤 이 시간(ms) 안에는 원 사이 빈틈에 있어도 계속 닿은 것으로 봄 (원 3개가 지나가는 간격 약 580ms보다 길게)
 const ORBIT_SUBSTEPS = 3;       // 짭새의 도는 원: 한 틱을 이 횟수로 쪼개서 판정 (스쳐 지나가는 적을 놓치지 않게)
 // 돌진 이동 거리: 돌진은 틱 단위로 계산되는 속도 곡선(v0*(1.636*남은비율+0.182))이라 실제 이동 거리가 speed*duration 이 아니라 speed*(duration + 0.818*틱 간격)이 된다.
 // (예: 860px/초, 0.15초 -> 164px.) 설명 문구와 클라이언트 조준 거리 표시가 실제 이동 거리와 맞도록 이 값을 쓴다.
@@ -2134,6 +2135,44 @@ const CHARACTERS = {
       launchDuration: 1.0,   // 적이 공중에 떠 있는 시간(초). 이 동안은 조작 불가 + 피격/총알 무시
     },
   },
+  // 해물파전: 어쌔신. 발차기(근접) + 사거리 끝에서 날아가는 신발 / 연쇄 돌진 궁극기 / 회전 발차기(기절) 가젯
+  haemulpajeon: {
+    id: 'haemulpajeon',
+    name: '해물파전',
+    moveSpeedTier: 'normal', // 이동속도: 보통
+    maxHp: 7000, // 1레벨 기준 체력
+    basic: {
+      name: '발차기',
+      type: 'kickShoe',      // 발차기(근접 부채꼴)를 한 번 하고, 발차기 사거리 끝에서 신발이 발사됨
+      damage: 2200,          // 발차기 피해 (1레벨 기준)
+      range: 110,            // 발차기 사거리(px)
+      angleDegrees: 75,      // 발차기 부채꼴 각도
+      hitAssist: true,
+      hitPadding: 8,
+      effectLife: 0.25,
+      ammoRegenSeconds: AMMO_REGEN_SECONDS,
+      visual: 'kickFoot',
+      // 신발: 발차기 사거리 끝(spawnOffset = 위 range 와 같게 유지)에서 같은 방향으로 날아감
+      shoe: { name: '신발', damage: 500, speed: 560, radius: 11, lifetime: 0.45, spawnOffset: 110, visual: 'shoe' },
+    },
+    ultimate: {
+      name: '연쇄 돌진',
+      type: 'chainDash',     // 앞으로 돌진해 처음 닿은 대상에게 피해 -> 100px 안에 또 대상이 있으면 곧바로 그 대상에게 돌진 (최대 maxDashes번)
+      damage: 2000,          // 돌진 1번이 닿을 때마다 주는 피해 (1레벨 기준)
+      range: 300,            // 첫 돌진 최대 거리(px). 아무것도 안 닿으면 여기서 끝남
+      speed: 1500,           // 첫 돌진 속도(px/초)
+      chainSpeed: 2200,      // 연쇄 돌진 속도(px/초)
+      chainRange: 100,       // 맞힌 자리에서 이 거리(px) 안에 아직 안 맞힌 적/설치물이 있으면 연쇄
+      maxDashes: 4,          // 최대 돌진(적중) 횟수 (처음 돌진 포함)
+    },
+    gadget: {
+      name: '회전 발차기',
+      type: 'spinStun',      // 조준 불필요, 즉시 주변 사방으로 발을 휘둘러 범위 안의 적을 기절시킴 (피해 없음)
+      instant: true,
+      stunRadius: 110,       // 기절 범위(반경, px)
+      stunDuration: 0.5,     // 기절 시간(초)
+    },
+  },
 };
 
 // ===== 캐릭터 설명(캐릭터 선택 화면용) 자동 생성 =====
@@ -2143,7 +2182,7 @@ const fmtNum = (n) => Number(n).toLocaleString('en-US');
 const fmtMult = (n) => String(Math.round(n * 100) / 100);
 const rangeOf = (spec) => (spec.spray ? spec.range : spec.speed && spec.lifetime ? Math.round(spec.speed * spec.lifetime) : 0);
 
-const gadgetRangeFor = (g) => (g.pushRadius || 150) * 0.9; // 밀치기 가젯을 AI가 쓸 거리
+const gadgetRangeFor = (g) => (g.pushRadius || g.stunRadius || 150) * 0.9; // 밀치기 가젯을 AI가 쓸 거리
 function describeBasic(b) {
   if (b.type === 'vent') {
     const r = b.roll;
@@ -2208,6 +2247,9 @@ function describeBasic(b) {
   } else if (b.type === 'multiStab') {
     damage = b.damage;
     parts.push(`양손으로 ${b.stabCount}번 빠르게 찌름 (한 번당 ${fmtNum(b.damage)} 피해, 전방 ${b.angleDegrees}도, 사거리 ${b.range}로 짧음)`);
+  } else if (b.type === 'kickShoe') {
+    damage = b.damage;
+    parts.push(`[어쌔신] 바라보는 방향 전방 ${b.angleDegrees}도 부채꼴(사거리 ${b.range})로 발차기를 한 번 해서 ${fmtNum(b.damage)} 피해. 발차기 사거리 끝에서 ${b.shoe.name}이 날아가 맞은 적에게 ${fmtNum(b.shoe.damage)} 피해 (신발 사거리 약 ${rangeOf(b.shoe)}, 발차기와 신발을 모두 맞으면 최대 ${fmtNum(b.damage + b.shoe.damage)} 피해)`);
   } else if (b.type === 'quake') {
     damage = b.damage;
     parts.push(`망치를 내려쳐 조준 방향 전방 ${b.angleDegrees}도 부채꼴(사거리 ${b.range})에 지진을 일으켜 ${fmtNum(b.damage)} 피해 + ${b.stunDuration}초 기절${b.windup ? ` (체력이 가득 차면 공격 후 ${b.windup}초 뒤에 발동, 체력이 적을수록 비례해서 더 빨리 발동(최소 ${b.windupMin || 0}초), 그동안 이동 불가 + 공격 방향 고정)` : ''}`);
@@ -2302,6 +2344,9 @@ function describeUltimate(u) {
       break;
     case 'dash':
       desc = `바라보는 방향으로 약 ${fmtNum(Math.round(u.speed * u.duration))}px를 매우 빠르게 돌진, 적을 관통하며 지나간 모든 적에게 ${fmtNum(u.damage)} 피해${u.stunDuration ? ` + ${u.stunDuration}초 기절` : ''}${u.invincibleDuringDash ? '. 돌진하는 동안은 무적' : ''}`;
+      break;
+    case 'chainDash':
+      desc = `조준한 방향으로 최대 약 ${fmtNum(u.range)}px를 빠르게 돌진해 처음 닿은 대상(적, 터렛·문·상자 같은 설치물 포함)에게 ${fmtNum(u.damage)} 피해. 맞힌 자리에서 ${u.chainRange}px 안에 아직 맞히지 않은 적이나 설치물이 있으면 곧바로 그 대상에게 돌진해서 또 ${fmtNum(u.damage)} 피해를 줌 (최대 ${u.maxDashes}번 돌진, 같은 대상은 한 번만 맞힘)`;
       break;
     case 'pushDash':
       damage = u.damage;
@@ -2420,6 +2465,9 @@ function describeGadget(g) {
       break;
     case 'teamSpeedBoost':
       desc = `조준 불필요, 뿔피리를 불어 ${g.duration}초 동안 자신을 포함한 모든 아군의 이동속도가 ${Math.round((g.speedMultiplier - 1) * 100)}% 빨라짐`;
+      break;
+    case 'spinStun':
+      desc = `조준 불필요, 주변 사방으로 발을 휘둘러 반경 ${g.stunRadius}px 안의 모든 적을 ${g.stunDuration}초 동안 기절시킴 (피해는 없음)`;
       break;
     case 'launchDash':
       desc = `조준한 방향으로 기본공격 사거리만큼(약 ${fmtNum(Math.round(g.speed * g.duration))}px) 순식간에 돌진. 돌진하다 부딪힌 적은 ${fmtNum(g.damage)} 피해를 받고 ${g.launchDuration}초 동안 공중에 떠올랐다가(조작 불가, 피격 불가) 땅에 떨어질 때 ${fmtNum(g.landDamage)} 피해를 받음${g.hitUltCharge ? `. 적에게 적중하면 궁극기 게이지가 즉시 ${g.hitUltCharge}% 충전됨` : ''}`;
@@ -3061,7 +3109,7 @@ const CHARACTER_TITLE_NAMES = {
   yeoddongi: '손가락에 묻어', bobae: '엄...', ekhe: '달걀노른자', gwari: '쌈장', mocha: '골드커피',
   uphal: 'UP', jinwoopark: 'sodaPOP', system: '올백!', ddongpari: '탱커', nai: '인공지능',
   geunsuni: '여자', jjapsae: '경찰', dol: '알파메일', chacha: '이서서서', guji: '국밥',
-  baechu: '63빌딩', jinjeong: 'calm down', jungan: '찢어', minmulgogi: '성대결절', danghwang: '스럽네', syu: '초인', maxim: '펑!', su: '쌍권총', eojun: '마스크 필수', jibangi: '굴러간다', majeongwon: '철권',
+  baechu: '63빌딩', jinjeong: 'calm down', jungan: '찢어', minmulgogi: '성대결절', danghwang: '스럽네', syu: '초인', maxim: '펑!', su: '쌍권총', eojun: '마스크 필수', jibangi: '굴러간다', majeongwon: '철권', haemulpajeon: '바삭바삭',
 };
 const TROPHY_TITLE_LIST = [];
 for (const charId of Object.keys(CHARACTER_TITLE_NAMES)) {
@@ -3294,6 +3342,7 @@ const CHARACTER_PRICES = {
   eojun: 300,
   jibangi: 300,
   majeongwon: 300,
+  haemulpajeon: 300,
 };
 CHARACTER_PRICES[DEFAULT_CHARACTER_ID] = 0; // 기본 캐릭터는 항상 무료 (사용 가능한 캐릭터가 하나도 없는 상황 방지)
 function priceOf(id) {
@@ -3841,6 +3890,18 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-20-haemulpajeon',
+    date: '2026-12-20',
+    tag: 'new',
+    title: '🦶 새 캐릭터 「해물파전」 추가!',
+    items: [
+      '이동속도가 보통인 어쌔신이에요. 체력 7000 (1레벨 기준) / 🪙 300 코인으로 잠금해제할 수 있어요.',
+      '기본공격 「발차기」: 가까운 적에게 발차기를 한 번 해서 2200 피해를 줘요. 발차기 사거리 끝에서 신발이 날아가 맞은 적에게 500 피해를 한 번 더 줘요.',
+      '가젯 「회전 발차기」: 주변 사방으로 발을 휘둘러 가까이 있는 모든 적을 0.5초 동안 기절시켜요.',
+      '궁극기 「연쇄 돌진」: 앞으로 빠르게 돌진해 닿은 대상에게 2000 피해! 100px 안에 또 다른 적이나 설치물(터렛·문·상자 등)이 있으면 곧바로 그쪽으로 돌진해 계속 피해를 줘요. 최대 4번까지 이어져요.',
+    ],
+  },
   {
     id: '2026-12-20-majeongwon',
     date: '2026-12-20',
@@ -10032,8 +10093,13 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
     const sideOffset = handSide * (spec.handOffset || 0); // 조준 방향의 수직으로 손만큼 이동
     // 양손 총알이 모여서 나가게: 손이 있는 쪽의 반대(조준선 쪽)로 살짝 꺾어서 발사 (수). convergeDist 가 없으면 평행하게 나감
     const convergeAngle = handSide && spec.handOffset && spec.convergeDist ? -handSide * Math.atan2(spec.handOffset, spec.convergeDist) : 0;
-    const spawnX = p.x + Math.cos(angle) * (PLAYER_RADIUS + 5) - Math.sin(angle) * sideOffset;
-    const spawnY = p.y + Math.sin(angle) * (PLAYER_RADIUS + 5) + Math.cos(angle) * sideOffset;
+    const spawnDist = spec.spawnOffset != null ? spec.spawnOffset : PLAYER_RADIUS + 5; // spawnOffset: 몸 중심에서 발사 시작 위치까지의 거리 (해물파전의 신발은 발차기 사거리 끝)
+    let spawnX = p.x + Math.cos(angle) * spawnDist - Math.sin(angle) * sideOffset;
+    let spawnY = p.y + Math.sin(angle) * spawnDist + Math.cos(angle) * sideOffset;
+    if (spec.spawnOffset != null) { // 맵 밖에서 시작하지 않게
+      spawnX = Math.max(0, Math.min(ARENA_WIDTH, spawnX));
+      spawnY = Math.max(0, Math.min(ARENA_HEIGHT, spawnY));
+    }
     match.bullets.push({
       id: bulletIdCounter,
       x: spawnX,
@@ -12501,6 +12567,10 @@ function registerGameplayHandlers(socket) {
         if (i === 0) stab();
         else setTimeout(stab, i * stabSpec.stabInterval * 1000);
       }
+    } else if (p.basic.type === 'kickShoe') {
+      // 해물파전: 발차기(근접 부채꼴) 한 번 + 같은 방향으로 발차기 사거리 끝에서 신발 발사
+      performMeleeAttack(match, p, p.basic, false);
+      if (!match.over && p.alive && p.basic.shoe) spawnProjectiles(match, p, p.basic.shoe, false);
     } else if (p.basic.type === 'dash') {
       // 꽈리의 돌진 박치기: 실제 이동/충돌 판정은 updateMatch의 돌진 처리가 수행
       p.dashing = true;
@@ -12780,6 +12850,21 @@ function registerGameplayHandlers(socket) {
       if (pushedCount > 0 && p.buffyPushSpeedMult > 1) p.buffyPushSpeedUntil = now + (p.buffyPushSpeedSec || 0.5) * 1000; // 버피(가젯, 엑헤): 적을 1명 이상 밀쳐냈으면 잠깐 이동속도 증가
       effectIdCounter += 1;
       match.effects.push({ id: effectIdCounter, type: gadget.type === 'shockwave' ? 'shockwave' : 'shieldPush', visual: skinVisual(p, 'shockwave'), ownerId: p.id, x: p.x, y: p.y, radius: gadget.pushRadius, life: 0.5, maxLife: 0.5 }); // 퍼져나가는 파동 연출
+    } else if (gadget.type === 'spinStun') {
+      // 해물파전의 가젯 '회전 발차기': 주변 사방으로 발을 휘둘러 범위 안의 적을 stunDuration초 동안 기절시킴 (피해 없음)
+      const spinNow = Date.now();
+      const spinRadius = gadget.stunRadius || 110;
+      for (const pid in match.players) {
+        if (pid === p.id) continue;
+        const target = match.players[pid];
+        if (!target.alive || target.leaping || target.airborneTimeLeft > 0) continue; // 점프/공중 상태인 대상은 영향 없음
+        if (!FRIENDLY_FIRE && target.team === p.team) continue; // 아군은 기절시키지 않음
+        if (target.invincibleUntil && spinNow < target.invincibleUntil) continue; // 무적이면 기절하지 않음
+        if (Math.hypot(target.x - p.x, target.y - p.y) >= PLAYER_RADIUS + spinRadius) continue;
+        target.stunnedUntil = Math.max(target.stunnedUntil || 0, spinNow + (gadget.stunDuration || 0.5) * 1000);
+      }
+      effectIdCounter += 1;
+      match.effects.push({ id: effectIdCounter, type: 'spinKick', ownerId: p.id, x: p.x, y: p.y, radius: spinRadius, life: 0.5, maxLife: 0.5 }); // 사방으로 휘두르는 발 연출
     } else if (gadget.type === 'maximBlast') {
       castMaximBlast(match, p, gadget);
     } else if (gadget.type === 'reflect') {
@@ -13068,6 +13153,35 @@ function registerGameplayHandlers(socket) {
         effectIdCounter += 1;
         match.effects.push({ id: effectIdCounter, type: 'policeDash', ownerId: p.id, x: p.x, y: p.y, angle: p.angle, dist: Math.round(dashDistance(ult.speed, ult.duration)), life: 1.0, maxLife: 1.0 });
       }
+    } else if (ult.type === 'chainDash') {
+      // 해물파전의 연쇄 돌진: 실제 이동/충돌/연쇄 판정은 updateMatch 의 돌진 처리(updateChainDash)가 한다
+      p.dashing = true;
+      p.dashHarmless = false;
+      p.dashCharge = false;
+      p.dashSpeed = ult.speed || 0;
+      p.dashDirX = Math.cos(p.angle);
+      p.dashDirY = Math.sin(p.angle);
+      p.dashTimeLeft = (ult.range || 300) / (ult.speed || 1500);
+      p.dashTotal = p.dashTimeLeft;
+      p.dashHitIds = [];
+      p.dashReturn = null;
+      p.dashReturning = false;
+      p.dashReturnTarget = null;
+      // 주의: 이 객체는 클라이언트로 전송되므로 다른 플레이어/설치물 객체를 넣지 않고 id(문자열/숫자)만 보관한다 (순환 참조 방지)
+      p.chainDash = {
+        mode: 'free',                  // 'free'(조준 방향 직선) / 'homing'(다음 대상에게 돌진)
+        dirX: p.dashDirX, dirY: p.dashDirY,
+        speed: ult.speed || 1500,
+        chainSpeed: ult.chainSpeed || ult.speed || 1500,
+        travelLeft: ult.range || 300,  // 첫 돌진에서 더 갈 수 있는 거리(px)
+        chainRange: ult.chainRange || 100,
+        left: ult.maxDashes || 4,      // 앞으로 더 맞힐 수 있는 횟수
+        damage: ult.damage,
+        hitKeys: [],                   // 이번 궁극기에서 이미 맞힌 대상 (같은 대상은 한 번만)
+        targetKind: null, targetId: null,
+        segX: p.x, segY: p.y,          // 이번 돌진 구간의 시작 위치 (궤적 연출용)
+        elapsed: 0,
+      };
     } else if (ult.type === 'pushDash') {
       // 미지의 돌의 바위 돌진: 바라보는 방향으로 돌진. 실제 이동/충돌/밀기는 updateMatch 의 돌진 처리(updatePushDash)가 한다
       p.dashing = true;
@@ -13247,6 +13361,122 @@ function cannotBePushed(t) {
   return !t.alive || t.leaping || t.airborneTimeLeft > 0 || (t.invincibleUntil && Date.now() < t.invincibleUntil);
 }
 
+// ===== 해물파전의 궁극기 '연쇄 돌진' =====
+// 1) 조준한 방향으로 직선 돌진(최대 range px). 처음 닿은 대상(적 / 터렛·문·상자 같은 설치물 / 닭·폭탄 소환물)에게 피해를 주고 멈춘다.
+// 2) 방금 맞힌 대상에서 chainRange(100px) 안에 아직 맞히지 않은 대상이 있으면 가장 가까운 대상에게 곧바로 돌진해서 또 피해를 준다.
+// 3) 이를 최대 maxDashes번 반복한다. 같은 대상은 한 번만 맞는다. 아무것도 안 닿거나 벽에 막히면 그 자리에서 끝난다.
+function chainDashTargets(match, p, hitKeys) {
+  const list = [];
+  for (const tid in match.players) {
+    const t = match.players[tid];
+    if (tid === p.id || !t.alive) continue;
+    if (!FRIENDLY_FIRE && t.team === p.team) continue;
+    if (t.leaping || t.airborneTimeLeft > 0) continue; // 공중에 있는 대상은 지나쳐도 맞지 않음
+    const key = `p${tid}`;
+    if (hitKeys.includes(key)) continue;
+    list.push({ key, kind: 'player', id: tid, obj: t, radius: PLAYER_RADIUS });
+  }
+  for (const turret of match.turrets) { // 터렛, 문지기 모드의 문, 쏘우다운 상자
+    if (turret.hp <= 0) continue;
+    if (!FRIENDLY_FIRE && turret.team === p.team) continue;
+    const key = `t${turret.id}`;
+    if (hitKeys.includes(key)) continue;
+    list.push({ key, kind: 'turret', id: turret.id, obj: turret, radius: turret.radius });
+  }
+  for (const chicken of match.chickens) { // 닭, 추격 폭탄 같은 소환물
+    if (chicken.hp <= 0 || chicken.team === p.team) continue;
+    const key = `c${chicken.id}`;
+    if (hitKeys.includes(key)) continue;
+    list.push({ key, kind: 'chicken', id: chicken.id, obj: chicken, radius: chicken.radius });
+  }
+  return list;
+}
+
+function findChainTarget(match, kind, id) {
+  if (kind === 'player') { const t = match.players[id]; return t && t.alive ? t : null; }
+  if (kind === 'turret') return match.turrets.find((t) => t.id === id && t.hp > 0) || null;
+  if (kind === 'chicken') return match.chickens.find((c) => c.id === id && c.hp > 0) || null;
+  return null;
+}
+
+function chainDashStrike(match, p, hit) {
+  const dmg = p.chainDash.damage;
+  if (hit.kind === 'player') {
+    applyDamage(match, hit.obj, dmg, p.id, { chargeShooter: false });
+  } else if (hit.kind === 'turret') {
+    hit.obj.hp -= dmg * getDamageMultiplier(p) * (p.nonCharDamageMult || 1);
+    match.turrets = match.turrets.filter((t) => t.hp > 0);
+  } else {
+    hitChicken(match, hit.obj, dmg * getDamageMultiplier(p) * (p.nonCharDamageMult || 1), p.id, { charge: false });
+    match.chickens = match.chickens.filter((c) => c.hp > 0);
+  }
+  effectIdCounter += 1;
+  match.effects.push({ id: effectIdCounter, type: 'chainHit', ownerId: p.id, x: hit.obj.x, y: hit.obj.y, radius: Math.max(30, hit.radius * 1.6), life: 0.4, maxLife: 0.4 }); // 맞은 자리 충격 연출
+}
+
+function updateChainDash(match, p, dt, now) {
+  const cd = p.chainDash;
+  cd.elapsed += dt;
+  const pushTrail = () => { // 이번 구간의 돌진 궤적 연출
+    if (Math.hypot(p.x - cd.segX, p.y - cd.segY) < 6) return;
+    effectIdCounter += 1;
+    match.effects.push({ id: effectIdCounter, type: 'chainDash', ownerId: p.id, x: p.x, y: p.y, x1: cd.segX, y1: cd.segY, x2: p.x, y2: p.y, homing: cd.mode === 'homing', life: 0.4, maxLife: 0.4 });
+  };
+  const finish = () => { pushTrail(); p.dashing = false; p.chainDash = null; p.dashHitIds = []; };
+  if (cd.elapsed > 3) { finish(); return; } // 안전장치: 무한 돌진 방지
+
+  let timeLeft = dt;
+  let guard = 0;
+  while (timeLeft > 0 && p.dashing && guard++ < 300) {
+    if (match.over || !p.alive) { finish(); return; }
+    const homing = cd.mode === 'homing';
+    const speed = homing ? cd.chainSpeed : cd.speed;
+    let dirX = cd.dirX, dirY = cd.dirY;
+    if (homing) { // 다음 대상의 현재 위치를 향해 돌진
+      const tg = findChainTarget(match, cd.targetKind, cd.targetId);
+      if (!tg) { finish(); return; }
+      const dx = tg.x - p.x, dy = tg.y - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      dirX = dx / d; dirY = dy / d;
+    }
+    // 한 틱 이동량이 크므로 5px 이하의 작은 걸음으로 나눠 이동하며 매번 충돌을 판정 (대상을 건너뛰거나 벽을 통과하지 않게)
+    const step = Math.min(5, speed * timeLeft);
+    timeLeft -= step / speed;
+    const nx = Math.max(PLAYER_RADIUS, Math.min(ARENA_WIDTH - PLAYER_RADIUS, p.x + dirX * step));
+    const ny = Math.max(PLAYER_RADIUS, Math.min(ARENA_HEIGHT - PLAYER_RADIUS, p.y + dirY * step));
+    const dashWalls = wallsFor(match, p);
+    let blocked = false;
+    if (!collidesWithWalls(dashWalls, nx, p.y, PLAYER_RADIUS)) p.x = nx; else blocked = true;
+    if (!collidesWithWalls(dashWalls, p.x, ny, PLAYER_RADIUS)) p.y = ny; else blocked = true;
+    if (!homing) cd.travelLeft -= step;
+
+    const hit = chainDashTargets(match, p, cd.hitKeys).find((t) => Math.hypot(t.obj.x - p.x, t.obj.y - p.y) < t.radius + PLAYER_RADIUS);
+    if (hit) {
+      cd.hitKeys.push(hit.key);
+      cd.left -= 1;
+      chainDashStrike(match, p, hit);
+      if (match.over || !p.alive || cd.left <= 0) { finish(); return; }
+      // 방금 맞힌 대상에서 chainRange 안에 아직 안 맞힌 대상이 있으면 가장 가까운 대상으로 연쇄 (벽에 가려진 대상, 은신/무적 상태인 적은 제외)
+      let next = null, nextDist = Infinity;
+      for (const c of chainDashTargets(match, p, cd.hitKeys)) {
+        if (c.kind === 'player' && (c.obj.invisible || (c.obj.invincibleUntil && now < c.obj.invincibleUntil))) continue;
+        const d = Math.hypot(c.obj.x - hit.obj.x, c.obj.y - hit.obj.y); // 방금 맞힌 대상의 중심에서 다음 대상의 중심까지의 거리
+        if (d > cd.chainRange || d >= nextDist) continue;
+        if (!aiLineClear(match, p.x, p.y, c.obj.x, c.obj.y)) continue;
+        next = c; nextDist = d;
+      }
+      if (!next) { finish(); return; }
+      pushTrail();
+      cd.segX = p.x; cd.segY = p.y;
+      cd.mode = 'homing';
+      cd.targetKind = next.kind;
+      cd.targetId = next.id;
+      continue;
+    }
+    if (blocked || (!homing && cd.travelLeft <= 0)) { finish(); return; } // 벽에 닿았거나, 첫 돌진 거리를 다 갔는데 아무것도 못 맞힘
+  }
+}
+
 function updatePushDash(match, p, dt, now) {
   const pd = p.pushDash;
   if (!p.alive) { endPushDash(match, p); return; }
@@ -13414,6 +13644,8 @@ function updateOrbits(match, now) {
     const cdMs = ((spec.hitCooldown || 1) * 1000) / orbMul; // 원이 N배가 되면 같은 적을 맞히는 간격도 1/N 이 되어 N배 더 자주 맞음
     if (!match.orbitHits) match.orbitHits = {};
     const hits = match.orbitHits;
+    if (!match.orbitTouch) match.orbitTouch = {};
+    const touch = match.orbitTouch;
     // 원은 1틱(50ms)에 약 14px 움직이고 적도 움직이므로, 틱 시각에서만 검사하면 스쳐 지나가는 적을 놓친다.
     // 지난 틱부터 지금까지를 ORBIT_SUBSTEPS 칸으로 나눠서 각 시각의 원 위치를 모두 검사한다 (지금 위치 기준으로 이어서 검사).
     const orbCount = Math.round(o.count * orbMul); // 하이퍼 차지 발동 중에는 원이 2배
@@ -13434,6 +13666,7 @@ function updateOrbits(match, now) {
           if (t.leaping || t.airborneTimeLeft > 0) continue;
           if (Math.hypot(t.x - ox, t.y - oy) >= PLAYER_RADIUS + o.orbRadius) continue;
           const key = `${pid}:${tid}`;
+          touch[key] = now; // 원에 실제로 닿은 시각 (원 사이 빈틈에서도 피해가 끊기지 않게 아래에서 사용)
           if (now - (hits[key] || 0) < cdMs) continue;
           hits[key] = now;
           applyDamage(match, t, spec.damage, pid, { chargeShooter: true }); // 원에 맞아도 궁극기 충전
@@ -13460,6 +13693,19 @@ function updateOrbits(match, now) {
         }
         match.chickens = match.chickens.filter((c) => c.hp > 0);
       }
+    }
+    // 원 사이의 빈틈: 원이 도는 고리 안에 계속 머무는 적은, 방금(ORBIT_STICKY_MS 안에) 원에 닿았다면 계속 닿은 것으로 봄 -> 쿨타임마다 끊기지 않고 계속 피해
+    for (const tid in match.players) {
+      if (match.over) return;
+      const t = match.players[tid];
+      if (tid === pid || !t.alive) continue;
+      if (!FRIENDLY_FIRE && t.team === p.team) continue;
+      if (t.leaping || t.airborneTimeLeft > 0) continue;
+      const key = `${pid}:${tid}`;
+      if (now - (touch[key] || 0) >= ORBIT_STICKY_MS || now - (hits[key] || 0) < cdMs) continue;
+      if (Math.abs(Math.hypot(t.x - p.x, t.y - p.y) - o.radius) >= PLAYER_RADIUS + o.orbRadius) continue; // 고리에서 벗어났으면 해당 없음
+      hits[key] = now;
+      applyDamage(match, t, spec.damage, pid, { chargeShooter: true });
     }
   }
 }
@@ -13647,9 +13893,10 @@ function updateMatch(match, dt, now) {
   for (const pid in match.players) {
     if (match.over) break;
     const p = match.players[pid];
-    if (!p.dashing) { if (p.pushDash) p.pushDash = null; if (p.dashLaunch) p.dashLaunch = null; continue; } // 다른 효과로 돌진이 끊긴 미지의 돌: 밀기 상태 정리 (밀려가던 적은 기절이 곧 풀림)
+    if (!p.dashing) { if (p.pushDash) p.pushDash = null; if (p.dashLaunch) p.dashLaunch = null; if (p.chainDash) p.chainDash = null; continue; } // 다른 효과로 돌진이 끊긴 미지의 돌: 밀기 상태 정리 (밀려가던 적은 기절이 곧 풀림)
     if (p.pushDash) { updatePushDash(match, p, dt, now); continue; } // 미지의 돌의 바위 돌진은 별도 처리
-    if (!p.alive) { p.dashing = false; p.dashReturn = null; p.dashReturning = false; continue; }
+    if (!p.alive) { p.dashing = false; p.dashReturn = null; p.dashReturning = false; p.chainDash = null; continue; }
+    if (p.chainDash) { updateChainDash(match, p, dt, now); continue; } // 해물파전의 연쇄 돌진은 별도 처리
 
     const ult = p.ultimate;
     // 자연스러운 돌진: 일정한 속도로 갑자기 멈추지 않고, 처음엔 빠르다가 점점 느려지며 멈춘다(ease-out).
@@ -15617,7 +15864,7 @@ function runAiBot(match, botId, ai, dt, now) {
     else if (ult.type === 'leap' || ult.type === 'blackhole' || ult.type === 'fireLob' || ult.type === 'teleportLob') {
       use = !!target && dist <= ult.distance * 0.95 && dist >= Math.min(ult.distance, ult.minDistance || 0);
       arg = { distance: dist };
-    } else if (ult.type === 'dash' || ult.type === 'burst' || ult.type === 'pushDash') use = !!target && dist < ur * (mode === 'chase' ? 1.0 : 0.9) && (losClear || !!ult.pierceWalls);
+    } else if (ult.type === 'dash' || ult.type === 'burst' || ult.type === 'pushDash' || ult.type === 'chainDash') use = !!target && dist < ur * (mode === 'chase' ? 1.0 : 0.9) && (losClear || !!ult.pierceWalls);
     else use = !!target && dist < Math.min(ur, 350) && (losClear || !!ult.pierceWalls);
     const finisher = !!target && enR !== null && enR < 0.4; // 적이 거의 죽었으면 마무리로 바로 사용
     if (use && Math.random() < (finisher ? 1 : ai.profile.ultChance) * ai.profile.abilityChance) h.ultimate(arg);
@@ -15660,7 +15907,7 @@ function runAiBot(match, botId, ai, dt, now) {
     } else if (g.type === 'powerCharge') use = (mode === 'fight' || mode === 'chase') && !!target && dist < 400;
     else if (g.type === 'teleport') use = escaping && !!target && dist < 350; // 위험할 때 탈출용
     else if (g.type === 'maximBlast') use = !!target && dist < g.pushRadius * 0.9 && mode !== 'hide'; // 맥심: 적이 폭발 범위 안일 때
-    else if (g.type === 'shieldPush' || g.type === 'shockwave') use = !!target && dist < gadgetRangeFor(g) && mode !== 'hide'; // 적이 파동 범위 안에 있을 때만 사용
+    else if (g.type === 'shieldPush' || g.type === 'shockwave' || g.type === 'spinStun') use = !!target && dist < gadgetRangeFor(g) && mode !== 'hide'; // 적이 파동 범위 안에 있을 때만 사용
     else if (g.type === 'reflect') {
       // 적의 투사체가 자신 쪽으로 날아오고 있으면 사용
       use = match.bullets.some((b) => !b.lob && b.team !== p.team && Math.hypot(b.x - p.x, b.y - p.y) < 400 && (b.vx * (p.x - b.x) + b.vy * (p.y - b.y)) > 0);
