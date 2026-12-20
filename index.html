@@ -12114,18 +12114,23 @@ function drawSamjangForm(p) {
 function drawOrbitOrbs(p) {
   const o = p.orbit;
   if (!o || typeof p.x !== 'number') return;
-  const base = (o.speed * (sNow() - o.t0)) / 1000;
+  // 몸은 보간 시각(interpClock = 서버 시각보다 조금 과거)에 맞춰 그려지므로, 원도 같은 시각으로 계산해야 눈에 보이는 위치와 서버 판정이 맞는다
+  const orbT = interpClock !== null ? interpClock : sNow() - INTERP_DELAY_MS;
+  const base = (o.speed * (orbT - o.t0)) / 1000;
+  const orbCount = Math.round(o.count * (p.hyperLeft > 0 && p.hyper && p.hyper.orbitCountMultiplier ? p.hyper.orbitCountMultiplier : 1)); // 하이퍼 차지 발동 중에는 원이 2배 (서버와 같게)
+  const orbBlink = o.active !== false && o.until > 0 && o.until - sNow() < 2000 && Math.floor(Date.now() / 140) % 2 === 0; // 사라지기 2초 전부터 깜빡임
+  const orbIdle = !!(p.leaping || p.airborneTimeLeft > 0); // 점프/공중에 있는 동안은 서버가 원 판정을 쉬므로 흐리게 보여줌
   ctx.save();
   if (p.invisible) ctx.globalAlpha = 0.45;
   const orbFull = o.active !== false;
   if (orbFull) { ctx.beginPath(); ctx.arc(p.x, p.y, o.radius, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(120, 170, 255, 0.18)'; ctx.stroke(); } // 아직 기본공격을 충분히 맞히지 못했으면(active=false) 맞힌 횟수만큼 작고 흐린 원만 미리 보여줌
-  for (let i = 0; i < o.count; i++) {
+  for (let i = 0; i < orbCount; i++) {
     if (!orbFull && i >= (o.hits || 0)) continue;
-    const a = base + (Math.PI * 2 * i) / o.count;
+    const a = base + (Math.PI * 2 * i) / orbCount;
     const x = p.x + Math.cos(a) * o.radius;
     const y = p.y + Math.sin(a) * o.radius;
     const orbR = orbFull ? o.orbRadius : o.orbRadius * 0.5;
-    ctx.globalAlpha = (p.invisible ? 0.45 : 1) * (orbFull ? 1 : 0.55);
+    ctx.globalAlpha = (p.invisible ? 0.45 : 1) * (orbFull ? 1 : 0.55) * (orbIdle ? 0.35 : 1) * (orbBlink ? 0.4 : 1);
     const siren = p.skin === 'jjapsae_police' ? ((Math.floor(Date.now() / 220) + i) % 2 === 0 ? 'red' : 'blue') : null; // 경찰 스킨: 원이 빨강/파랑으로 번갈아 번쩍이는 사이렌
     const g = ctx.createRadialGradient(x, y, 1, x, y, orbR * 1.8);
     g.addColorStop(0, siren === 'red' ? 'rgba(255, 120, 130, 0.65)' : 'rgba(160, 200, 255, 0.55)');
