@@ -71,7 +71,6 @@ const HYPER_CHARGE_BONUS = 1.15; // 모든 캐릭터의 하이퍼 차지 게이�
 const RESPAWN_DELAY = 3000;     // ms
 const TICK_RATE = 20;           // 초당 서버 틱 수
 const TICK_MS = 1000 / TICK_RATE;
-const ORBIT_STICKY_MS = 800;  // 짭새의 원: 원에 닿은 뒤 이 시간(ms) 안에는 원 사이 빈틈에 있어도 계속 닿은 것으로 봄 (원 3개가 지나가는 간격 약 580ms보다 길게)
 const ORBIT_SUBSTEPS = 3;       // 짭새의 도는 원: 한 틱을 이 횟수로 쪼개서 판정 (스쳐 지나가는 적을 놓치지 않게)
 // 돌진 이동 거리: 돌진은 틱 단위로 계산되는 속도 곡선(v0*(1.636*남은비율+0.182))이라 실제 이동 거리가 speed*duration 이 아니라 speed*(duration + 0.818*틱 간격)이 된다.
 // (예: 860px/초, 0.15초 -> 164px.) 설명 문구와 클라이언트 조준 거리 표시가 실제 이동 거리와 맞도록 이 값을 쓴다.
@@ -1444,7 +1443,7 @@ const CHARACTERS = {
       lifetime: 0.5,         // 초 (사거리 = 500 x 0.5 = 250)
       ammoRegenSeconds: 2.4, // [밸런스] 재장전 시간: 탄창 1개당 2.4초 (기본 1.8초보다 느림)
       visual: 'thorn',
-      // 패시브: 몸 주위를 도는 원. 원에 닿은 적은 damage 피해 (같은 적은 hitCooldown초에 한 번만 맞음). 공격력 배율은 damage 에 자동 적용
+      // 패시브: 몸 주위를 도는 원. 원에 닿은 적은 damage 피해 (닿는 순간 즉시 피해, hitCooldown 은 더 이상 쓰지 않음). 공격력 배율은 damage 에 자동 적용
       orbit: { count: 3, radius: 78, orbRadius: 13, speed: 3.6, damage: 1500, hitCooldown: 1.0, hitsToActivate: 3, duration: 10 }, // duration: 원이 생긴 뒤 이 시간(초)이 지나면 사라짐 (다시 hitsToActivate 번 맞혀야 생김) // hitsToActivate: 처음에는 원이 없고, 기본공격(가시)을 이 횟수만큼 적중시켜야 원이 생김 (죽으면 사라지고 다시 맞혀야 함). radius: 몸 중심에서 원까지 거리(px), orbRadius: 원 크기(px), speed: 회전 속도(라디안/초)
     },
     ultimate: {
@@ -2311,7 +2310,7 @@ function describeBasic(b) {
     parts.push(`재장전 속도 ${Math.round((AMMO_REGEN_SECONDS / b.ammoRegenSeconds - 1) * 100)}% 빠름`);
   }
   if (b.noReloadWhileAttacking) parts.push('공격하는 동안에는 재장전이 멈춤');
-  if (b.orbit) parts.push(`${b.orbit.hitsToActivate > 0 ? `기본공격을 ${b.orbit.hitsToActivate}번 적중시키면 몸 주위에 원 ${b.orbit.count}개가 생겨서 계속 돌게 됨 (죽으면 사라지고 다시 ${b.orbit.hitsToActivate}번 맞혀야 함)` : `몸 주위에 원 ${b.orbit.count}개가 계속 돌고 있음`}. ${b.orbit.duration > 0 ? `원은 생긴 뒤 ${b.orbit.duration}초가 지나면 사라짐. ` : ''}원에 닿은 적은 ${fmtNum(b.orbit.damage)} 피해 (같은 적은 ${b.orbit.hitCooldown}초에 한 번만 맞음). 원에 맞춰도 궁극기가 충전됨`);
+  if (b.orbit) parts.push(`${b.orbit.hitsToActivate > 0 ? `기본공격을 ${b.orbit.hitsToActivate}번 적중시키면 몸 주위에 원 ${b.orbit.count}개가 생겨서 계속 돌게 됨 (죽으면 사라지고 다시 ${b.orbit.hitsToActivate}번 맞혀야 함)` : `몸 주위에 원 ${b.orbit.count}개가 계속 돌고 있음`}. ${b.orbit.duration > 0 ? `원은 생긴 뒤 ${b.orbit.duration}초가 지나면 사라짐. ` : ''}원에 닿은 적은 ${fmtNum(b.orbit.damage)} 피해 (원에 닿는 순간 즉시 피해, 원마다 따로 적용). 원에 맞춰도 궁극기가 충전됨`);
   return { name: b.name, damage, desc: parts.join(', ') };
 }
 
@@ -4503,7 +4502,7 @@ const ANNOUNCEMENTS = [
     items: [
       '새 캐릭터 짭새가 등장했어요! 체력 6,000(1레벨 기준) / 🪙 300 코인으로 잠금해제할 수 있어요.',
       '기본공격 [가시 발사]: 멋진 가시를 날려요. 사거리 250, 1,500 피해!',
-      '짭새 주변에는 원 3개가 계속 돌고 있어요. 원에 닿은 적은 1,500 피해를 받아요. (같은 적은 1초에 한 번만 맞아요)',
+      '짭새 주변에는 원 3개가 계속 돌고 있어요. 원에 닿은 적은 1,500 피해를 받아요. (원에 닿는 순간 즉시 피해를 받아요)',
       '궁극기 [질주]: 조준한 방향으로 300px를 빠르게 돌진해요. 돌진하다 적에게 닿으면 2,000 피해! 궁극기는 사용하기 전에도 충전이 멈추지 않고 최대 3개까지 모아둘 수 있어요.',
       '도는 원에 맞춰도 궁극기가 충전되고, 짭새의 궁극기 충전 속도는 2배예요!',
       '가젯 [은신]: 2초 동안 적에게 보이지 않아요.',
@@ -13626,7 +13625,7 @@ function endSamjang(match, p) {
 
 // ===== 매치별 물리 처리 (한 틱 분량) =====
 // ===== 짭새의 패시브: 몸 주위를 도는 원 =====
-// 원 위치는 (서버시각 - t0) 로 계산하므로 클라이언트도 같은 식으로 그린다. 같은 적은 hitCooldown초에 한 번만 맞는다 (원 3개가 연달아 지나가도 한 번).
+// 원 위치는 (서버시각 - t0) 로 계산하므로 클라이언트도 같은 식으로 그린다. 원이 대상에 닿는 순간 쿨타임 없이 즉시 피해 (원마다 따로, 닿은 채로 겹쳐 있는 동안은 중복 피해 없음).
 function updateOrbits(match, now) {
   if (!match.orbitLast) match.orbitLast = {}; // 짭새별로 '지난번에 판정한 시각' (orbit 객체에 넣으면 매 틱 클라이언트로 전송되므로 따로 보관)
   for (const pid in match.players) {
@@ -13641,11 +13640,10 @@ function updateOrbits(match, now) {
     if (p.leaping || p.airborneTimeLeft > 0) continue;
     const spec = p.basic.orbit; // 레벨에 따라 damage 가 커진 값
     const orbMul = hyperActiveOf(p) && p.hyper.orbitCountMultiplier ? p.hyper.orbitCountMultiplier : 1; // 하이퍼 차지 발동 중 원 개수 배율
-    const cdMs = ((spec.hitCooldown || 1) * 1000) / orbMul; // 원이 N배가 되면 같은 적을 맞히는 간격도 1/N 이 되어 N배 더 자주 맞음
-    if (!match.orbitHits) match.orbitHits = {};
-    const hits = match.orbitHits;
-    if (!match.orbitTouch) match.orbitTouch = {};
-    const touch = match.orbitTouch;
+    if (!match.orbitContact) match.orbitContact = {};
+    const contact = match.orbitContact;
+    // 원 하나가 대상에 '닿는 순간' 쿨타임 없이 즉시 피해 (닿은 채로 계속 겹쳐 있는 동안 매 틱 중복으로 때리지는 않고, 떨어졌다가 다시 닿으면 또 즉시 피해)
+    const freshContact = (key) => { const fresh = now - (contact[key] || 0) > TICK_MS * 1.5; contact[key] = now; return fresh; };
     // 원은 1틱(50ms)에 약 14px 움직이고 적도 움직이므로, 틱 시각에서만 검사하면 스쳐 지나가는 적을 놓친다.
     // 지난 틱부터 지금까지를 ORBIT_SUBSTEPS 칸으로 나눠서 각 시각의 원 위치를 모두 검사한다 (지금 위치 기준으로 이어서 검사).
     const orbCount = Math.round(o.count * orbMul); // 하이퍼 차지 발동 중에는 원이 2배
@@ -13665,19 +13663,14 @@ function updateOrbits(match, now) {
           if (!FRIENDLY_FIRE && t.team === p.team) continue;
           if (t.leaping || t.airborneTimeLeft > 0) continue;
           if (Math.hypot(t.x - ox, t.y - oy) >= PLAYER_RADIUS + o.orbRadius) continue;
-          const key = `${pid}:${tid}`;
-          touch[key] = now; // 원에 실제로 닿은 시각 (원 사이 빈틈에서도 피해가 끊기지 않게 아래에서 사용)
-          if (now - (hits[key] || 0) < cdMs) continue;
-          hits[key] = now;
+          if (!freshContact(`${pid}:${tid}:${i}`)) continue;
           applyDamage(match, t, spec.damage, pid, { chargeShooter: true }); // 원에 맞아도 궁극기 충전
         }
         // 적 터렛(성스럽다 등)
         for (const turret of match.turrets) {
           if (!FRIENDLY_FIRE && turret.team === p.team) continue;
           if (Math.hypot(turret.x - ox, turret.y - oy) >= turret.radius + o.orbRadius) continue;
-          const key = `${pid}:t${turret.id}`;
-          if (now - (hits[key] || 0) < cdMs) continue;
-          hits[key] = now;
+          if (!freshContact(`${pid}:t${turret.id}:${i}`)) continue;
           turret.hp -= spec.damage * getDamageMultiplier(p);
           chargeGauges(p);
         }
@@ -13686,26 +13679,11 @@ function updateOrbits(match, now) {
         for (const chicken of match.chickens) {
           if (!chicken.boss || chicken.hp <= 0 || chicken.team === p.team) continue;
           if (Math.hypot(chicken.x - ox, chicken.y - oy) >= chicken.radius + o.orbRadius) continue;
-          const key = `${pid}:c${chicken.id}`;
-          if (now - (hits[key] || 0) < cdMs) continue;
-          hits[key] = now;
+          if (!freshContact(`${pid}:c${chicken.id}:${i}`)) continue;
           hitChicken(match, chicken, spec.damage * getDamageMultiplier(p), p.id, { charge: true });
         }
         match.chickens = match.chickens.filter((c) => c.hp > 0);
       }
-    }
-    // 원 사이의 빈틈: 원이 도는 고리 안에 계속 머무는 적은, 방금(ORBIT_STICKY_MS 안에) 원에 닿았다면 계속 닿은 것으로 봄 -> 쿨타임마다 끊기지 않고 계속 피해
-    for (const tid in match.players) {
-      if (match.over) return;
-      const t = match.players[tid];
-      if (tid === pid || !t.alive) continue;
-      if (!FRIENDLY_FIRE && t.team === p.team) continue;
-      if (t.leaping || t.airborneTimeLeft > 0) continue;
-      const key = `${pid}:${tid}`;
-      if (now - (touch[key] || 0) >= ORBIT_STICKY_MS || now - (hits[key] || 0) < cdMs) continue;
-      if (Math.abs(Math.hypot(t.x - p.x, t.y - p.y) - o.radius) >= PLAYER_RADIUS + o.orbRadius) continue; // 고리에서 벗어났으면 해당 없음
-      hits[key] = now;
-      applyDamage(match, t, spec.damage, pid, { chargeShooter: true });
     }
   }
 }
