@@ -2108,7 +2108,7 @@ const CHARACTER_ROLES = {
   wonhyo: 'support', jinjeong: 'support',
   byeongitong: 'tank', uphal: 'tank', baechu: 'tank',
   bobae: 'controller', geunsuni: 'controller', chacha: 'controller',
-  ekhe: 'thrower', nai: 'thrower',
+  ekhe: 'thrower', nai: 'thrower', dalgyalgwisin: 'dealer',
   gwari: 'assassin', jungan: 'assassin', mocha: 'assassin', system: 'assassin', jjapsae: 'assassin', dol: 'assassin', minmulgogi: 'assassin', danghwang: 'controller', maxim: 'thrower', su: 'dealer', eojun: 'controller', jibangi: 'tank', majeongwon: 'tank', haemulpajeon: 'assassin',
 };
 
@@ -2341,9 +2341,18 @@ const CHARACTERS = [
     name: '당황',
     color: '#ff9fc6',
     maxHp: 5000,
-    basic: { name: '당 투척', damage: 2000, desc: '[컨트롤러] "당"으로 시작해요 (체력 5000). 바라보는 방향으로 덩어리를 던져 2000 피해를 줘요. 내 몸이 "황"일 때는 사거리 300에 600 피해 총알을 3연사해요 (체력 5000).' },
+    basic: { name: '당 투척', damage: 1600, desc: '[컨트롤러] "당"으로 시작해요 (체력 5000). 바라보는 방향으로 덩어리를 던져 1600 피해를 줘요. 내 몸이 "황"일 때는 사거리 300에 480 피해 총알을 3연사해요 (체력 5000).' },
     ultimate: { name: '짝꿍 소환', desc: '조준 불필요, AI가 조종하는 짝꿍을 불러 같이 싸워요. 내가 당이면 황이, 황이면 당이 나와요. 이미 짝꿍이 있으면 쓸 수 없어요. 짝꿍이 쓰러지는 건 사망이 아니지만, 내가 쓰러지면 짝꿍이 살아 있어도 사망이에요.' },
     gadget: { name: '육체 교환', desc: '조준 불필요, 즉시 나와 짝꿍의 위치와 몸이 바뀌어서 이제 반대쪽으로 플레이해요. 사용하면 당과 황 모두 체력 1500 회복 (당과 황이 둘 다 있을 때만 사용 가능, 15초마다 사용 가능)' },
+  },
+  {
+    id: 'dalgyalgwisin',
+    name: '달걀귀신',
+    color: '#f5f0e1',
+    maxHp: 7000,
+    basic: { name: '일직선 난사', damage: 350, desc: '[대미지 딜러] 바라보는 방향으로 일직선으로 총알 10발을 연달아 난사해요 (발당 350 피해, 사거리 약 450). 난사 중에는 재장전할 수 없어요. 이동속도가 매우 느려요 (보통보다 25% 느림).' },
+    ultimate: { name: '토템 설치', desc: '조준 불필요, 체력 4,000의 토템을 설치해요. 토템 반경 300px 안의 자신을 포함한 아군은 공격력이 25% 강해져요. 내 토템은 1개만 유지돼요.' },
+    gadget: { name: '토템 이동', desc: '즉시 내 토템의 위치로 순간이동해요. 설치된 토템이 없으면 쓸 수 없어요.' },
   },
   {
     id: 'maxim',
@@ -2358,8 +2367,8 @@ const CHARACTERS = [
     id: 'jibangi',
     name: '지방이',
     color: '#f4a6b8',
-    maxHp: 10000,
-    basic: { name: '열 배출', damage: 1500, desc: '[탱커] 패시브 구르기: 같은 방향으로 계속 달리면 점점 빨라지고, 몸으로 부딪히면 속도에 따라 500~2,000 피해를 줘요. 구르기는 탄창을 쓰지 않아요. 기본공격(열 배출)은 탄창 1개로 주변 반경 140px의 적에게 광역 1,500 피해 + 잠깐 이동속도 증가.' },
+    maxHp: 8000,
+    basic: { name: '열 배출', damage: 1500, desc: '[탱커] 패시브 구르기: 같은 방향으로 계속 달리면 점점 빨라지고, 몸으로 부딪히면 속도에 따라 500~1,300 피해를 줘요. 구르기는 탄창을 쓰지 않아요. 기본공격(열 배출)은 탄창 1개로 주변 반경 140px의 적에게 광역 1,500 피해 + 잠깐 이동속도 증가.' },
     ultimate: { name: '오버드라이브', desc: '조준 불필요, 5초 동안 받는 피해 30% 감소 + 더 빠른 가속' },
     gadget: { name: '오일 교환', desc: '조준 불필요, 즉시 피해 3,000을 막아주는 보호막' },
   },
@@ -12308,6 +12317,7 @@ function drawPlayer(p, isMe) {
   if (p.characterId === 'dol' && !skinLook) drawStoneBody(R3, isMe); // 미지의 돌: 바위 몸통
   if (p.characterId === 'maxim' && !skinLook) drawMaximBody(R3, p); // 맥심: 고글 + 머리 위 불붙은 심지
   if (p.characterId === 'su' && !skinLook) drawSuGuns(R3, p); // 수: 양손의 권총
+  if (p.characterId === 'dalgyalgwisin' && !skinLook) drawEggGhostBody(R3, p); // 달걀귀신: 달걀 몸 + 귀신 얼굴
   if (p.characterId === 'majeongwon' && !skinLook) drawMajeongwonBody(R3, p); // 마정원: 머리띠 + 표정
   if (p.characterId === 'jibangi' && !skinLook) drawJibangiBody(R3, p); // 지방이: 굴러가는 타이어 무늬 + 표정 + 열 배출 연기
   if (p.characterId === 'eojun' && !skinLook) { ctx.save(); ctx.translate(0, PLAYER_RADIUS * 0.2); drawFaceMaskShape(PLAYER_RADIUS * 0.55); ctx.restore(); } // 어준 마스크: 얼굴의 마스크
@@ -13288,6 +13298,22 @@ function drawSuGuns(R, p) {
 
 // 지방이: 타이어처럼 도는 줄무늬(속도가 빠를수록 빨리 돎) + 눈/입 (빠르면 이를 악문 표정) + 열 배출/오버드라이브 연출
 // 마정원: 붉은 머리띠 + 부릅뜬 눈 (탱커)
+function drawEggGhostBody(R, p) {
+  ctx.save();
+  // 노른자 (몸 가운데 노란 원)
+  ctx.beginPath();
+  ctx.arc(0, R * 0.08, R * 0.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffc928';
+  ctx.fill();
+  // 귀신 눈 (뻥 뚫린 검은 눈)
+  ctx.fillStyle = '#222';
+  ctx.beginPath(); ctx.ellipse(-R * 0.2, -R * 0.02, R * 0.09, R * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(R * 0.2, -R * 0.02, R * 0.09, R * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+  // 입 (O 모양)
+  ctx.beginPath(); ctx.ellipse(0, R * 0.3, R * 0.07, R * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 function drawMajeongwonBody(R, p) {
   ctx.save();
   ctx.beginPath();
@@ -18371,9 +18397,49 @@ function drawGate(t) {
   drawHpBar(t.x, t.y - H / 2 - 26, 90, 12, t.hp, t.maxHp || 1);
 }
 
+function drawTotem(t) {
+  const isAlly = t.ownerId === myId || (myTeam && t.team === myTeam);
+  const col = isAlly ? '46, 204, 113' : '231, 76, 60';
+  ctx.save();
+  ctx.translate(t.x, t.y);
+  // 공격력 오라 범위 (반투명 원)
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 400);
+  ctx.beginPath();
+  ctx.arc(0, 0, t.auraRadius || 300, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(${col}, ${0.05 + 0.03 * pulse})`;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 8]);
+  ctx.strokeStyle = `rgba(${col}, 0.45)`;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // 토템 기둥
+  const R = t.radius || 24;
+  ctx.fillStyle = '#7a5230';
+  ctx.strokeStyle = `rgb(${col})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(-R * 0.6, -R * 1.2, R * 1.2, R * 2.2, 6);
+  ctx.fill(); ctx.stroke();
+  // 얼굴 (달걀 귀신 모양)
+  ctx.fillStyle = '#f5f0e1';
+  ctx.beginPath(); ctx.ellipse(0, -R * 0.5, R * 0.42, R * 0.52, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffc928';
+  ctx.beginPath(); ctx.arc(0, -R * 0.45, R * 0.22, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#222';
+  ctx.beginPath(); ctx.arc(-R * 0.14, -R * 0.5, R * 0.06, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(R * 0.14, -R * 0.5, R * 0.06, 0, Math.PI * 2); ctx.fill();
+  // 체력 바
+  const w = R * 2, ratio = Math.max(0, Math.min(1, (t.hp || 0) / (t.maxHp || 1)));
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(-w / 2, R * 1.3, w, 5);
+  ctx.fillStyle = `rgb(${col})`; ctx.fillRect(-w / 2, R * 1.3, w * ratio, 5);
+  ctx.restore();
+}
+
 function drawTurret(t) {
   if (t.isGate) { drawGate(t); return; }
   if (t.isBox) { drawCrate(t); return; } // 쏘우다운 상자
+  if (t.isTotem) { drawTotem(t); return; } // 달걀귀신 토템
   // 내 팀(자신/아군)의 터렛은 초록색, 적군의 터렛은 빨간색으로 구분 (물웅덩이와 같은 규칙)
   const isAlly = t.ownerId === myId || (myTeam && t.team === myTeam);
   const ringColor = isAlly ? '#2ecc71' : '#e74c3c';
