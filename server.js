@@ -1051,13 +1051,14 @@ const CHARACTERS = {
     moveSpeedTier: 'verySlow', // 매우 느림: 보통 이동속도의 -25%
     maxHp: 7000, // 1레벨 기준
     basic: {
-      name: '일직선 난사',
+      name: '난사',
       type: 'burstShot',
       bulletCount: 10,
       interval: 0.07,
+      randomSpreadDegrees: 12, // 총알마다 조준 방향에서 ±6도 안으로 무작위로 퍼져 나감 (8비트처럼)
       damage: 350,         // 총알 1개당 (1레벨 기준)
       speed: 560,
-      radius: 7,
+      radius: 4,
       lifetime: 0.8,       // 사거리 ≈ 450px
       visual: 'rifleBullet',
       noOverlap: true,               // 난사가 끝나기 전에는 다음 난사를 시작할 수 없음
@@ -2298,7 +2299,7 @@ function describeBasic(b) {
     parts.push(`돌을 던져 사거리 약 ${rangeOf(b)}까지 날아가며, 갈라지기 전에 적에게 맞으면 ${fmtNum(b.damage)} 피해`);
     parts.push(`사거리 끝에서 돌이 ${b.split.count}개의 조각으로 탄퍼짐 ${b.split.spreadDegrees}도로 퍼지며 약 ${sr}px를 더 날아가고, 조각에 맞으면 조각 1개당 ${fmtNum(b.split.damage)} 피해 (벽에 먼저 닿으면 갈라지지 않고 부서짐)`);
   } else if (b.type === 'burstShot') {
-    parts.push(`${b.sweepDegrees ? `일정한 규칙(좌→우 ${b.sweepDegrees}도 부채꼴로 훑기)으로 ` : ''}${b.handOffset ? '양손으로 번갈아 가며 ' : ''}총알 ${b.bulletCount}발을 연사 (발당 ${fmtNum(b.damage)} 피해, 사거리 약 ${rangeOf(b)})`);
+    parts.push(`${b.randomSpreadDegrees ? `조준 방향 기준 ${b.randomSpreadDegrees}도 안에서 조금씩 퍼지게 ` : ''}${b.handOffset ? '양손으로 번갈아 가며 ' : ''}총알 ${b.bulletCount}발을 연사 (발당 ${fmtNum(b.damage)} 피해, 사거리 약 ${rangeOf(b)})`);
   } else if (b.type === 'multiStab' && b.fist) {
     damage = b.damage;
     parts.push(`[탱커] 양손 주먹으로 한 번씩, 총 ${b.stabCount}번 때림 (주먹 한 번당 ${fmtNum(b.damage)} 피해, 전방 ${b.angleDegrees}도, 사거리 ${b.range}로 짧음). 탄창 1개로 최대 ${fmtNum(b.damage * b.stabCount)} 피해`);
@@ -3996,7 +3997,7 @@ const ANNOUNCEMENTS = [
     title: '새 캐릭터: 달걀귀신',
     items: [
       '달걀귀신 추가 [대미지 딜러]: 체력 7,000, 이동속도 매우 느림(보통보다 25% 느림)',
-      '기본공격 [일직선 난사]: 조준 방향 일직선으로 총알 10발 연사(브롤스타즈 8비트 방식) (발당 350 피해), 난사 중에는 재장전 불가',
+      '기본공격 [난사]: 작은 총알 10발을 조준 방향 기준 12도 안에서 조금씩 퍼지게 연사(브롤스타즈 8비트 방식) (발당 350 피해), 난사 중에는 재장전 불가',
       '궁극기 [토템 설치]: 체력 4,000의 토템 설치, 반경 300px 안의 자신을 포함한 아군 공격력 +25% (토템은 1개만 유지)',
       '가젯 [토템 이동]: 내 토템의 위치로 즉시 순간이동 (토템이 없으면 사용 불가)',
     ],
@@ -12818,7 +12819,7 @@ function registerGameplayHandlers(socket) {
           if (!m || m.over) return;
           const shooter = m.players[shooterId];
           if (!shooter || !shooter.alive || (shooter.stunnedUntil && Date.now() < shooter.stunnedUntil)) return;
-          const sweepOff = burstSpec.sweepDegrees && burstSpec.bulletCount > 1 ? ((i / (burstSpec.bulletCount - 1)) - 0.5) * burstSpec.sweepDegrees * Math.PI / 180 : 0; // 달걀귀신: 좌→우로 훑는 고정 패턴
+          const sweepOff = burstSpec.randomSpreadDegrees ? (Math.random() - 0.5) * burstSpec.randomSpreadDegrees * Math.PI / 180 : 0; // 달걀귀신: 총알마다 조금씩 무작위로 퍼짐
           spawnProjectiles(m, shooter, burstSpec, false, fireAngle + sweepOff, i % 2 === 0 ? -1 : 1);
         };
         if (i === 0) fire();
