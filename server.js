@@ -1078,6 +1078,7 @@ const CHARACTERS = {
       name: '토템 이동',
       type: 'totemTeleport', // 즉시 내 토템의 위치로 순간이동 (토템이 없으면 사용 불가)
       instant: true,
+      cooldownSec: 24,       // 가젯 재사용 대기시간(초) - 기본 15초에서 너프
     },
   },
   gwari: {
@@ -1332,7 +1333,7 @@ const CHARACTERS = {
     id: 'ddongpari',
     name: '똥파리',
     moveSpeedTier: 'fast', // 이동속도 단계: slow(느림 -10%) / normal(보통) / fast(빠름 +10%)
-    maxHp: 5500,
+    maxHp: 5000,
     basic: {
       name: '똥 날리기',
       type: 'charge',          // 탄창 없음. 공격 버튼을 누르는 동안 충전하고, 떼는 순간 충전 시간에 비례한 똥을 발사
@@ -1511,6 +1512,7 @@ const CHARACTERS = {
       type: 'stealth',       // 조준 불필요, 즉시 발동해서 duration초 동안 적에게 보이지 않음
       instant: true,
       duration: 2,
+      cooldownSec: 22,       // 가젯 재사용 대기시간(초) - 기본 15초에서 너프
     },
     hyper: {
       name: '하이퍼 차지',
@@ -3990,6 +3992,19 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-23-nerf-and-feel',
+    date: '2026-12-23',
+    tag: 'balance',
+    title: '밸런스 조정 및 타격감 개선',
+    items: [
+      '짭새 [은신] 가젯 재사용 대기시간 15초 → 22초 (너프)',
+      '똥파리 체력 5,500 → 5,000 (너프, 1레벨 기준)',
+      '달걀귀신 [토템 이동] 가젯 재사용 대기시간 15초 → 24초 (너프)',
+      '타격감 개선: 피격 시 화면 흔들림/붉은 테두리, 타격 불꽃, 더 크게 튀어오르는 피해 숫자',
+      '달걀귀신 토템 위에 체력 숫자 표시',
+    ],
+  },
   {
     id: '2026-12-23-dalgyalgwisin-new',
     date: '2026-12-23',
