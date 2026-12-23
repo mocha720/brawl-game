@@ -1054,12 +1054,12 @@ const CHARACTERS = {
       name: '난사',
       type: 'burstShot',
       bulletCount: 10,
-      interval: 0.07,
+      interval: 0.1,      // 연사속도 30% 느리게 (0.07 -> 0.1)
       randomSpreadDegrees: 12, // 총알마다 조준 방향에서 ±6도 안으로 무작위로 퍼져 나감 (8비트처럼)
       damage: 350,         // 총알 1개당 (1레벨 기준)
-      speed: 560,
+      speed: 392,          // 탄속 30% 느리게 (560 -> 392)
       radius: 4,
-      lifetime: 0.8,       // 사거리 ≈ 450px
+      lifetime: 1.148,     // 사거리 ≈ 450px (탄속이 느려진 만큼 수명을 늘려 사거리 유지)
       visual: 'rifleBullet',
       noOverlap: true,               // 난사가 끝나기 전에는 다음 난사를 시작할 수 없음
       noReloadWhileAttacking: true,  // 난사 중에는 재장전 불가
