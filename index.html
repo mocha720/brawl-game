@@ -2242,7 +2242,7 @@ const CHARACTERS = [
     id: 'ddongpari',
     name: '똥파리',
     color: '#6b8e23',
-    maxHp: 5500,
+    maxHp: 5000,
     basic: { name: '똥 날리기', desc: '탄창 없는 충전 공격: 누르고 있는 동안 최대 2초까지 충전, 충전할수록 800~3,000 피해, 충전 중 이동속도 10% 감소, 발사 후 0.5초 동안 다음 발사 불가, 사거리 약 672' },
     ultimate: { name: '가시 발사', damage: 2500, desc: '조준한 방향으로 발사 (사거리 약 988), 벽을 통과함' },
     gadget: { name: '폭탄 똥', desc: '조준한 방향으로 폭발하는 똥을 발사 (사거리 약 572). 적이나 벽에 닿으면 폭발해서 반경 130 안의 적에게 1,500 피해 (15초마다 사용 가능)' },
@@ -2272,7 +2272,7 @@ const CHARACTERS = [
     maxHp: 6000,
     basic: { name: '가시 발사', damage: 1500, desc: '멋진 가시를 날려 1,500 피해 (사거리 약 250). 가시를 3번 적중시키면 몸 주위에 원 3개가 생겨서 계속 돌고 (죽으면 사라지고 다시 3번 맞혀야 함), 원에 닿은 적은 닿는 순간 즉시 1,500 피해. 원에 맞춰도 궁극기가 충전되고, 궁극기 충전 속도는 1.4배' },
     ultimate: { name: '질주', damage: 2000, desc: '바라보는 방향으로 약 200px를 빠르게 돌진, 적을 관통하며 지나간 모든 적에게 2,000 피해. 궁극기를 쓰기 전에도 충전이 멈추지 않고 최대 3개까지 모아둘 수 있음' },
-    gadget: { name: '은신', desc: '조준 불필요, 2초 동안 적에게 보이지 않는 은신 상태가 됨 (15초마다 사용 가능)' },
+    gadget: { name: '은신', desc: '조준 불필요, 2초 동안 적에게 보이지 않는 은신 상태가 됨 (22초마다 사용 가능)' },
   },
   {
     id: 'dol',
@@ -2352,7 +2352,7 @@ const CHARACTERS = [
     maxHp: 7000,
     basic: { name: '난사', damage: 350, desc: '[대미지 딜러] 작은 총알 10발을 바라보는 방향 기준 12도 안에서 조금씩 퍼지게 연달아 난사해요 (발당 350 피해, 사거리 약 450). 난사 중에는 재장전할 수 없어요. 이동속도가 매우 느려요 (보통보다 25% 느림).' },
     ultimate: { name: '토템 설치', desc: '조준 불필요, 체력 4,000의 토템을 설치해요. 토템 반경 300px 안의 자신을 포함한 아군은 공격력이 25% 강해져요. 내 토템은 1개만 유지돼요.' },
-    gadget: { name: '토템 이동', desc: '즉시 내 토템의 위치로 순간이동해요. 설치된 토템이 없으면 쓸 수 없어요.' },
+    gadget: { name: '토템 이동', desc: '즉시 내 토템의 위치로 순간이동해요. 설치된 토템이 없으면 쓸 수 없어요. (24초마다 사용 가능)' },
   },
   {
     id: 'maxim',
@@ -6344,10 +6344,69 @@ function spawnFloatText(x, y, amount, kind) {
     y,
     text: sign + Math.round(amount).toLocaleString(),
     kind,
-    size: 15 + Math.min(11, amount / 350), // 피해가 클수록 글자가 조금 더 커짐
+    size: 17 + Math.min(18, amount / 220), // 피해가 클수록 글자가 더 커짐 (타격감)
+    big: kind === 'damage' && amount >= 1500, // 큰 피해는 더 크게 튀어오르고 노란색
     born: Date.now(),
   });
   if (floatTexts.length > 80) floatTexts.shift();
+}
+
+// ===== 타격감: 타격 불꽃 + 화면 흔들림 + 피격 붉은 테두리 =====
+let hitSparks = [];
+let shakeMag = 0, shakeUntil = 0, shakeStart = 0;
+let hurtFlashUntil = 0;
+function spawnHitFx(x, y, amount, isMe) {
+  const now = performance.now();
+  const power = Math.min(1, amount / 2500);
+  const n = 5 + Math.round(power * 9);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 110 + Math.random() * 230 * (0.6 + power);
+    hitSparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, born: now, life: 260 + Math.random() * 180, r: 2 + Math.random() * 2.5 + power * 2, hot: Math.random() < 0.5 });
+  }
+  if (hitSparks.length > 200) hitSparks.splice(0, hitSparks.length - 200);
+  hitSparks.push({ ring: true, x, y, born: now, life: 220, r: 12 + power * 22 }); // 타격 순간 퍼지는 링
+  if (isMe) { // 내가 맞으면 크게 흔들리고 화면 가장자리가 붉게 번쩍임
+    shakeMag = Math.max(shakeMag, 3 + power * 9); shakeStart = now; shakeUntil = now + 180 + power * 200;
+    hurtFlashUntil = now + 320;
+  } else if (amount >= 1500 && now > shakeUntil) { // 큰 피해를 주는/보는 타격은 살짝 흔들림
+    shakeMag = 2 + power * 3; shakeStart = now; shakeUntil = now + 110;
+  }
+}
+function shakeOffset() {
+  const now = performance.now();
+  if (now >= shakeUntil) { shakeMag = 0; return { x: 0, y: 0 }; }
+  const k = (shakeUntil - now) / Math.max(1, shakeUntil - shakeStart);
+  return { x: (Math.random() - 0.5) * 2 * shakeMag * k, y: (Math.random() - 0.5) * 2 * shakeMag * k };
+}
+function drawHitSparks() {
+  if (!hitSparks.length) return;
+  const now = performance.now();
+  hitSparks = hitSparks.filter((s) => now - s.born < s.life);
+  ctx.save();
+  for (const s of hitSparks) {
+    const t = (now - s.born) / s.life;
+    if (s.ring) {
+      ctx.globalAlpha = 0.8 * (1 - t); ctx.lineWidth = 3 * (1 - t) + 1; ctx.strokeStyle = '#fff';
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (0.4 + t), 0, Math.PI * 2); ctx.stroke();
+      continue;
+    }
+    const dt = (now - s.born) / 1000;
+    ctx.globalAlpha = 1 - t;
+    ctx.fillStyle = s.hot ? '#ffd23f' : '#fff';
+    ctx.beginPath(); ctx.arc(s.x + s.vx * dt, s.y + s.vy * dt, s.r * (1 - t * 0.6), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawHurtFlash() {
+  const now = performance.now();
+  if (now >= hurtFlashUntil) return;
+  const a = (hurtFlashUntil - now) / 320;
+  ctx.save();
+  const w = canvas.width, h = canvas.height;
+  const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75);
+  g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(255,30,30,${0.45 * a})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  ctx.restore();
 }
 
 function trackHpChanges(state) {
@@ -6373,7 +6432,7 @@ function trackHpChanges(state) {
     const hpDelta = ent.hp - prev.hp;
     if (hpDelta < 0) {
       // 사망으로 hp가 0이 된 경우도 여기서 마지막 피해량으로 표시됨
-      if (canShow) spawnFloatText(ent.x, fy, -hpDelta, 'damage');
+      if (canShow) { spawnFloatText(ent.x, fy, -hpDelta, 'damage'); spawnHitFx(ent.x, ent.y, -hpDelta, key === 'p' + myId); }
     } else if (hpDelta > 0) {
       if (rec.healBuf <= 0) rec.healAt = now;
       rec.healBuf += hpDelta;
@@ -6413,13 +6472,13 @@ function drawFloatTexts() {
     uprightAt(f.y); // 글자는 눌리지 않게 세워서 그림
     const t = (now - f.born) / FLOAT_LIFE_MS;
     const rise = 42 * (1 - (1 - t) * (1 - t)); // 처음엔 빠르게 올라가고 점점 느려짐
-    const pop = t < 0.12 ? 0.6 + 0.4 * (t / 0.12) : 1; // 나타날 때 살짝 커지는 효과
+    const pop = t < 0.18 ? (f.big ? 1.9 - 0.9 * (t / 0.18) : 1.5 - 0.5 * (t / 0.18)) : 1; // 나타날 때 크게 튀어나왔다가 줄어드는 효과
     ctx.globalAlpha = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
     ctx.font = `900 ${Math.round(f.size * pop)}px sans-serif`;
     ctx.lineWidth = 4;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
     ctx.strokeText(f.text, f.x, f.y - rise);
-    ctx.fillStyle = colors[f.kind] || '#fff';
+    ctx.fillStyle = f.big ? '#ffd23f' : (colors[f.kind] || '#fff');
     ctx.fillText(f.text, f.x, f.y - rise);
     ctx.restore();
   }
@@ -18433,6 +18492,12 @@ function drawTotem(t) {
   const w = R * 2, ratio = Math.max(0, Math.min(1, (t.hp || 0) / (t.maxHp || 1)));
   ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(-w / 2, R * 1.3, w, 5);
   ctx.fillStyle = `rgb(${col})`; ctx.fillRect(-w / 2, R * 1.3, w * ratio, 5);
+  // 체력 숫자 (현재 / 최대)
+  ctx.font = '900 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineJoin = 'round';
+  const hpTxt = `${Math.max(0, Math.ceil(t.hp || 0)).toLocaleString()} / ${Math.round(t.maxHp || 0).toLocaleString()}`;
+  ctx.strokeText(hpTxt, 0, R * 1.3 + 17);
+  ctx.fillStyle = '#fff'; ctx.fillText(hpTxt, 0, R * 1.3 + 17);
   ctx.restore();
 }
 
@@ -21638,7 +21703,8 @@ function render() {
 
   ctx.save();
   ctx.scale(cameraScale, cameraScale); // 화면 크기에 맞춰 맵 전체가 한 화면에 들어오도록 축소/확대
-  ctx.translate(-camera.x, -camera.y); // 화면(눌린) 좌표 기준 카메라 이동
+  const shk = shakeOffset(); // 타격감: 화면 흔들림
+  ctx.translate(-camera.x + shk.x, -camera.y + shk.y); // 화면(눌린) 좌표 기준 카메라 이동
 
   // 화면에 실제로 보이는 영역의 가로/세로 폭(월드 좌표 기준)
   const viewW = canvas.width / cameraScale;
@@ -21723,6 +21789,7 @@ function render() {
     ctx.restore();
   }
 
+  drawHitSparks(); // 타격 불꽃
   drawFloatTexts(); // 데미지(빨강)/회복(초록)/보호막 흡수(파랑) 숫자
 
   if (autoAimArmed || Date.now() < autoAimFlashUntil) drawAutoAimMark();
@@ -21736,6 +21803,7 @@ function render() {
   else drawAimRangeIndicator();
 
   ctx.restore();
+  drawHurtFlash(); // 타격감: 내가 맞으면 화면 가장자리가 붉게 번쩍임 (화면 좌표)
 }
 
 // 모카의 점프 궁극기를 장전한 동안(PC/모바일 공통): 조준 방향/거리에 따른 착지 지점과 피해 범위를 보여준다.
