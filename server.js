@@ -577,6 +577,7 @@ const PUSH_DASH_CARRY_STUN_MS = 120; // 밀려가는 동안 매 틱 이 시간�
 //   fast   = 빠름: 보통보다 10% 빠름
 // 가젯/하이퍼 차지/기어/감속 등 다른 이동속도 배율과는 곱해져서 적용된다.
 const MOVE_SPEED_TIERS = {
+  verySlow: { label: '매우 느림', mult: 0.75 },
   slow: { label: '느림', mult: 0.9 },
   normal: { label: '보통', mult: 1 },
   fast: { label: '빠름', mult: 1.1 },
@@ -592,7 +593,7 @@ const JIBANGI_ROLL = {
   stopDecaySeconds: 0.3,    // 멈추면 이 시간(초) 안에 속도가 0으로 돌아감
   turnDegrees: 50,          // 달리는 방향이 이 각도보다 크게 꺾이면(벽에 부딪혀 미끄러질 때 포함) 속도가 0으로 초기화됨. 키보드 대각선(45도) 보정은 허용
   minDamage: 500,           // 충돌 피해: 가장 느릴 때 (1레벨 기준) - 기존 1000에서 너프
-  maxDamage: 2000,          // 충돌 피해: 최고 속도일 때 (1레벨 기준)
+  maxDamage: 1300,          // 충돌 피해: 최고 속도일 때 (1레벨 기준) - 기존 2000에서 너프
   hitCooldownSec: 0.8,      // 같은 대상을 다시 칠 수 있기까지 걸리는 시간(초)
   hitSpeedLoss: 0.5,        // 부딪히면 현재 속도의 이만큼(50%)을 잃음
   knockbackMin: 40,         // 맞은 적이 밀려나는 거리(px): 가장 느릴 때
@@ -1042,6 +1043,40 @@ const CHARACTERS = {
       shieldHp: 2000,        // 보호막이 흡수하는 피해량 (다 막으면 사라짐)
       pushRadius: 190,       // 이 거리 안에 있는 적을 밀쳐냄
       pushDistance: 210,     // 밀려나는 거리(px). 시전자에서 멀어지는 방향으로 밀림
+    },
+  },
+  dalgyalgwisin: {
+    id: 'dalgyalgwisin',
+    name: '달걀귀신',
+    moveSpeedTier: 'verySlow', // 매우 느림: 보통 이동속도의 -25%
+    maxHp: 7000, // 1레벨 기준
+    basic: {
+      name: '일직선 난사',
+      type: 'burstShot',
+      bulletCount: 10,
+      interval: 0.07,
+      damage: 350,         // 총알 1개당 (1레벨 기준)
+      speed: 560,
+      radius: 7,
+      lifetime: 0.8,       // 사거리 ≈ 450px
+      visual: 'rifleBullet',
+      noOverlap: true,               // 난사가 끝나기 전에는 다음 난사를 시작할 수 없음
+      noReloadWhileAttacking: true,  // 난사 중에는 재장전 불가
+      showAmmoGauge: true,
+    },
+    ultimate: {
+      name: '토템 설치',
+      type: 'totem',       // 조준 불필요, 자신의 위치에 토템 설치 (내 토템은 1개만, 새로 설치하면 이전 토템은 사라짐)
+      hp: 4000,
+      radius: 24,
+      auraRadius: 300,     // 이 거리 안의 아군(자신 포함) 공격력 증가
+      damageBonus: 0.25,   // +25%
+      visual: 'totem',
+    },
+    gadget: {
+      name: '토템 이동',
+      type: 'totemTeleport', // 즉시 내 토템의 위치로 순간이동 (토템이 없으면 사용 불가)
+      instant: true,
     },
   },
   gwari: {
@@ -1905,7 +1940,7 @@ const CHARACTERS = {
     maxHp: 5000, // 1레벨 기준 (당/황 공통)
     basic: {
       name: '당 투척',
-      damage: 2000,        // 1레벨 기준
+      damage: 1600,        // 1레벨 기준 - 기존 2000에서 20% 감소
       speed: 480,
       radius: 12,
       lifetime: 0.875,     // 사거리 ≈ 420px
@@ -1918,7 +1953,7 @@ const CHARACTERS = {
       type: 'burstShot',   // 한 번 누르면 bulletCount발을 짧은 간격으로 연달아 발사 (조준 방향 고정)
       bulletCount: 3,
       interval: 0.09,
-      damage: 600,         // 총알 1개당 (1레벨 기준)
+      damage: 480,         // 총알 1개당 (1레벨 기준) - 기존 600에서 20% 감소
       speed: 700,
       radius: 6,
       lifetime: 0.4286,    // 사거리 = speed * lifetime ≈ 300px
@@ -2064,7 +2099,7 @@ const CHARACTERS = {
     id: 'jibangi',
     name: '지방이',
     moveSpeedTier: 'normal',
-    maxHp: 10000, // 1레벨 기준
+    maxHp: 8000, // 1레벨 기준 - 기존 10000에서 너프
     roll: JIBANGI_ROLL, // 패시브 '구르기': 가속 + 충돌 피해
     basic: {
       name: '열 배출',
@@ -2263,7 +2298,7 @@ function describeBasic(b) {
     parts.push(`돌을 던져 사거리 약 ${rangeOf(b)}까지 날아가며, 갈라지기 전에 적에게 맞으면 ${fmtNum(b.damage)} 피해`);
     parts.push(`사거리 끝에서 돌이 ${b.split.count}개의 조각으로 탄퍼짐 ${b.split.spreadDegrees}도로 퍼지며 약 ${sr}px를 더 날아가고, 조각에 맞으면 조각 1개당 ${fmtNum(b.split.damage)} 피해 (벽에 먼저 닿으면 갈라지지 않고 부서짐)`);
   } else if (b.type === 'burstShot') {
-    parts.push(`${b.handOffset ? '양손으로 번갈아 가며 ' : ''}총알 ${b.bulletCount}발을 연사 (발당 ${fmtNum(b.damage)} 피해, 사거리 약 ${rangeOf(b)})`);
+    parts.push(`${b.sweepDegrees ? `일정한 규칙(좌→우 ${b.sweepDegrees}도 부채꼴로 훑기)으로 ` : ''}${b.handOffset ? '양손으로 번갈아 가며 ' : ''}총알 ${b.bulletCount}발을 연사 (발당 ${fmtNum(b.damage)} 피해, 사거리 약 ${rangeOf(b)})`);
   } else if (b.type === 'multiStab' && b.fist) {
     damage = b.damage;
     parts.push(`[탱커] 양손 주먹으로 한 번씩, 총 ${b.stabCount}번 때림 (주먹 한 번당 ${fmtNum(b.damage)} 피해, 전방 ${b.angleDegrees}도, 사거리 ${b.range}로 짧음). 탄창 1개로 최대 ${fmtNum(b.damage * b.stabCount)} 피해`);
@@ -2374,6 +2409,9 @@ function describeUltimate(u) {
     case 'pushDash':
       damage = u.damage;
       desc = `조준한 방향으로 약 ${fmtNum(u.range)}px를 돌진 (벽에 닿으면 멈춤). 돌진하다 적에게 닿으면 ${fmtNum(u.damage)} 피해를 주고, 그 적은 돌진이 끝날 때까지 앞으로 밀려가며 ${u.tickInterval}초마다 ${fmtNum(u.tickDamage)} 피해를 받음. 밀려가는 동안은 아무것도 할 수 없고, 돌진 능력(꽈리·변기통 등)도 끊겨서 그대로 밀려남`;
+      break;
+    case 'totem':
+      desc = `조준 불필요, 체력 ${fmtNum(u.hp)}의 토템을 설치 (토템 반경 ${u.auraRadius}px 안의 자신을 포함한 아군 공격력 +${Math.round(u.damageBonus * 100)}%, 내 토템은 1개만 유지)`;
       break;
     case 'turret':
       desc = `조준 불필요, 체력 ${fmtNum(u.hp)}의 자동 사격 터렛을 설치 (사거리 ${u.range}, ${u.fireInterval}초마다 ${fmtNum(u.damage)} 피해 저격탄 발사)`;
@@ -2500,6 +2538,9 @@ function describeGadget(g) {
       break;
     case 'stealth':
       desc = `조준 불필요, ${g.duration}초 동안 적에게 보이지 않는 은신 상태가 됨${g.stealthStrikeHpPercent ? `. 은신 중 첫 기본공격은 맞힌 적의 현재 체력의 ${Math.round(g.stealthStrikeHpPercent * 100)}%만큼 추가 피해를 줌 (은신이 끝나면 사라짐)` : ''}`;
+      break;
+    case 'totemTeleport':
+      desc = '즉시 내 토템의 위치로 순간이동 (설치된 토템이 없으면 사용할 수 없음)';
       break;
     case 'teleport':
       desc = `조준한 방향으로 ${fmtNum(g.distance)}px를 즉시 순간이동 (벽을 넘어갈 수 있고, 도착 지점이 벽 안이면 가까운 빈 자리로 이동)`;
@@ -3151,7 +3192,7 @@ const TITLES = {
 // 칭호는 칭호 설정에서 캐릭터마다 장착한다. (여기 없는 캐릭터는 칭호가 없음)
 const TROPHY_TITLE_REQUIRED = 1000;
 const CHARACTER_TITLE_NAMES = {
-  minam: '스페이스바', jigi: '쥑이네', wonhyo: '썩은물', byeongitong: '뚫어', seongseureopda: '지방이',
+  dalgyalgwisin: '귀신', minam: '스페이스바', jigi: '쥑이네', wonhyo: '썩은물', byeongitong: '뚫어', seongseureopda: '지방이',
   yeoddongi: '손가락에 묻어', bobae: '엄...', ekhe: '달걀노른자', gwari: '쌈장', mocha: '골드커피',
   uphal: 'UP', jinwoopark: 'sodaPOP', system: '올백!', ddongpari: '탱커', nai: '인공지능',
   geunsuni: '여자', jjapsae: '경찰', dol: '알파메일', chacha: '이서서서', guji: '국밥',
@@ -3357,6 +3398,7 @@ function xmasView(u) {
 // ===== 계정 / 코인 / 캐릭터 잠금해제 시스템 =====
 // 가격이 0인 캐릭터는 모든 계정이 처음부터 사용할 수 있고, 나머지는 코인으로 잠금해제해야 함 (가격은 여기서 자유롭게 수정)
 const CHARACTER_PRICES = {
+  dalgyalgwisin: 300,
   minam: 0,
   jigi: 0,
   syu: 100,
@@ -3947,6 +3989,37 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-23-dalgyalgwisin-new',
+    date: '2026-12-23',
+    tag: 'new',
+    title: '새 캐릭터: 달걀귀신',
+    items: [
+      '달걀귀신 추가 [대미지 딜러]: 체력 7,000, 이동속도 매우 느림(보통보다 25% 느림)',
+      '기본공격 [일직선 난사]: 조준 방향 일직선으로 총알 10발 연사(브롤스타즈 8비트 방식) (발당 350 피해), 난사 중에는 재장전 불가',
+      '궁극기 [토템 설치]: 체력 4,000의 토템 설치, 반경 300px 안의 자신을 포함한 아군 공격력 +25% (토템은 1개만 유지)',
+      '가젯 [토템 이동]: 내 토템의 위치로 즉시 순간이동 (토템이 없으면 사용 불가)',
+    ],
+  },
+  {
+    id: '2026-12-23-danghwang-nerf',
+    date: '2026-12-23',
+    tag: 'balance',
+    title: '당황 밸런스 조정',
+    items: [
+      '당황 기본공격 피해 20% 감소 (너프, 1레벨 기준): 당 [당 투척] 2,000 → 1,600 / 황 [황 3연사] 총알 1개당 600 → 480',
+    ],
+  },
+  {
+    id: '2026-12-23-jibangi-balance',
+    date: '2026-12-23',
+    tag: 'balance',
+    title: '지방이 밸런스 조정',
+    items: [
+      '지방이 패시브 [구르기] 충돌 최대 피해(최고 속도일 때): 2,000 → 1,300 (너프, 1레벨 기준. 최소 피해 500은 그대로)',
+      '지방이 체력: 10,000 → 8,000 (너프, 1레벨 기준)',
+    ],
+  },
   {
     id: '2026-12-23-haemulpajeon-hyper',
     date: '2026-12-23',
@@ -9237,6 +9310,7 @@ function getDamageMultiplier(p) {
   if (p.damageBoostUntil && now >= p.damageBoostFrom && now < p.damageBoostUntil) mult *= p.damageBoostMultiplier || 1;
   if (p.hyperUntil && now < p.hyperUntil && p.hyper) mult *= p.hyper.damageMultiplier || 1; // 하이퍼 차지: 공격력 강화
   if (p.gearLowHpDamageBonus > 0 && p.hp <= p.maxHp * GEAR_LOW_HP_RATIO) mult *= 1 + p.gearLowHpDamageBonus; // 기어: 체력이 50% 이하일 때 공격력 강화
+  if (p.totemDamageMult > 1) mult *= p.totemDamageMult; // 달걀귀신 토템 오라: 반경 안 아군 공격력 증가
   if (p.starStealthDamageMult > 1 && p.invisible) mult *= p.starStealthDamageMult; // 스타파워(원효대사): 은신하는 동안 주는 피해 증가
   return mult;
 }
@@ -10824,7 +10898,7 @@ function spawnTurret(match, p, spec) {
   // 같은 사람이 이미 설치한 터렛이 한도(기본 1개)만큼 남아있으면 가장 오래된 터렛부터 제거하고 새로 설치 (터렛이 무한히 쌓이지 않도록)
   // 스타파워(성스럽다 '터렛 증설'): 한도가 2개로 늘어남
   const maxTurrets = Math.max(1, p.starMaxTurrets || 1);
-  const myTurrets = match.turrets.filter((t) => t.ownerId === p.id && !t.isGate && !t.isBox); // match.turrets 는 설치 순서대로 쌓이므로 앞쪽이 가장 오래된 터렛
+  const myTurrets = match.turrets.filter((t) => t.ownerId === p.id && !t.isGate && !t.isBox && !t.isTotem); // match.turrets 는 설치 순서대로 쌓이므로 앞쪽이 가장 오래된 터렛
   const removeCount = Math.max(0, myTurrets.length - (maxTurrets - 1));
   if (removeCount > 0) {
     const removeIds = new Set(myTurrets.slice(0, removeCount).map((t) => t.id));
@@ -10850,6 +10924,19 @@ function spawnTurret(match, p, spec) {
     bulletRadius: spec.bulletRadius || 6,
     bulletLifetime: spec.bulletLifetime || 1.2,
     visual: skinVisual(p, spec.visual || 'turret'), // 스킨이 있으면 터렛 겉모습만 바뀜 (예: 성스럽다 똥 스킨의 변기통)
+  });
+}
+
+// 토템(달걀귀신 궁극기): 자신의 위치에 체력이 있는 토템을 설치. 사격은 하지 않고 반경 안의 아군 공격력을 올린다 (오라는 updateMatch 에서 계산)
+function spawnTotem(match, p, spec) {
+  match.turrets = match.turrets.filter((t) => !(t.ownerId === p.id && t.isTotem)); // 내 토템은 1개만
+  turretIdCounter += 1;
+  match.turrets.push({
+    id: turretIdCounter, ownerId: p.id, team: p.team, x: p.x, y: p.y,
+    hp: spec.hp, maxHp: spec.hp, radius: spec.radius || 24,
+    range: 0, fireInterval: 9999, fireCooldown: 9999, damage: 0, bulletSpeed: 0, bulletRadius: 0, bulletLifetime: 0,
+    isTotem: true, auraRadius: spec.auraRadius || 300, damageBonus: spec.damageBonus || 0.25,
+    visual: 'totem',
   });
 }
 
@@ -12731,7 +12818,8 @@ function registerGameplayHandlers(socket) {
           if (!m || m.over) return;
           const shooter = m.players[shooterId];
           if (!shooter || !shooter.alive || (shooter.stunnedUntil && Date.now() < shooter.stunnedUntil)) return;
-          spawnProjectiles(m, shooter, burstSpec, false, fireAngle, i % 2 === 0 ? -1 : 1);
+          const sweepOff = burstSpec.sweepDegrees && burstSpec.bulletCount > 1 ? ((i / (burstSpec.bulletCount - 1)) - 0.5) * burstSpec.sweepDegrees * Math.PI / 180 : 0; // 달걀귀신: 좌→우로 훑는 고정 패턴
+          spawnProjectiles(m, shooter, burstSpec, false, fireAngle + sweepOff, i % 2 === 0 ? -1 : 1);
         };
         if (i === 0) fire();
         else setTimeout(fire, i * burstSpec.interval * 1000);
@@ -13149,6 +13237,19 @@ function registerGameplayHandlers(socket) {
     } else if (gadget.type === 'stealth') {
       // 짭새의 가젯: duration초 동안 은신 (적에게 보이지 않음. 다시 쓰면 새로 duration초)
       startStealth(match, p, gadget.duration || 2);
+    } else if (gadget.type === 'totemTeleport') {
+      // 달걀귀신의 가젯: 내 토템의 위치로 즉시 순간이동. 토템이 없으면 사용되지 않음 (쿨타임도 돌지 않음)
+      const myTotem = match.turrets.find((t) => t.isTotem && t.ownerId === p.id && t.hp > 0);
+      if (!myTotem) return;
+      const fromX = p.x, fromY = p.y;
+      p.x = myTotem.x;
+      p.y = myTotem.y;
+      effectIdCounter += 1;
+      match.effects.push({ id: effectIdCounter, type: 'teleport', x: fromX, y: fromY, toX: p.x, toY: p.y, life: 0.4, maxLife: 0.4 });
+      const ttNow = Date.now();
+      p.pullLockUntil = Math.max(p.pullLockUntil || 0, ttNow + 150);
+      p.lastServerControlAt = ttNow;
+      socket.emit('forcePosition', { x: p.x, y: p.y });
     } else if (gadget.type === 'teleport') {
       // 근수니의 가젯: 조준한 방향으로 즉시 순간이동. 벽은 넘어가지만 벽 안에는 도착하지 않음 (도착 지점이 벽이면 경로를 따라 되돌아와 가장 먼 빈 자리에 도착)
       const dirX = Math.cos(p.angle);
@@ -13410,6 +13511,8 @@ function registerGameplayHandlers(socket) {
         if (i === 0) fire();
         else setTimeout(fire, i * ult.interval * 1000);
       }
+    } else if (ult.type === 'totem') {
+      spawnTotem(match, p, ult); // 달걀귀신의 토템: 조준 불필요, 즉시 자신의 위치에 설치
     } else if (ult.type === 'turret') {
       // 성스럽다의 저격 터렛: 조준 불필요, 즉시 자신의 위치에 자동 사격 터렛을 설치
       spawnTurret(match, p, ult);
@@ -14289,10 +14392,25 @@ function updateMatch(match, dt, now) {
     }
   }
 
+  // 토템(달걀귀신 궁극기) 오라: 살아있는 아군 토템 반경 안의 플레이어는 공격력 증가 (가장 큰 값 하나만 적용)
+  {
+    const totems = match.turrets.filter((t) => t.isTotem && t.hp > 0);
+    for (const q of Object.values(match.players)) {
+      let bonus = 0;
+      if (totems.length && q.alive) {
+        for (const t of totems) {
+          if (t.team !== q.team) continue;
+          if (Math.hypot(t.x - q.x, t.y - q.y) <= t.auraRadius && t.damageBonus > bonus) bonus = t.damageBonus;
+        }
+      }
+      q.totemDamageMult = 1 + bonus;
+    }
+  }
+
   // 터렛(성스럽다 궁극기) AI: 사거리 안에서 가장 가까운 적을 자동으로 조준해 주기적으로 총알을 발사
   for (const turret of match.turrets) {
     if (match.over) break;
-    if (turret.isGate || turret.isBox) continue; // 문지기 모드의 문/쏘우다운 상자는 공격하지 않음 (맞기만 함)
+    if (turret.isGate || turret.isBox || turret.isTotem) continue; // 문지기 모드의 문/쏘우다운 상자는 공격하지 않음 (맞기만 함)
     // 주인이 하이퍼 차지 발동 중이면 (성스럽다) 이 터렛의 사거리가 늘어나고 연사속도가 빨라짐 - 발동 전에 설치한 터렛도 발동 중에는 똑같이 적용
     const turretOwner = match.players[turret.ownerId];
     const turretHyper = turretOwner && turretOwner.hasHyper && turretOwner.hyper && turretOwner.hyperUntil && Date.now() < turretOwner.hyperUntil ? turretOwner.hyper : null;
@@ -16081,6 +16199,7 @@ function runAiBot(match, botId, ai, dt, now) {
       }
       use = missing >= (ult.healAmount || 2000) * 1.2 || (danger && missing >= (ult.healAmount || 2000) * 0.6);
     }
+    else if (ult.type === 'totem') use = !!target && dist < 600 && !match.turrets.some((t) => t.isTotem && t.ownerId === p.id && t.hp > 0); // 달걀귀신: 싸우는 곳에 토템이 없을 때 설치
     else if (ult.type === 'stealth') use = !!target && dist < (mode === 'flee' ? 650 : 500) && mode !== 'hide'; // 도망칠 때 적극적으로 사용
     else if (!offensiveOK) use = false; // 도망/은신 중에는 공격 궁극기를 아낌
     else if (ult.type === 'overdrive') use = !!target && dist < 700; // 지방이: 적이 가까이 있으면 사용
@@ -16129,6 +16248,7 @@ function runAiBot(match, botId, ai, dt, now) {
       const gr = g.speed && g.lifetime ? g.speed * g.lifetime : 350;
       use = offensiveOK && !!target && dist < gr * 0.9;
     } else if (g.type === 'powerCharge') use = (mode === 'fight' || mode === 'chase') && !!target && dist < 400;
+    else if (g.type === 'totemTeleport') use = escaping && !!target && dist < 350 && match.turrets.some((t) => t.isTotem && t.ownerId === p.id && t.hp > 0 && Math.hypot(t.x - p.x, t.y - p.y) > 250); // 달걀귀신: 위험할 때 토템으로 도망
     else if (g.type === 'teleport') use = escaping && !!target && dist < 350; // 위험할 때 탈출용
     else if (g.type === 'maximBlast') use = !!target && dist < g.pushRadius * 0.9 && mode !== 'hide'; // 맥심: 적이 폭발 범위 안일 때
     else if (g.type === 'shieldPush' || g.type === 'shockwave' || g.type === 'spinStun') use = !!target && dist < gadgetRangeFor(g) && mode !== 'hide'; // 적이 파동 범위 안에 있을 때만 사용
@@ -16516,7 +16636,7 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["dashLaunch", "leapUltSlow", "starFullDashMult", "starFullDashShot", "starPanicSpeedBonus", "starPanicRatio", "starPanicSec", "starPanicUsed", "starPanicUntil", "starUltGadgetCdReduce", "starPoolSlowMult", "starMaxTurrets", "starTurretHpBonus", "starUltSpeedMult", "starUltSpeedSec", "starUltSpeedUntil", "starUltAmmoLoss", "starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "buffyGadgetSelfHeal", "roll", "rollDirX", "rollDirY", "rollHitAt", "overdriveTakenMult", "buffyHyperTeleportBlastDamage", "buffyHyperTeleportBlastRadius", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  players: new Set(["totemDamageMult", "dashLaunch", "leapUltSlow", "starFullDashMult", "starFullDashShot", "starPanicSpeedBonus", "starPanicRatio", "starPanicSec", "starPanicUsed", "starPanicUntil", "starUltGadgetCdReduce", "starPoolSlowMult", "starMaxTurrets", "starTurretHpBonus", "starUltSpeedMult", "starUltSpeedSec", "starUltSpeedUntil", "starUltAmmoLoss", "starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "buffyGadgetSelfHeal", "roll", "rollDirX", "rollDirY", "rollHitAt", "overdriveTakenMult", "buffyHyperTeleportBlastDamage", "buffyHyperTeleportBlastRadius", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
   bullets: new Set(["spray", "sprayHits", "sprayStopped", "startRadius", "maskSeconds", "hitReload", "breakWalls", "edgeBonus", "mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "teleportBlast", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
