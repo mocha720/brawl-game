@@ -12290,6 +12290,18 @@ function drawPlayer(p, isMe) {
     ctx.fill();
     ctx.restore();
   }
+  // 버피(나이): 자기 폭발로 벽을 넘어 점프하는 중
+  if (p.alive && p.hopLeft > 0 && p.hopTotal > 0) {
+    const hp = Math.max(0, Math.min(1, 1 - p.hopLeft / p.hopTotal));
+    lift = Math.sin(hp * Math.PI) * 55;
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + PLAYER_RADIUS * 0.6, PLAYER_RADIUS * (1 - lift / 160), PLAYER_RADIUS * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   // 하늘로 띄워진 상태(시스템의 거대 소용돌이): 땅에 그림자가 남고 몸통이 높이 떠 있다가 떨어진다
   if (p.alive && p.airborneTimeLeft > 0 && p.airborneTotal > 0) {
     const ap = Math.max(0, Math.min(1, 1 - p.airborneTimeLeft / p.airborneTotal));
@@ -22042,6 +22054,7 @@ function drawLobIndicator(me) {
   const ly = Math.max(0, Math.min(ARENA_HEIGHT, me.y + Math.sin(angle) * dist));
   let R = spec.explodeRadius || spec.poolRadius || 100; // 폭발 범위 / 엑헤 계란은 흰자가 퍼지는 범위
   if (me.hyperLeft > 0 && me.hyper && me.hyper.poolRadiusMultiplier && spec.poolRadius) R = (spec.explodeRadius || spec.poolRadius) * me.hyper.poolRadiusMultiplier; // 하이퍼 차지 발동 중 흰자 범위 증가 (엑헤)
+  if (me.hyperLeft > 0 && me.buffyHyperBasicBlastMult > 1) R *= me.buffyHyperBasicBlastMult; // 버피(하이퍼차지, 나이): 폭발 범위 증가
 
   ctx.save();
   // 던질 수 있는 최대 거리 (연한 점선 원)
