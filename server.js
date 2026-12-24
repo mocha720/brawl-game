@@ -2194,7 +2194,7 @@ const CHARACTERS = {
     basic: {
       name: '발차기',
       type: 'kickShoe',      // 발차기(근접 부채꼴)를 한 번 하고, 발차기 사거리 끝에서 신발이 발사됨
-      damage: 1800,          // 발차기 피해 (1레벨 기준) - 기존 2200 -> 2000 -> 1800 으로 너프
+      damage: 1700,          // 발차기 피해 (1레벨 기준) - 기존 2200 -> 2000 -> 1800 -> 1700 으로 너프
       range: 110,            // 발차기 사거리(px)
       angleDegrees: 75,      // 발차기 부채꼴 각도
       hitAssist: true,
@@ -2208,7 +2208,7 @@ const CHARACTERS = {
     ultimate: {
       name: '연쇄 돌진',
       type: 'chainDash',     // 앞으로 돌진해 처음 닿은 대상에게 피해 -> 100px 안에 또 대상이 있으면 곧바로 그 대상에게 돌진 (최대 maxDashes번)
-      damage: 2000,          // 돌진 1번이 닿을 때마다 주는 피해 (1레벨 기준)
+      damage: 1800,          // 돌진 1번이 닿을 때마다 주는 피해 (1레벨 기준) - 기존 2000에서 너프
       range: 300,            // 첫 돌진 최대 거리(px). 아무것도 안 닿으면 여기서 끝남
       speed: 1500,           // 첫 돌진 속도(px/초)
       chainSpeed: 2200,      // 연쇄 돌진 속도(px/초)
@@ -3652,6 +3652,17 @@ const SKINS = {
     // kickFoot(기본공격 발차기 연출)을 원숭이 손 휘두르기로, shoe(발차기 끝에서 날아가는 신발)를 바나나로, chainDash/chainHit(궁극기 돌진 궤적/적중 연출)을 발광 연출로 바꿈. 피해/사거리/판정은 그대로
     visuals: { kickFoot: 'monkeyHands', shoe: 'banana', chainDash: 'monkeyRage', chainHit: 'monkeyRageHit' },
   },
+  haemulpajeon_powersuit: {
+    id: 'haemulpajeon_powersuit',
+    characterId: 'haemulpajeon',
+    name: '파워 슈트',
+    price: null,
+    gemPrice: 100, // 💎 스킨 상점 전용 (보석 100개)
+    premium: true,
+    desc: '파란색과 은색 파워 슈트를 입은 히어로로 변신! 기본공격을 쓰면 손바닥을 쭉 뻗어 레이저를 쏘고, 사거리 끝에서는 신발 대신 레이저 탄이 날아가요. 궁극기 [연쇄 돌진]을 쓰면 슈퍼 히어로처럼 빛줄기를 남기며 날아가고, 하이퍼 차지가 발동하면 눈부신 에너지 오라와 회전 고리가 몸을 감싸요. 성능은 그대로이고 겉모습과 효과만 바뀌어요.',
+    // kickFoot(기본공격 발차기 연출)을 손바닥 레이저로, shoe(발차기 끝에서 날아가는 신발)를 레이저 탄으로, chainDash/chainHit(궁극기 돌진 궤적/적중 연출)을 슈퍼 히어로 비행으로 바꿈. 피해/속도/사거리/판정 크기는 그대로
+    visuals: { kickFoot: 'armorBlast', shoe: 'laserBolt', chainDash: 'heroFlight', chainHit: 'heroFlightHit' },
+  },
   jinjeong_pajeon: {
     id: 'jinjeong_pajeon',
     characterId: 'jinjeong',
@@ -3992,6 +4003,27 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-24-haemulpajeon-nerf',
+    date: '2026-12-24',
+    tag: 'balance',
+    title: '해물파전 밸런스 조정',
+    items: [
+      '해물파전 기본공격 [발차기] 피해: 1,800 → 1,700 (너프, 1레벨 기준). 발차기와 신발을 모두 맞히면 최대 2,200',
+      '해물파전 궁극기 [연쇄 돌진] 돌진 1번당 피해: 2,000 → 1,800 (너프, 1레벨 기준)',
+    ],
+  },
+  {
+    id: '2026-12-23-powersuit-skin',
+    date: '2026-12-23',
+    tag: 'new',
+    title: '새 스킨: 해물파전 [파워 슈트]',
+    items: [
+      '해물파전 보석 전용 스킨 [파워 슈트] 추가 (💎 100개): 파란색/은색 파워 슈트 히어로로 변신',
+      '기본공격: 손바닥을 뻗어 레이저 발사, 사거리 끝에서는 레이저 탄이 날아감',
+      '궁극기: 슈퍼 히어로처럼 빛줄기를 남기며 날아가는 효과 / 하이퍼 차지: 에너지 오라와 회전 고리 효과 (성능 변화 없음)',
+    ],
+  },
   {
     id: '2026-12-23-nerf-and-feel',
     date: '2026-12-23',
