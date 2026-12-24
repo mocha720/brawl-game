@@ -2386,8 +2386,8 @@ const CHARACTERS = [
     name: '해물파전',
     color: '#e8a838',
     maxHp: 7000,
-    basic: { name: '발차기', damage: 1800, desc: '[어쌔신] 바라보는 방향 전방 75도 부채꼴(사거리 110)로 발차기를 한 번 해서 1,800 피해. 발차기 사거리 끝에서 신발이 날아가 맞은 적에게 500 피해 (신발 사거리 약 250, 발차기와 신발을 모두 맞으면 최대 2,300 피해)' },
-    ultimate: { name: '연쇄 돌진', damage: 2000, desc: '조준한 방향으로 최대 약 300px를 빠르게 돌진해 처음 닿은 대상(적, 터렛·문·상자 같은 설치물 포함)에게 2,000 피해. 맞힌 대상에서 100px 안에 아직 맞히지 않은 적이나 설치물이 있으면 곧바로 그 대상에게 돌진해서 또 2,000 피해를 줌 (최대 4번 돌진, 같은 대상은 한 번만 맞힘). 연쇄가 끝난 직후 250px 안에 적이 있으면 가장 가까운 적에게 한 번 더 돌진해서 같은 방식으로 연쇄 (재돌진은 1번만)' },
+    basic: { name: '발차기', damage: 1700, desc: '[어쌔신] 바라보는 방향 전방 75도 부채꼴(사거리 110)로 발차기를 한 번 해서 1,700 피해. 발차기 사거리 끝에서 신발이 날아가 맞은 적에게 500 피해 (신발 사거리 약 250, 발차기와 신발을 모두 맞으면 최대 2,200 피해)' },
+    ultimate: { name: '연쇄 돌진', damage: 1800, desc: '조준한 방향으로 최대 약 300px를 빠르게 돌진해 처음 닿은 대상(적, 터렛·문·상자 같은 설치물 포함)에게 1,800 피해. 맞힌 대상에서 100px 안에 아직 맞히지 않은 적이나 설치물이 있으면 곧바로 그 대상에게 돌진해서 또 1,800 피해를 줌 (최대 4번 돌진, 같은 대상은 한 번만 맞힘). 연쇄가 끝난 직후 250px 안에 적이 있으면 가장 가까운 적에게 한 번 더 돌진해서 같은 방식으로 연쇄 (재돌진은 1번만)' },
     gadget: { name: '회전 발차기', desc: '조준 불필요, 주변 사방으로 발을 휘둘러 반경 110px 안의 모든 적을 0.5초 동안 기절시킴 (피해는 없음) (15초마다 사용 가능)' },
   },
   {
@@ -3734,6 +3734,7 @@ function animateGemSkinPreviews() {
     else if (pid === 'minmulgogi_devil') drawDevilPreview(cv);
     else if (pid === 'jjapsae_police') drawPolicePreview(cv);
     else if (pid === 'haemulpajeon_monkey') drawMonkeyPreview(cv);
+    else if (pid === 'haemulpajeon_powersuit') drawPowerSuitPreview(cv);
   });
 }
 function setGemSkinMsg(text, ok) {
@@ -9908,6 +9909,14 @@ function drawRobotArm(b) {
 // 서버가 플레이어 정보에 skin(장착한 스킨 id)을 담아 보내므로, 상대방의 스킨도 모두에게 똑같이 보인다.
 // body: 몸통 색 (없으면 기본 색), draw: 바라보는 방향이 +x 가 되도록 회전된 좌표계에서 추가로 그리는 함수
 const SKIN_LOOKS = {
+  haemulpajeon_powersuit: {
+    // 파워 슈트: 파란색 몸 + 은색 헬멧(청록 바이저). 궁극기 돌진 중에는 빛줄기 날개, 하이퍼 차지 중에는 에너지 오라 + 회전 고리 (drawFx)
+    body: '#1b4fa8',
+    avatarRing: '#5ee7ff',
+    upright: true,
+    drawFx(p) { drawPowerSuitFx(p); },
+    draw(R, p) { drawPowerSuitHelmetG(ctx, R, Date.now() / 1000, !!(p && p.chainDash)); },
+  },
   haemulpajeon_monkey: {
     // 원숭이: 털북숭이 갈색 몸 + 얼굴 가면/귀/털 뭉치. 궁극기 돌진 중에는 눈이 시뻘게지고 불길 오라와 💢가 튐 (drawFx)
     body: '#8b5a2b',
@@ -15317,6 +15326,168 @@ function drawMonkeyFx(p) {
   drawMonkeyRageAuraG(ctx, PLAYER_RADIUS, Date.now() / 1000);
   ctx.restore();
 }
+// ===== 해물파전 [파워 슈트] 스킨 (오리지널 파란색/은색 히어로) =====
+// 은색 헬멧 + 청록 바이저 + 이마의 번개 무늬. frenzy(궁극기 비행 중)면 바이저가 더 밝게 빛남
+function drawPowerSuitHelmetG(g, R, t, flying) {
+  g.save();
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  const hg = g.createLinearGradient(0, -R * 0.9, 0, R * 0.8);
+  hg.addColorStop(0, '#f3f7fb'); hg.addColorStop(0.5, '#b9c6d6'); hg.addColorStop(1, '#7f8fa3');
+  g.fillStyle = hg; g.strokeStyle = '#33455c'; g.lineWidth = Math.max(1.5, R * 0.07);
+  g.beginPath(); g.ellipse(0, -R * 0.05, R * 0.72, R * 0.82, 0, 0, Math.PI * 2); g.fill(); g.stroke(); // 헬멧
+  g.fillStyle = '#1b4fa8'; // 이마 파란 띠 + 번개 무늬
+  g.beginPath(); g.moveTo(-R * 0.1, -R * 0.78); g.lineTo(R * 0.14, -R * 0.78); g.lineTo(R * 0.04, -R * 0.52); g.lineTo(R * 0.16, -R * 0.52); g.lineTo(-R * 0.12, -R * 0.2); g.lineTo(-R * 0.04, -R * 0.46); g.lineTo(-R * 0.16, -R * 0.46); g.closePath(); g.fill();
+  const glow = flying ? 1 : 0.65 + 0.2 * Math.sin(t * 4);
+  g.shadowColor = '#5ee7ff'; g.shadowBlur = R * (flying ? 0.9 : 0.4);
+  g.fillStyle = `rgba(110, 235, 255, ${glow})`; // 바이저
+  g.beginPath(); g.moveTo(-R * 0.58, -R * 0.02); g.quadraticCurveTo(0, -R * 0.2, R * 0.58, -R * 0.02); g.lineTo(R * 0.44, R * 0.24); g.quadraticCurveTo(0, R * 0.1, -R * 0.44, R * 0.24); g.closePath(); g.fill();
+  g.shadowBlur = 0;
+  g.strokeStyle = '#33455c'; g.lineWidth = Math.max(1, R * 0.05); g.stroke();
+  g.strokeStyle = '#33455c'; g.lineWidth = Math.max(1.5, R * 0.06); // 턱 마스크 선
+  g.beginPath(); g.moveTo(-R * 0.3, R * 0.5); g.lineTo(R * 0.3, R * 0.5); g.moveTo(-R * 0.18, R * 0.62); g.lineTo(R * 0.18, R * 0.62); g.stroke();
+  for (const s of [-1, 1]) { g.fillStyle = '#1b4fa8'; g.beginPath(); g.ellipse(s * R * 0.78, -R * 0.02, R * 0.12, R * 0.3, 0, 0, Math.PI * 2); g.fill(); g.stroke(); } // 귀 장갑
+  g.restore();
+}
+// 하이퍼 차지/궁극기 비행 효과
+const heroHyperStart = {};
+function drawPowerSuitAuraG(g, R, t, since) {
+  g.save();
+  const pu = 0.9 + 0.1 * Math.sin(t * 9);
+  const glow = g.createRadialGradient(0, 0, R * 0.5, 0, 0, R * 2.3 * pu);
+  glow.addColorStop(0, 'rgba(120, 240, 255, 0.5)'); glow.addColorStop(0.55, 'rgba(60, 140, 255, 0.25)'); glow.addColorStop(1, 'rgba(40, 90, 255, 0)');
+  g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R * 2.3 * pu, 0, Math.PI * 2); g.fill();
+  g.lineCap = 'round';
+  for (let k = 0; k < 2; k++) { // 회전하는 에너지 고리 2개
+    g.save(); g.rotate(t * (k ? -2.4 : 3.1)); g.scale(1, k ? 0.45 : 0.6);
+    g.strokeStyle = k ? 'rgba(255, 255, 255, 0.85)' : 'rgba(94, 231, 255, 0.9)'; g.lineWidth = 3;
+    g.setLineDash([R * 0.7, R * 0.35]); g.beginPath(); g.arc(0, 0, R * (1.45 + k * 0.25), 0, Math.PI * 2); g.stroke(); g.restore();
+  }
+  g.setLineDash([]);
+  for (let i = 0; i < 6; i++) { // 위로 솟는 빛 조각
+    const ph = (t * 1.4 + i / 6) % 1, a = (i / 6) * Math.PI * 2 + t;
+    g.globalAlpha = 1 - ph; g.fillStyle = '#d9fbff';
+    g.beginPath(); g.arc(Math.cos(a) * R * 1.2, Math.sin(a) * R * 0.5 - ph * R * 1.8, R * 0.09, 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = 1;
+  if (since !== undefined && since < 0.6) { // 발동 순간: 크게 퍼지는 충격 고리 + 번쩍임
+    const k = since / 0.6;
+    g.strokeStyle = `rgba(255, 255, 255, ${1 - k})`; g.lineWidth = 6 * (1 - k) + 1;
+    g.beginPath(); g.arc(0, 0, R * (0.8 + 4.5 * k), 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = `rgba(94, 231, 255, ${1 - k})`; g.lineWidth = 3;
+    g.beginPath(); g.arc(0, 0, R * (0.5 + 3.2 * k), 0, Math.PI * 2); g.stroke();
+  }
+  g.restore();
+}
+function drawPowerSuitFx(p) {
+  if (!p.alive) { delete heroHyperStart[p.id]; return; }
+  const now = Date.now();
+  const hyper = p.hyperLeft > 0;
+  if (hyper) { if (!heroHyperStart[p.id]) heroHyperStart[p.id] = now; } else delete heroHyperStart[p.id];
+  if (!hyper && !p.chainDash) return;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  const t = now / 1000;
+  if (hyper) drawPowerSuitAuraG(ctx, PLAYER_RADIUS, t, (now - heroHyperStart[p.id]) / 1000);
+  if (p.chainDash) { // 비행 중: 몸 주위 푸른 빛
+    const gl = ctx.createRadialGradient(0, 0, PLAYER_RADIUS * 0.3, 0, 0, PLAYER_RADIUS * 1.9);
+    gl.addColorStop(0, 'rgba(255,255,255,0.55)'); gl.addColorStop(0.5, 'rgba(94,231,255,0.3)'); gl.addColorStop(1, 'rgba(60,120,255,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, PLAYER_RADIUS * 1.9, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawPowerSuitPreview(canvasEl) {
+  const g = canvasEl.getContext('2d');
+  const W = canvasEl.width, H = canvasEl.height;
+  const t = Date.now() / 1000;
+  const hyper = Math.floor(t / 2) % 2 === 1;
+  const R = W * 0.2;
+  g.clearRect(0, 0, W, H);
+  g.save();
+  g.translate(W / 2, H * 0.55);
+  if (hyper) drawPowerSuitAuraG(g, R, t);
+  g.fillStyle = '#1b4fa8'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+  const sh = g.createRadialGradient(-R * 0.4, -R * 0.45, R * 0.1, 0, 0, R * 1.05);
+  sh.addColorStop(0, 'rgba(255,255,255,0.4)'); sh.addColorStop(0.4, 'rgba(255,255,255,0.05)'); sh.addColorStop(1, 'rgba(0,0,0,0.5)');
+  g.fillStyle = sh; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#0d2552'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+  drawPowerSuitHelmetG(g, R, t, hyper);
+  g.restore();
+  g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.fillStyle = hyper ? '#9ff3ff' : '#5ee7ff';
+  g.fillText(hyper ? '⚡ 하이퍼 차지! ⚡' : '🛡️ 파워 슈트 🛡️', W / 2, H - 12);
+}
+// 기본공격: 손바닥을 앞으로 쭉 뻗고 손바닥에서 레이저가 뿜어져 나감 (판정은 기존 부채꼴 그대로)
+function drawPowerSuitBlastEffect(e) {
+  const maxLife = e.maxLife || 0.25;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const R = e.radius;
+  const half = ((e.arcDegrees || 75) * Math.PI) / 180 / 2;
+  const fade = t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.45);
+  const reach = Math.min(1, t / 0.25);
+  ctx.save();
+  ctx.translate(e.x, e.y); ctx.rotate(e.angle);
+  ctx.globalAlpha = fade * 0.35;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, -half, half); ctx.closePath();
+  ctx.fillStyle = 'rgba(80, 200, 255, 0.3)'; ctx.fill();
+  ctx.globalAlpha = fade;
+  const hx = PLAYER_RADIUS + 10 + 14 * reach; // 뻗은 손 위치
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const beamLen = R * (0.25 + 0.75 * reach);
+  for (const [w, col] of [[22, 'rgba(60, 170, 255, 0.45)'], [11, 'rgba(120, 240, 255, 0.9)'], [4, '#ffffff']]) { // 레이저 3겹
+    ctx.strokeStyle = col; ctx.lineWidth = w * (1 - t * 0.5);
+    ctx.beginPath(); ctx.moveTo(hx, 0); ctx.lineTo(beamLen, 0); ctx.stroke();
+  }
+  ctx.fillStyle = '#d9fbff'; ctx.beginPath(); ctx.arc(beamLen, 0, 9 * (1 - t * 0.6), 0, Math.PI * 2); ctx.fill(); // 끝 불꽃
+  ctx.fillStyle = '#b9c6d6'; ctx.strokeStyle = '#33455c'; ctx.lineWidth = 2; // 은색 장갑 손 + 푸른 팔
+  ctx.beginPath(); ctx.roundRect(PLAYER_RADIUS - 4, -7, hx - PLAYER_RADIUS + 6, 14, 5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e8f6ff'; ctx.beginPath(); ctx.arc(hx + 2, 0, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(120, 240, 255, 1)'; ctx.beginPath(); ctx.arc(hx + 4, 0, 6, 0, Math.PI * 2); ctx.fill(); // 손바닥 발사구
+  ctx.restore();
+}
+// 궁극기 돌진: 슈퍼 히어로 비행 - 긴 푸른 빛줄기 + 흰 심지 + 속도선과 반짝임
+function drawHeroFlightTrail(e) {
+  const maxLife = e.maxLife || 0.4;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const a = 1 - t;
+  const dx = e.x2 - e.x1, dy = e.y2 - e.y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const [w, col, al] of [[44 * a + 6, 'rgba(50, 120, 255, 1)', 0.35], [22 * a + 3, 'rgba(94, 231, 255, 1)', 0.6], [7 * a + 1.5, 'rgba(255, 255, 255, 1)', 0.95]]) {
+    ctx.globalAlpha = a * al; ctx.strokeStyle = col; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(e.x1, e.y1); ctx.lineTo(e.x2, e.y2); ctx.stroke();
+  }
+  ctx.strokeStyle = '#d9fbff'; ctx.lineWidth = 2; // 속도선
+  for (let i = 0; i < 6; i++) {
+    const f = ((i * 0.37 + (e.id || 1) * 0.13) % 1), off = (i % 2 ? 1 : -1) * (14 + (i * 7) % 16);
+    const sx = e.x1 + dx * f + nx * off, sy = e.y1 + dy * f + ny * off, L = 30 + (i * 13) % 30;
+    ctx.globalAlpha = a * 0.8; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - ux * L, sy - uy * L); ctx.stroke();
+  }
+  ctx.fillStyle = '#fff'; // 반짝이는 별
+  for (let i = 0; i < 5; i++) {
+    const f = (i + 0.5) / 5, sx = e.x1 + dx * f + nx * Math.sin(i * 2.1 + (e.id || 1)) * 24, sy = e.y1 + dy * f + ny * Math.sin(i * 2.1 + (e.id || 1)) * 24, r = 5 * a + 1;
+    ctx.globalAlpha = a; ctx.beginPath(); ctx.moveTo(sx, sy - r * 2); ctx.lineTo(sx + r * 0.6, sy - r * 0.6); ctx.lineTo(sx + r * 2, sy); ctx.lineTo(sx + r * 0.6, sy + r * 0.6); ctx.lineTo(sx, sy + r * 2); ctx.lineTo(sx - r * 0.6, sy + r * 0.6); ctx.lineTo(sx - r * 2, sy); ctx.lineTo(sx - r * 0.6, sy - r * 0.6); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+// 궁극기 적중: 푸른 충격파 고리 + 방사형 빛줄기
+function drawHeroFlightHit(e) {
+  const maxLife = e.maxLife || 0.4;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const R = (e.radius || 36) * (0.4 + 1.0 * t);
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.globalAlpha = (1 - t) * 0.95; ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(94, 231, 255, 1)'; ctx.lineWidth = 6 * (1 - t) + 1;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.15;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * R * 0.4, Math.sin(a) * R * 0.4); ctx.lineTo(Math.cos(a) * R * 1.1, Math.sin(a) * R * 1.1); ctx.stroke();
+  }
+  ctx.fillStyle = `rgba(200, 245, 255, ${0.6 * (1 - t)})`; ctx.beginPath(); ctx.arc(0, 0, R * 0.45, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
 // 💎 스킨 상점 미리보기: 2초마다 평소 모습 <-> 발광 모습
 function drawMonkeyPreview(canvasEl) {
   const g = canvasEl.getContext('2d');
@@ -16718,6 +16889,17 @@ function drawBulletShape(b) {
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#0b0c10';
     ctx.stroke();
+    return;
+  }
+  if (b.visual === 'laserBolt') { // 파워 슈트 레이저 탄: 날아가는 방향으로 길쭉한 청록 빛줄기
+    const ang = Math.atan2(b.vy || 0, b.vx || 1), r = b.radius;
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(ang);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(60, 200, 255, 0.45)'; ctx.lineWidth = r * 2.6;
+    ctx.beginPath(); ctx.moveTo(-r * 3.2, 0); ctx.lineTo(r * 1.6, 0); ctx.stroke();
+    ctx.strokeStyle = '#d9fbff'; ctx.lineWidth = r * 1.0;
+    ctx.beginPath(); ctx.moveTo(-r * 2.4, 0); ctx.lineTo(r * 1.4, 0); ctx.stroke();
+    ctx.restore();
     return;
   }
   if (b.visual === 'banana' || b.visual === 'bananaPiece') { drawBananaBullet(b); return; } // 바나나 차차: 바나나 / 바나나 조각
@@ -19579,9 +19761,9 @@ function drawEffect(e) {
   } else if (e.type === 'spinKick') {
     drawSpinKickEffect(e); // 해물파전 가젯: 사방으로 휘두르는 발
   } else if (e.type === 'chainDash') {
-    if (e.visual === 'monkeyRage') drawMonkeyRageTrail(e); else drawChainDashTrail(e); // 해물파전 궁극기: 돌진 궤적 (원숭이 스킨은 발광 연출)
+    if (e.visual === 'heroFlight') drawHeroFlightTrail(e); else if (e.visual === 'monkeyRage') drawMonkeyRageTrail(e); else drawChainDashTrail(e); // 해물파전 궁극기: 돌진 궤적 (원숭이 스킨은 발광 연출)
   } else if (e.type === 'chainHit') {
-    if (e.visual === 'monkeyRageHit') drawMonkeyRageHit(e); else drawChainHitEffect(e); // 해물파전 궁극기: 맞은 자리 충격
+    if (e.visual === 'heroFlightHit') drawHeroFlightHit(e); else if (e.visual === 'monkeyRageHit') drawMonkeyRageHit(e); else drawChainHitEffect(e); // 해물파전 궁극기: 맞은 자리 충격
   } else if (e.type === 'shockwave') {
     // 미지의 돌 가젯 '충격파': 땅이 갈라지듯 흙빛 고리가 퍼지고 먼지 조각이 튐 (밀치는 범위 = 반경). 피해는 없음
     const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.5)));
@@ -19795,6 +19977,8 @@ function drawEffect(e) {
     drawHeroSwordEffect(e);
   } else if (e.type === 'melee' && e.visual === 'cookieTree') {
     drawCookieTreeEffect(e);
+  } else if (e.type === 'melee' && e.visual === 'armorBlast') {
+    drawPowerSuitBlastEffect(e); // 해물파전 파워 슈트 스킨 기본공격: 손바닥 레이저
   } else if (e.type === 'melee' && e.visual === 'monkeyHands') {
     drawMonkeyHandsEffect(e); // 해물파전 원숭이 스킨 기본공격: 양손 휘두르기
   } else if (e.type === 'melee' && e.visual === 'kickFoot') {
