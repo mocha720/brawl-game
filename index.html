@@ -2274,7 +2274,7 @@ const CHARACTERS = [
     name: '짭새',
     color: '#3b82f6',
     maxHp: 6000,
-    basic: { name: '가시 발사', damage: 1500, desc: '멋진 가시를 날려 1,500 피해 (사거리 약 250). 가시를 3번 적중시키면 몸 주위에 원 3개가 생겨서 계속 돌고 (죽으면 사라지고 다시 3번 맞혀야 함), 원에 닿은 적은 닿는 순간 즉시 1,500 피해. 원에 맞춰도 궁극기가 충전되고, 궁극기 충전 속도는 1.4배' },
+    basic: { name: '가시 발사', damage: 1000, desc: '멋진 가시를 날려 1,000 피해 (사거리 약 250). 가시를 3번 적중시키면 몸 주위에 원 3개가 생겨서 계속 돌고 (죽으면 사라지고 다시 3번 맞혀야 함), 원에 닿은 적은 닿는 순간 즉시 1,200 피해. 원에 맞춰도 궁극기가 충전되고, 궁극기 충전 속도는 1.4배' },
     ultimate: { name: '질주', damage: 2000, desc: '바라보는 방향으로 약 200px를 빠르게 돌진, 적을 관통하며 지나간 모든 적에게 2,000 피해. 궁극기를 쓰기 전에도 충전이 멈추지 않고 최대 3개까지 모아둘 수 있음' },
     gadget: { name: '은신', desc: '조준 불필요, 2초 동안 적에게 보이지 않는 은신 상태가 됨 (22초마다 사용 가능)' },
   },
@@ -12501,8 +12501,8 @@ function drawPlayer(p, isMe) {
   }
 
   // 임시 보호막 표시 (버피 - 가젯): 초록/금빛으로 맥동하는 막. 사라지기 직전 0.4초는 깜빡임
-  if (p.alive && ((p.buffyShieldUntil && sNow() < p.buffyShieldUntil) || (p.buffyDashGuardUntil && sNow() < p.buffyDashGuardUntil))) { // 꽈리의 돌진 직후 피해 감소(buffyDashGuardUntil)도 같은 막으로 표시
-    const left = Math.max(p.buffyShieldUntil || 0, p.buffyDashGuardUntil || 0) - sNow();
+  if (p.alive && ((p.buffyShieldUntil && sNow() < p.buffyShieldUntil) || (p.buffyDashGuardUntil && sNow() < p.buffyDashGuardUntil) || (p.starUltGuardUntil && sNow() < p.starUltGuardUntil))) { // 꽈리의 돌진 직후 피해 감소(buffyDashGuardUntil)도 같은 막으로 표시
+    const left = Math.max(p.buffyShieldUntil || 0, p.buffyDashGuardUntil || 0, p.starUltGuardUntil || 0) - sNow(); // starUltGuardUntil: 해물파전 스타파워 '바삭한 방어'
     const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 120);
     const fade = left < 400 ? (0.4 + 0.6 * Math.abs(Math.sin(Date.now() / 50))) : 1;
     ctx.save();
