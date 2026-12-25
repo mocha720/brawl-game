@@ -88,6 +88,7 @@ const MODES = {
   // trophyLoss: 패배할 때 그 매치에서 쓴 캐릭터가 잃는 트로피 (0 아래로는 내려가지 않음)
   '1v1': { size: 2, teamSize: 1, winScore: 5, coinReward: 45, trophyReward: 15, trophyLoss: 5 },
   '2v2': { size: 4, teamSize: 2, winScore: 8, coinReward: 60, trophyReward: 12, trophyLoss: 4 },
+  '5v5': { size: 10, teamSize: 5, winScore: 20, coinReward: 0, trophyReward: 0, trophyLoss: 0 }, // AI 5:5 전용 (사람 대기열 없음, 보상은 AI전 기준)
   // 듀얼: 2명이 각자 캐릭터 3개를 순서대로 골라 릴레이로 싸움. 한 캐릭터가 쓰러지면 다음 캐릭터가 이어서 싸우고, 3개를 모두 잃은 쪽이 패배.
   // 트로피는 캐릭터 3개가 섞여 있어 걸지 않고, 코인만 줌 (상대가 중도 이탈해서 이긴 경우는 절반)
   duel: { size: 2, teamSize: 1, winScore: 0, coinReward: 60, trophyReward: 10, trophyLoss: 0, lineupSize: 3 }, // trophyReward: 이기면 라인업의 캐릭터 3개가 각각 이만큼 트로피를 얻음 (연승 보너스는 캐릭터마다 따로 계산)
@@ -101,6 +102,7 @@ const GAME_MODES = {
   knockout: { name: '녹아우', desc: '1:1은 목표 킬 수를 먼저 채우면 승리. 2:2는 라운드제: 죽으면 그 라운드가 끝날 때까지 부활 못 하고, 상대 팀을 전멸시키면 라운드 승리! 3라운드 중 2번 이기면 승리' },
   gatekeeper: { name: '문지기', desc: '상대 리스폰 근처에 있는 문을 먼저 공격해 파괴하면 승리' },
   zonekeeper: { name: '자리지기', desc: '맵 중앙의 원을 먼저 밟아 자리를 차지하고, 원 안에서 게이지를 먼저 100%까지 채우면 승리. 자리를 빼앗으려면 원 안에 우리 팀만 있어야 해요' },
+  soccer: { name: '슈퍼축구', desc: '공을 몰고 가서 상대 골대에 2골을 먼저 넣으면 승리. 공을 가진 동안에는 공격·가젯·궁극기를 못 쓰고 이동속도 10% 감소. 공격 버튼으로 탄창 1개를 써서 공을 참' },
   gemgrab: { name: '쨍그랩', desc: '중앙 구멍에서 나오는 보석을 모아 팀 보석 15개 이상을 10초 동안 유지하면 승리' },
 };
 const MODE_VOTE_MS = 8000;        // 게임 종류 투표 시간 (모두 투표하면 바로 끝남)
@@ -114,7 +116,7 @@ const ROUND_COUNTDOWN_MS = 2500;   // 모두 시작 위치로 돌아간 뒤 다�
 // ===== 녹아우 2:2 독구름 =====
 // 라운드가 시작되고 POISON_START_MS 가 지나면 맵 가장자리(네 방향)에서 독구름이 천천히 안쪽으로 밀려와 플레이어들을 중앙으로 몬다.
 // 독구름에 몸이 닿아 있으면 1초에 최대 체력의 20%(POISON_DAMAGE_PER_SEC) 피해 (POISON_TICK_S 간격으로 나눠서 받음). 라운드가 새로 시작되면 처음부터 다시 센다.
-const POISON_START_MS = 3 * 60 * 1000; // 라운드 시작 후 독구름이 나타나기까지 (3분)
+const POISON_START_MS = 45 * 1000; // 라운드 시작 후 독구름이 나타나기까지 (45초)
 const POISON_SPEED = 7;                // 독구름이 안쪽으로 밀려오는 속도 (px/초, 네 방향 모두 같음)
 const POISON_MIN_SAFE_W = 260;         // 마지막 안전 구역의 가로(px) - 독구름은 이 크기에서 멈춤 (맵 770x700 기준 가로 260 x 세로 190)
 const POISON_MIN_SAFE_H = 190;         // 마지막 안전 구역의 세로(px)
@@ -2987,6 +2989,10 @@ const BUFFY_CATALOG = [
   { id: 'nai_basic', charId: 'nai', kind: 'basic', desc: '기본공격(실내화) 폭발에 자신이 맞으면 벽을 무시하고 점프', effect: { selfBlastWallJump: true } },
   { id: 'nai_gadget', charId: 'nai', kind: 'gadget', desc: '가젯(반사 방어막)이 유지되는 동안 이동속도 20% 증가', effect: { reflectSpeedMult: 1.2 } },
   { id: 'nai_hyper', charId: 'nai', kind: 'hyper', desc: '하이퍼 차지 지속시간 3초 증가 + 발동 중 기본공격 폭발 범위 20% 증가, 궁극기 충전 속도 50% 증가 + 궁극기(슛)를 적에게 맞추면 즉시 궁극기 게이지 40% 충전', effect: { hyperDurationBonusSec: 3, hyperBasicBlastMult: 1.2, hyperUltChargeMult: 1.5, ultHitCharge: 40 } },
+  // 근수니
+  { id: 'geunsuni_basic', charId: 'geunsuni', kind: 'basic', desc: '기본공격 가시 3개 중 가운데 가시가 벽을 통과', effect: { centerThornPierceWalls: true } },
+  { id: 'geunsuni_gadget', charId: 'geunsuni', kind: 'gadget', desc: '가젯(순간이동)을 쓴 뒤 1초 동안 은신', effect: { teleportStealthSec: 1 } },
+  { id: 'geunsuni_hyper', charId: 'geunsuni', kind: 'hyper', desc: '하이퍼 차지 발동 중에 쓴 궁극기(중력 덩어리)가 블랙홀 범위에 닿는 벽을 빨아들여 없앰', effect: { hyperBlackholeBreakWalls: true } },
   // 수
   { id: 'su_basic', charId: 'su', kind: 'basic', desc: '기본공격(쌍권총 연사) 총알 6발을 모두 맞히면 즉시 체력 500 회복', effect: { allHitHeal: 500 } },
   { id: 'su_gadget', charId: 'su', kind: 'gadget', desc: '가젯(관통탄)이 벽을 통과하는 대신 벽을 부수면서 지나감 (부서진 벽은 경기가 끝날 때까지 사라짐)', effect: { gadgetBreakWalls: true } },
@@ -3003,7 +3009,7 @@ function buffyCatalogPublic() {
 // 캐릭터에 장착된 기어들의 효과 합계 (최대 장착 수까지만 인정)
 function gearBonusOf(u, charId) {
   // reloadSpeed: 재장전 속도 증가율(덧셈) / fullHpTakenMult: 체력이 가득 찰 때 받는 피해 배율(곱셈, 1 = 효과 없음) / lowHpDamageBonus: 체력 50% 이하일 때 공격력 증가율(덧셈) / fullAmmoRangeBonus: 탄창이 가득(3개)일 때 사거리 증가율(덧셈)
-  const total = { reloadSpeed: 0, fullHpTakenMult: 1, lowHpDamageBonus: 0, fullAmmoRangeBonus: 0, healBonus: 0, startShield: 0, ultChargeBonus: 0, projectileSpeedBonus: 0, lowHpSpeedBonus: 0, chainDamageBonus: 0, damageTakenUltCharge: 0, gadgetCooldownSec: 0, bandageHeal: 0, ultStealthSec: 0, lifesteal: 0, hyperDurationBonusSec: 0, maxAmmoBonus: 0, moveSpeedMult: 1, buffyBasicRadiusMult: 1, buffyGadgetSlowMult: 1, buffyGadgetSlowSec: 0, buffyHyperUltRadiusMult: 1, buffyBasicSpeedMult: 1, buffyBasicSpeedSec: 0, buffyGadgetShieldMult: 1, buffyGadgetShieldSec: 0, buffyBasicPoolLifeBonus: 0, buffyGadgetReloadMult: 1, buffyGadgetReloadSec: 0, buffyHyperUltSpeedMult: 1, buffyAllHitSpeedMult: 1, buffyAllHitSpeedSec: 0, buffyAuraSlowMult: 1, buffyAuraRadius: 0, buffyHyperSpreadDegrees: 0, buffyHitSpeedMult: 1, buffyHitSpeedSec: 0, buffyHyperTakenMult: 1, buffyBounceDamageMult: 1, buffyGadgetPierce: false, buffyHyperProjRadiusMult: 1, buffyBasicProjSpeedMult: 1, buffyShieldOnKnock: false, buffyHyperRegenAmount: 0, buffyHyperRegenInterval: 0.5, buffyBasicSelfHeal: 0, buffyGadgetTeamRegenAmount: 0, buffyGadgetTeamRegenInterval: 0.5, buffyGadgetTeamRegenSec: 0, buffyHyperTeamReloadMult: 1, buffyHyperReloadMult: 1, buffyBasicWindupSec: 0, buffyGadgetChargeSec: 0, buffyDashGuardMult: 1, buffyDashGuardSec: 0, buffyGadgetSpeedMult: 1, buffyGadgetSpeedSec: 0, buffyHyperKillReload: false, buffyBasicHeal: 0, buffyPushSpeedMult: 1, buffyPushSpeedSec: 0, buffyHyperMaxChickens: 1, buffyBasicSlowMult: 1, buffyBasicSlowSec: 0, buffyUltHitCharge: 0, buffyDelayGuardMult: 1, buffyBasicRangeMult: 1, buffyAuraReloadMult: 1, buffyAuraDuringGuard: false, buffyHyperWallPass: false, buffyBasicNoChargeSlow: false, buffyGadgetRadiusMult: 1, buffyBasicHitHeal: 0, buffyGadgetTeamSpeed: false, buffyHyperJumpRadiusMult: 1, buffyAllHitHeal: 0, buffyGadgetBreakWalls: false, buffyHyperSpeedMult: 1, buffyBasicMaxAmmo: 0, buffyGadgetSelfHeal: 0, buffyHyperTeleportBlastDamage: 0, buffyHyperTeleportBlastRadius: 0, buffySelfBlastWallJump: false, buffyReflectSpeedMult: 1, buffyHyperBasicBlastMult: 1, buffyHyperUltChargeMult: 1 };
+  const total = { reloadSpeed: 0, fullHpTakenMult: 1, lowHpDamageBonus: 0, fullAmmoRangeBonus: 0, healBonus: 0, startShield: 0, ultChargeBonus: 0, projectileSpeedBonus: 0, lowHpSpeedBonus: 0, chainDamageBonus: 0, damageTakenUltCharge: 0, gadgetCooldownSec: 0, bandageHeal: 0, ultStealthSec: 0, lifesteal: 0, hyperDurationBonusSec: 0, maxAmmoBonus: 0, moveSpeedMult: 1, buffyBasicRadiusMult: 1, buffyGadgetSlowMult: 1, buffyGadgetSlowSec: 0, buffyHyperUltRadiusMult: 1, buffyBasicSpeedMult: 1, buffyBasicSpeedSec: 0, buffyGadgetShieldMult: 1, buffyGadgetShieldSec: 0, buffyBasicPoolLifeBonus: 0, buffyGadgetReloadMult: 1, buffyGadgetReloadSec: 0, buffyHyperUltSpeedMult: 1, buffyAllHitSpeedMult: 1, buffyAllHitSpeedSec: 0, buffyAuraSlowMult: 1, buffyAuraRadius: 0, buffyHyperSpreadDegrees: 0, buffyHitSpeedMult: 1, buffyHitSpeedSec: 0, buffyHyperTakenMult: 1, buffyBounceDamageMult: 1, buffyGadgetPierce: false, buffyHyperProjRadiusMult: 1, buffyBasicProjSpeedMult: 1, buffyShieldOnKnock: false, buffyHyperRegenAmount: 0, buffyHyperRegenInterval: 0.5, buffyBasicSelfHeal: 0, buffyGadgetTeamRegenAmount: 0, buffyGadgetTeamRegenInterval: 0.5, buffyGadgetTeamRegenSec: 0, buffyHyperTeamReloadMult: 1, buffyHyperReloadMult: 1, buffyBasicWindupSec: 0, buffyGadgetChargeSec: 0, buffyDashGuardMult: 1, buffyDashGuardSec: 0, buffyGadgetSpeedMult: 1, buffyGadgetSpeedSec: 0, buffyHyperKillReload: false, buffyBasicHeal: 0, buffyPushSpeedMult: 1, buffyPushSpeedSec: 0, buffyHyperMaxChickens: 1, buffyBasicSlowMult: 1, buffyBasicSlowSec: 0, buffyUltHitCharge: 0, buffyDelayGuardMult: 1, buffyBasicRangeMult: 1, buffyAuraReloadMult: 1, buffyAuraDuringGuard: false, buffyHyperWallPass: false, buffyBasicNoChargeSlow: false, buffyGadgetRadiusMult: 1, buffyBasicHitHeal: 0, buffyGadgetTeamSpeed: false, buffyHyperJumpRadiusMult: 1, buffyAllHitHeal: 0, buffyGadgetBreakWalls: false, buffyHyperSpeedMult: 1, buffyBasicMaxAmmo: 0, buffyGadgetSelfHeal: 0, buffyHyperTeleportBlastDamage: 0, buffyHyperTeleportBlastRadius: 0, buffySelfBlastWallJump: false, buffyReflectSpeedMult: 1, buffyHyperBasicBlastMult: 1, buffyHyperUltChargeMult: 1, buffyCenterThornPierce: false, buffyTeleportStealthSec: 0, buffyHyperBlackholeBreakWalls: false };
   const seenGearIds = new Set(); // 같은 기어는 한 캐릭터에 한 번만 효과 적용 (이전 데이터의 중복 장착 대비)
   for (const g of ownedGearsOf(u).filter((x) => x.charId === charId).filter((x) => !seenGearIds.has(x.gearId) && seenGearIds.add(x.gearId)).slice(0, gearMaxFor(u, charId))) {
     if (!gearAllowedOn(g.gearId, charId)) continue; // 장착할 수 없는 캐릭터에 (잘못) 붙어 있어도 효과는 적용하지 않음
@@ -3087,6 +3093,9 @@ function gearBonusOf(u, charId) {
     if (e.reflectSpeedMult) total.buffyReflectSpeedMult = e.reflectSpeedMult; // 버피(가젯, 나이): 반사 방어막 중 이동속도 증가
     if (e.hyperBasicBlastMult) total.buffyHyperBasicBlastMult = e.hyperBasicBlastMult; // 버피(하이퍼차지, 나이): 하이퍼 중 기본공격 폭발 범위
     if (e.hyperUltChargeMult) total.buffyHyperUltChargeMult = e.hyperUltChargeMult; // 버피(하이퍼차지, 나이): 하이퍼 중 궁극기 충전 속도
+    if (e.centerThornPierceWalls) total.buffyCenterThornPierce = true; // 버피(기본공격, 근수니): 가운데 가시가 벽 통과
+    if (e.teleportStealthSec) total.buffyTeleportStealthSec = e.teleportStealthSec; // 버피(가젯, 근수니): 순간이동 후 은신
+    if (e.hyperBlackholeBreakWalls) total.buffyHyperBlackholeBreakWalls = true; // 버피(하이퍼차지, 근수니): 블랙홀이 벽을 삭제
     if (e.gadgetSelfHeal) total.buffyGadgetSelfHeal += e.gadgetSelfHeal; // 버피(가젯, 배추): 가젯을 쓰면 즉시 자신의 체력 회복
     if (e.hyperTeleportBlastDamage) { total.buffyHyperTeleportBlastDamage = e.hyperTeleportBlastDamage; total.buffyHyperTeleportBlastRadius = e.hyperTeleportBlastRadius || 200; } // 버피(하이퍼차지, 배추): 하이퍼 중 궁극기로 순간이동하면 도착 지점에서 광역 폭발 (피해는 1레벨 기준)
   }
@@ -4011,6 +4020,40 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-25-soccer',
+    date: '2026-12-25',
+    tag: 'new',
+    title: '슈퍼축구 모드가 돌아왔어요',
+    items: [
+      '1:1, 2:2 모드 투표에서 고를 수 있어요. 먼저 2골을 넣으면 승리!',
+      '공을 가진 동안에는 공격·가젯·궁극기를 못 쓰고 이동속도가 10% 느려져요.',
+      '공격 버튼을 누르면 탄창 1개를 써서 공을 차요. 죽으면 공은 그 자리에 남아요.',
+    ],
+  },
+  {
+    id: '2026-12-25-ai-5v5',
+    date: '2026-12-25',
+    tag: 'new',
+    title: 'AI 5:5 랜덤 모드가 생겼어요',
+    items: [
+      'AI 팀원 4명과 함께 AI 5명을 상대해요.',
+      '판마다 랜덤 모드 1개: 궁극기 충전 50% 증가 / 이동속도·탄속 20% 증가 / 재장전 속도 30% 증가 / 체력 30% 감소',
+      '녹아웃 독구름이 라운드 시작 45초 뒤부터 나와요.',
+      '문치킨 스킨의 치킨이 또렷하게 보이도록 고쳤어요.',
+    ],
+  },
+  {
+    id: '2026-12-25-geunsuni-buffy',
+    date: '2026-12-25',
+    tag: 'new',
+    title: '근수니 버피가 추가됐어요',
+    items: [
+      '기본공격 버피: 가시 3개 중 가운데 가시가 벽을 통과해요.',
+      '가젯 버피: 순간이동 후 1초 동안 은신해요.',
+      '하이퍼차지 버피: 발동 중에 쓴 중력 덩어리가 범위에 닿는 벽을 빨아들여 없애요.',
+    ],
+  },
   {
     id: '2026-12-24-nai-buffy',
     date: '2026-12-24',
@@ -7980,7 +8023,7 @@ function registerAuthHandlers(socket) {
 // AI 연습 대결 정산: 사람이 점수로 이겼을 때만 난이도별 코인 + 고정 트로피(쓴 캐릭터)를 지급한다.
 // 전적(승/패)과 연승, 미션은 기록하지 않으므로 AI 승리는 연승을 올리지도 끊지도 않는다. 졌을 때는 트로피가 깎이지 않는다.
 async function settleAiMatch(match, winnerTeam, reason) {
-  if (reason !== 'scoreLimit' && reason !== 'gateDestroyed' && reason !== 'gemsCollected' && reason !== 'zoneFilled' && reason !== 'roundsWon' && reason !== 'showdownWon' && reason !== 'duelEnd') return; // 모드와 상관없이 정상적으로 승부가 난 경우에만 보상
+  if (reason !== 'scoreLimit' && reason !== 'gateDestroyed' && reason !== 'gemsCollected' && reason !== 'zoneFilled' && reason !== 'goalsReached' && reason !== 'roundsWon' && reason !== 'showdownWon' && reason !== 'duelEnd') return; // 모드와 상관없이 정상적으로 승부가 난 경우에만 보상
   const diff = aiDifficultyOf(match.aiDifficulty);
   for (const pid in match.players) {
     const p = match.players[pid];
@@ -8033,7 +8076,7 @@ async function settleMatch(match, winnerTeam, reason, leaverId) {
     const p = match.players[pid];
     const won = p.team === winnerTeam;
     // 패배 페널티: 점수로 져서 끝난 매치는 패배한 팀 전원, 중도 이탈로 끝난 매치는 나간 사람만 (남은 팀원은 깎이지 않음)
-    const penalized = !won && (reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'roundsWon' || pid === leaverId);
+    const penalized = !won && (reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'goalsReached' || reason === 'roundsWon' || pid === leaverId);
     try {
       // 듀얼: 이긴 사람은 라인업의 캐릭터 3개가 각각 트로피를 얻고(연승 보너스는 캐릭터마다 따로), 진 사람은 3개의 연승이 모두 끊김. 일반 모드는 쓴 캐릭터 1개만
       const duelIds = match.mode === 'duel' && match.duel && match.duel[pid] ? [...new Set(match.duel[pid].lineup.map((l) => l.characterId))].filter((id) => CHARACTERS[id]) : null;
@@ -8057,7 +8100,7 @@ async function settleMatch(match, winnerTeam, reason, leaverId) {
         if (duelIds && won) duelGains.push({ characterId: cid, name: CHARACTERS[cid].name, gain: delta, bonus });
         if (ci === 0) {
           // 미션 진행도 누적 (정상 종료된 매치만). addResult보다 먼저 해서 아래 profileUpdate에 최신 진행도가 담기게 함
-          if (reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'roundsWon') {
+          if (reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'goalsReached' || reason === 'roundsWon') {
             await db.addMissionProgress(key, missionDay(), missionIncrements(won, match.mode, p.score || 0));
             await db.addRepeatProgress(key, repeatIncrements(won, match.mode, p.score || 0)); // 무한 미션도 같은 조건으로 누적
           }
@@ -8494,7 +8537,7 @@ function duoCancelDraftFor(socketId) {
 
 // 경쟁전 점수 정산: 정상 종료는 이긴 사람 +50~100 / 진 사람 -25~50. 중도 이탈로 끝나면 나간 사람은 패배로 감점, 남은 사람은 승리로 점수를 얻는다.
 async function settleRankedMatch(match, winnerTeam, reason, leaverId) {
-  const normalEnd = reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'roundsWon';
+  const normalEnd = reason === 'scoreLimit' || reason === 'gateDestroyed' || reason === 'gemsCollected' || reason === 'zoneFilled' || reason === 'goalsReached' || reason === 'roundsWon';
   for (const pid in match.players) {
     const key = match.accounts[pid];
     if (!key) continue;
@@ -8826,6 +8869,107 @@ function carveZone(walls) {
   return walls.filter((w) => !circleIntersectsRect(z.x, z.y, z.r + 14, w));
 }
 
+// ===== 슈퍼축구 (1:1, 2:2 전용) =====
+const SOCCER_WIN_GOALS = 2;          // 먼저 이 점수를 내면 승리
+const SOCCER_GOAL_W = 200;           // 골대 가로 길이
+const SOCCER_GOAL_DEPTH = 36;        // 맵 끝에서 이 깊이 안으로 공이 들어가면 골
+const SOCCER_BALL_R = 13;
+const SOCCER_KICK_SPEED = 620;       // 찬 공의 처음 속도 (px/초)
+const SOCCER_FRICTION = 520;         // 공이 느려지는 정도 (px/초^2) -> 약 370px 굴러감
+const SOCCER_HOLDER_SPEED = 0.9;     // 공을 가진 사람의 이동속도 배율
+const SOCCER_REPICK_MS = 400;        // 찬 사람이 다시 잡을 수 있게 되기까지
+const SOCCER_GOAL_PAUSE_MS = 3000;   // 골이 들어간 뒤 다시 시작하기까지
+// 골대 앞 구역 (벽을 치우고 리스폰 앞 벽도 세우지 않음)
+function soccerGoalZones() {
+  const x1 = ARENA_WIDTH / 2 - SOCCER_GOAL_W / 2 - 30, x2 = ARENA_WIDTH / 2 + SOCCER_GOAL_W / 2 + 30;
+  return [{ x1, x2, y1: 0, y2: 130 }, { x1, x2, y1: ARENA_HEIGHT - 130, y2: ARENA_HEIGHT }];
+}
+function carveSoccer(walls) {
+  const zones = soccerGoalZones();
+  return walls.filter((w) => !circleIntersectsRect(ARENA_WIDTH / 2, ARENA_HEIGHT / 2, 80, w)
+    && !zones.some((z) => w.x < z.x2 && w.x + w.width > z.x1 && w.y < z.y2 && w.y + w.height > z.y1));
+}
+function newSoccerBall() {
+  return { x: ARENA_WIDTH / 2, y: ARENA_HEIGHT / 2, vx: 0, vy: 0, holder: null, noPickupId: null, noPickupUntil: 0 };
+}
+const holdsBall = (match, p) => !!(match.soccer && p && match.soccer.ball.holder === p.id);
+function kickBall(match, p) {
+  const now = Date.now();
+  if (p.ammo <= 0 || now - p.lastShotAt < FIRE_COOLDOWN_MS) return;
+  p.ammo -= 1;
+  p.lastShotAt = now;
+  const b = match.soccer.ball;
+  b.holder = null;
+  b.vx = Math.cos(p.angle) * SOCCER_KICK_SPEED;
+  b.vy = Math.sin(p.angle) * SOCCER_KICK_SPEED;
+  b.noPickupId = p.id;
+  b.noPickupUntil = now + SOCCER_REPICK_MS;
+}
+function updateSoccer(match, now, dt) {
+  if (match.over || match.gameMode !== 'soccer' || !match.soccer || now < match.startsAt) return;
+  const b = match.soccer.ball;
+  const walls = match.walls.filter((w) => !w.isWater);
+  const blocked = (x, y) => walls.some((w) => circleIntersectsRect(x, y, SOCCER_BALL_R, w));
+  const holder = b.holder ? match.players[b.holder] : null;
+  if (b.holder && (!holder || !holder.alive)) { b.holder = null; b.vx = 0; b.vy = 0; } // 죽거나 나가면 공은 그 자리에 남음
+  if (b.holder) {
+    // 몸 앞에 공을 둠. 앞이 벽이면 몸 위치에 둠 (벽 너머로 차는 것을 막음)
+    const hx = holder.x + Math.cos(holder.angle) * (PLAYER_RADIUS + 6);
+    const hy = holder.y + Math.sin(holder.angle) * (PLAYER_RADIUS + 6);
+    const front = !blocked(hx, hy);
+    b.x = Math.max(SOCCER_BALL_R, Math.min(ARENA_WIDTH - SOCCER_BALL_R, front ? hx : holder.x));
+    b.y = Math.max(SOCCER_BALL_R, Math.min(ARENA_HEIGHT - SOCCER_BALL_R, front ? hy : holder.y));
+  } else {
+    const speed = Math.hypot(b.vx, b.vy);
+    if (speed > 0) {
+      const steps = Math.max(1, Math.ceil((speed * dt) / 8));
+      for (let i = 0; i < steps; i += 1) { // 벽/맵 끝에 부딪히면 튕김 (가로, 세로 따로 판정)
+        const nx = b.x + (b.vx * dt) / steps;
+        if (nx < SOCCER_BALL_R || nx > ARENA_WIDTH - SOCCER_BALL_R || blocked(nx, b.y)) b.vx = -b.vx; else b.x = nx;
+        const ny = b.y + (b.vy * dt) / steps;
+        if (ny < SOCCER_BALL_R || ny > ARENA_HEIGHT - SOCCER_BALL_R || blocked(b.x, ny)) b.vy = -b.vy; else b.y = ny;
+      }
+      const slow = Math.max(0, speed - SOCCER_FRICTION * dt) / speed;
+      b.vx *= slow; b.vy *= slow;
+    }
+    let best = null, bestD = PLAYER_RADIUS + SOCCER_BALL_R;
+    for (const pid in match.players) {
+      const p = match.players[pid];
+      if (!p.alive || p.isCompanion || p.leaping || p.dashing || p.hop || p.airborneTimeLeft > 0 || (p.windupUntil && now < p.windupUntil)) continue;
+      if (pid === b.noPickupId && now < b.noPickupUntil) continue;
+      const d = Math.hypot(p.x - b.x, p.y - b.y);
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    if (best) { b.holder = best.id; b.vx = 0; b.vy = 0; best.chargeStartAt = 0; best.chargeRatio = 0; }
+  }
+  if (Math.abs(b.x - ARENA_WIDTH / 2) < SOCCER_GOAL_W / 2) {
+    if (b.y <= SOCCER_GOAL_DEPTH) scoreSoccerGoal(match, 'B');                      // 위쪽 골대는 A팀 것
+    else if (b.y >= ARENA_HEIGHT - SOCCER_GOAL_DEPTH) scoreSoccerGoal(match, 'A');  // 아래쪽 골대는 B팀 것
+  }
+}
+function scoreSoccerGoal(match, team) {
+  const s = match.soccer;
+  s.goals[team] += 1;
+  s.ball = newSoccerBall();
+  if (s.goals[team] >= SOCCER_WIN_GOALS) {
+    match.over = true;
+    io.to(match.id).emit('matchOver', { reason: 'goalsReached', winnerTeam: team, teamScore: match.teamScore, goals: { ...s.goals }, ...aiOverExtras(match, team) });
+    settleMatch(match, team, 'goalsReached');
+    setTimeout(() => endMatch(match.id), MATCH_CLEANUP_DELAY_MS);
+    return;
+  }
+  // 모두 시작 위치에서 다시 시작
+  clearRoundField(match);
+  match.blackHoles = [];
+  match.startsAt = Date.now() + SOCCER_GOAL_PAUSE_MS;
+  for (const pid in match.players) {
+    const pl = match.players[pid];
+    respawnPlayer(match, pl, SOCCER_GOAL_PAUSE_MS + 800);
+    pl.lastServerControlAt = Date.now();
+  }
+  io.to(match.id).emit('soccerGoal', { team, goals: { ...s.goals }, startsInMs: SOCCER_GOAL_PAUSE_MS });
+}
+
 function endZoneMatch(match, winnerTeam) {
   match.over = true;
   io.to(match.id).emit('matchOver', {
@@ -8910,6 +9054,8 @@ function addSpawnWalls(match) {
       blockers.push({ x1: g.x - R, x2: g.x + R, y1: g.y - R, y2: g.y + R });
     }
   }
+  const wallW = teamSize >= 5 ? 60 : SPAWN_WALL_W; // 5:5 는 벽 사이로 지나갈 수 있게 좁게
+  if (match.soccer) blockers.push(...soccerGoalZones());
   const added = [];
   for (const team of ['A', 'B']) {
     for (let slot = 0; slot < teamSize; slot++) {
@@ -8917,8 +9063,8 @@ function addSpawnWalls(match) {
       const dirY = team === 'A' ? 1 : -1; // 맵 안쪽 방향
       const edgeY = sp.y + dirY * (PLAYER_RADIUS + SPAWN_WALL_GAP);
       const y = dirY > 0 ? edgeY : edgeY - SPAWN_WALL_H;
-      let x1 = Math.max(0, sp.x - SPAWN_WALL_W / 2);
-      let x2 = Math.min(ARENA_WIDTH, sp.x + SPAWN_WALL_W / 2);
+      let x1 = Math.max(0, sp.x - wallW / 2);
+      let x2 = Math.min(ARENA_WIDTH, sp.x + wallW / 2);
       if (y < 0 || y + SPAWN_WALL_H > ARENA_HEIGHT) continue;
       // 문/골대 구역과 겹치는 가로 구간을 잘라냄
       let pieces = [[x1, x2]];
@@ -8992,13 +9138,18 @@ function resolveVoteIfAllVoted(match) {
 }
 
 // 매칭된 사람들의 투표를 집계해서 이번 매치의 게임 종류를 정한다. 최다 득표 종류로 하고, 표가 같으면(아무도 투표 안 한 경우 포함) 무작위로 고른다.
+// 이 매치에서 고를 수 있는 게임 종류 (슈퍼축구는 1:1, 2:2 전용)
+function gameModeIdsFor(match) {
+  return Object.keys(GAME_MODES).filter((id) => id !== 'soccer' || MODES[match.mode].teamSize <= 2);
+}
+
 function resolveModeVote(matchId) {
   const match = matches[matchId];
   if (!match || match.over || !match.voteOpen) return;
   match.voteOpen = false;
   if (match.voteTimer) { clearTimeout(match.voteTimer); match.voteTimer = null; }
   const counts = {};
-  Object.keys(GAME_MODES).forEach((k) => { counts[k] = 0; });
+  gameModeIdsFor(match).forEach((k) => { counts[k] = 0; });
   for (const sid in match.votes) {
     const v = match.votes[sid];
     if (counts[v] != null) counts[v] += 1;
@@ -9026,9 +9177,10 @@ function setupGameModeForMatch(match, chosen) {
   if (chosen === 'gatekeeper') createGates(match);
   if (chosen === 'gemgrab') match.walls = carveGemHole(match.walls); // 중앙 구멍 자리의 벽은 치움
   if (chosen === 'zonekeeper') { match.walls = carveZone(match.walls); match.zone = { owner: null, A: 0, B: 0, lastAt: 0, inside: { A: 0, B: 0 } }; } // 자리지기: 중앙 원 자리의 벽은 치우고 게이지 초기화
+  if (chosen === 'soccer') { match.walls = carveSoccer(match.walls); match.soccer = { ball: newSoccerBall(), goals: { A: 0, B: 0 } }; }
   match.roundsActive = chosen === 'knockout' && !match.boss && MODES[match.mode].teamSize >= 2; // 녹아우 2:2 는 라운드제
   if (match.roundsActive) { match.round = 1; match.roundWins = { A: 0, B: 0 }; match.roundEnding = false; }
-  match.poisonOn = !!match.roundsActive && MODES[match.mode].teamSize === 2; // 독구름은 녹아우 2:2 에서만 (라운드 시작 후 3분)
+  match.poisonOn = !!match.roundsActive && MODES[match.mode].teamSize >= 2; // 독구름은 팀전 녹아우(2:2, 5:5)에서만 (라운드 시작 후 45초)
   addSpawnWalls(match); // 모든 맵: 리스폰 위치 앞에 벽 추가 (문/골대 구역은 피함). 모드별 벽 정리와 문 생성이 끝난 뒤에 해야 서로 겹치지 않음
   match.startsAt = Date.now() + MATCH_COUNTDOWN_MS; // 결과를 보여준 뒤 카운트다운 시작
   if (chosen === 'gemgrab') {
@@ -9275,6 +9427,9 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     buffyReflectSpeedMult: (gear && gear.buffyReflectSpeedMult) || 1,
     buffyHyperBasicBlastMult: (gear && gear.buffyHyperBasicBlastMult) || 1,
     buffyHyperUltChargeMult: (gear && gear.buffyHyperUltChargeMult) || 1,
+    buffyCenterThornPierce: !!(gear && gear.buffyCenterThornPierce),
+    buffyTeleportStealthSec: (gear && gear.buffyTeleportStealthSec) || 0,
+    buffyHyperBlackholeBreakWalls: !!(gear && gear.buffyHyperBlackholeBreakWalls),
     hop: null,   // 버피(나이) 벽 넘기 점프의 출발/착지 지점
     hopLeft: 0,  // 점프 남은 시간(초) - 화면 연출용
     hopTotal: 0,
@@ -9429,7 +9584,7 @@ function chargeGauges(shooter, chargeScale = 1) {
   if (shooter.isCompanion) return; // [밸런스] 당황의 AI 짝꿍은 궁극기/하이퍼 게이지를 채울 수 없음
   // 하이퍼 차지 발동 중 궁극기 충전량 증가 (모카): hyper.ultimateChargeMultiplier 배
   const hyperActive = shooter.hasHyper && shooter.hyperUntil && Date.now() < shooter.hyperUntil;
-  const ultGain = chargeScale * shooter.ultimateChargePerHit * (shooter.gearUltChargeMult || 1) * (hyperActive && shooter.hyper && shooter.hyper.ultimateChargeMultiplier ? shooter.hyper.ultimateChargeMultiplier : 1) * (hyperActive && shooter.buffyHyperUltChargeMult ? shooter.buffyHyperUltChargeMult : 1);
+  const ultGain = chargeScale * shooter.ultimateChargePerHit * (shooter.gearUltChargeMult || 1) * (hyperActive && shooter.hyper && shooter.hyper.ultimateChargeMultiplier ? shooter.hyper.ultimateChargeMultiplier : 1) * (hyperActive && shooter.buffyHyperUltChargeMult ? shooter.buffyHyperUltChargeMult : 1) * (shooter.modUltCharge || 1);
   shooter.ultimateCharge = Math.min(shooter.ultMaxCharge || 100, shooter.ultimateCharge + ultGain);
   // 하이퍼 차지 게이지: 궁극기보다 적게 차고(chargeMultiplier × 전체 보너스), 발동 중에는 충전되지 않음
   if (shooter.hasHyper && !hyperActive) {
@@ -10176,7 +10331,7 @@ function spawnLob(match, p, spec, sentDistance) {
     explodeChargesUlt: !spec.blackHole && !spec.teleportLob, // 기본공격이므로 적중 시 궁극기 게이지 충전 (블랙홀 구체/배추는 폭발 피해 없음)
     teleportBlast, // 버피(하이퍼차지, 배추): 순간이동 지점 폭발 { damage, radius } (없으면 null)
     teleportOwner: !!spec.teleportLob, // 배추의 궁극기: 착지하면 폭발 대신 던진 사람이 그 자리로 순간이동
-    blackHole: spec.blackHole ? { radius: spec.explodeRadius, duration: spec.duration, pullSpeed: spec.bulletPullSpeed, slowMultiplier: spec.bhSlowMultiplier || 0, slowRadiusMultiplier: spec.bhSlowRadiusMultiplier || 0 } : null, // 근수니의 중력 덩어리: 착지하면 폭발 대신 블랙홀 생성
+    blackHole: spec.blackHole ? { breakWalls: !!spec.bhBreakWalls, radius: spec.explodeRadius, duration: spec.duration, pullSpeed: spec.bulletPullSpeed, slowMultiplier: spec.bhSlowMultiplier || 0, slowRadiusMultiplier: spec.bhSlowRadiusMultiplier || 0 } : null, // 근수니의 중력 덩어리: 착지하면 폭발 대신 블랙홀 생성
     selfKnockback: spec.selfKnockback || 0, // 폭발 범위 안의 던진 본인을 밀쳐내는 거리(px)
     // 엑헤의 계란: 착지하면 폭발 대신 깨져서 직접 피해 + 흰자 웅덩이 (eggSplat)
     eggSplat: !!spec.eggSplat,
@@ -10513,7 +10668,7 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
       rampMax: !isUltimate && !isGadgetShot && p.basicSpeedRampMax > 1 ? p.basicSpeedRampMax : 0, // 스타파워(지기): 멀어질수록 빨라지는 기본공격 (사거리 끝에서 이 배율). 0 이면 일반 속도
       rampRange: spec.speed * spec.lifetime * hyperRange, // 위 가속이 있을 때 이 총알의 실제 사거리(px): 이 거리를 날아가면 사라짐 (사거리는 그대로 유지)
       bounce: bounceTime > 0, // true면 벽/맵 끝에 닿아도 사라지지 않고 튕김 (moveBouncingBullet)
-      pierceWalls: !!spec.pierceWalls || !!spec.bounceWalls, // 벽(장애물)을 무시하고 통과하는 발사체. 벽에 튕기는 발사체(bounceWalls)는 직접 튕김 처리를 하므로 '벽에 닿아 멈춤' 판정만 건너뜀
+      pierceWalls: !!spec.pierceWalls || !!spec.bounceWalls || (isCenterPellet && !isUltimate && !isGadgetShot && !!p.buffyCenterThornPierce), // 벽(장애물)을 무시하고 통과하는 발사체. 벽에 튕기는 발사체(bounceWalls)는 직접 튕김 처리를 하므로 '벽에 닿아 멈춤' 판정만 건너뜀
       wallBounce: !!spec.bounceWalls, // true면 벽/맵 끝에 튕김 (성스럽다의 칼). 적 관통은 하지 않음
       bounceDamageMult: spec.bounceWalls && !isUltimate && !isGadgetShot ? (p.buffyBounceDamageMult || 1) : 1, // 버피(기본공격): 한 번이라도 튕긴 뒤에 맞으면 피해 배율
       bounced: false,
@@ -10590,10 +10745,23 @@ function findFreeSpotNear(walls, x, y, maxR) {
   }
   return { x, y };
 }
+// 버피(하이퍼차지, 근수니): 원에 닿는 벽(물 제외)을 이 경기에서 삭제하고, 빨려 들어가는 연출을 보냄
+function suckWalls(match, x, y, radius) {
+  const gone = match.walls.filter((w) => !w.isWater && circleIntersectsRect(x, y, radius, w));
+  if (!gone.length) return;
+  match.walls = match.walls.filter((w) => !gone.includes(w));
+  for (const w of gone) {
+    effectIdCounter += 1;
+    match.effects.push({ id: effectIdCounter, type: 'wallSuck', x, y, rx: w.x, ry: w.y, rw: w.width, rh: w.height, life: 0.6, maxLife: 0.6 });
+  }
+  io.to(match.id).emit('wallsUpdate', { walls: match.walls });
+}
+
 function createBlackHole(match, b) {
   const cfg = b.blackHole;
   const x = Math.max(0, Math.min(ARENA_WIDTH, b.targetX));
   const y = Math.max(0, Math.min(ARENA_HEIGHT, b.targetY));
+  if (cfg.breakWalls) suckWalls(match, x, y, cfg.radius); // 버피(하이퍼차지, 근수니): 범위에 닿는 벽을 삭제 (빈 자리 계산보다 먼저)
   const spot = findFreeSpotNear(match.walls, x, y, cfg.radius); // 중심이 벽 안이면 빨려 들어간 적이 벽에 끼지 않게 가까운 빈 자리로
   effectIdCounter += 1;
   match.effects.push({ id: effectIdCounter, type: 'blackHole', x, y, radius: cfg.radius, slowRadius: cfg.slowMultiplier > 0 && cfg.slowMultiplier < 1 ? cfg.radius * (cfg.slowRadiusMultiplier || 1.5) : 0, ownerId: b.ownerId, life: cfg.duration, maxLife: cfg.duration });
@@ -11804,6 +11972,16 @@ function startShowdownMatch(entries, opts = {}) {
   io.to(matchId).emit('modeVoteResult', { gameMode: 'showdown', gameModeName: '쏘우다운', mapId: map.id, mapName: map.name, walls: match.walls, bushes: map.bushes, startsInMs: MATCH_COUNTDOWN_MS, winScore: 0, rounds: null, preset: true, counts: {}, tie: false, mapCounts: {}, mapTie: false });
 }
 
+// 랜덤 모드의 플레이어별 배율 (체력은 처음 한 번만 줄이고, 나머지는 계산할 때 곱함)
+function applyModifierToPlayer(match, p) {
+  const m = match.modifier;
+  if (!m) return;
+  if (m.hp) { p.maxHp = Math.round(p.maxHp * m.hp); p.hp = p.maxHp; }
+  p.modUltCharge = m.ultCharge || 1;
+  p.modMoveSpeed = m.moveSpeed || 1;
+  p.modReload = m.reload || 1;
+}
+
 function startMatch(mode, entries, opts = {}) {
   const pw = ARENA_WIDTH, ph = ARENA_HEIGHT; // 세로 맵 매치를 만드는 동안만 그 매치의 맵 크기를 쓰고, 끝나면 원래 값으로 되돌림
   try { return startMatchInner(mode, entries, opts); } finally { ARENA_WIDTH = pw; ARENA_HEIGHT = ph; }
@@ -11821,7 +11999,7 @@ function startMatchInner(mode, entries, opts = {}) {
 
   // 보스전은 항상 벽이 없는 오픈맵 (바닥 무늬/덤불은 무작위 맵 그대로, 벽만 없앰. 원본 MAP_LAYOUTS 는 건드리지 않고 복사본 사용)
   const presetMap = opts.presetMapId ? MAP_LAYOUTS.find((m) => m.id === opts.presetMapId) : null; // 2:2 벤/픽 전에 미리 정해진 맵
-  const tallArena = mode === '1v1' || mode === '2v2' || mode === 'duel'; // 1:1/2:2 (보스전/훈련장 포함)는 세로로 긴 맵
+  const tallArena = mode === '1v1' || mode === '2v2' || mode === '5v5' || mode === 'duel'; // 1:1/2:2 (보스전/훈련장 포함)는 세로로 긴 맵
   const baseMap = presetMap || pickRandomMapLayout();
   const sizedMap = tallArena ? duelMapOf(baseMap) : baseMap;
   const map = opts.boss ? { ...sizedMap, walls: [] } : sizedMap; // 늘린 뒤에 벽을 비워야 함 (duelMapOf 는 맵 id 로 결과를 저장해 둠)
@@ -11883,6 +12061,10 @@ function startMatchInner(mode, entries, opts = {}) {
     match.startsAt = Date.now() + MATCH_COUNTDOWN_MS;
   }
   if (opts.ranked) match.ranked = true; // 경쟁전: 일반 1:1 정산에 더해 경쟁전 점수도 정산 (settleRankedMatch)
+  if (opts.modifier) {
+    match.modifier = opts.modifier;
+    match.modBulletSpeed = opts.modifier.bulletSpeed || 1;
+  }
   matches[matchId] = match;
   if (match.arenaH) useArena(match); // 스폰 위치/타이머 등을 세로 맵 기준으로 계산 (startMatch 가 끝나면 원래 크기로 복원)
 
@@ -11894,6 +12076,7 @@ function startMatchInner(mode, entries, opts = {}) {
     slotCount[team] += 1;
     match.players[e.socket.id] = buildPlayer(e.socket.id, e.name, e.characterId, team, teamSpawnPoint(match.walls, team, slot, cfg.teamSize), e.level, e.skin, e.hyper, e.gear);
     match.players[e.socket.id].spawnSlot = slot; // 리스폰할 때 같은 자리를 쓰기 위해 기억
+    applyModifierToPlayer(match, match.players[e.socket.id]);
     match.accounts[e.socket.id] = e.userKey;
     if (match.duelMode) match.duel[e.socket.id] = { lineup: e.lineup, index: 0 }; // 듀얼: 이 사람이 고른 캐릭터 순서 (맨 앞 캐릭터는 위 buildPlayer 로 이미 만들어짐)
     if (e.isBot) {
@@ -11961,11 +12144,12 @@ function startMatchInner(mode, entries, opts = {}) {
       lives: opts.boss ? BOSS_LIVES : 0,
       ai: !!opts.ai, // AI 연습 대결 여부
       training: !!opts.training, // 훈련장 여부
+      modifier: match.modifier ? { name: match.modifier.name, desc: match.modifier.desc } : null, // AI 5:5 랜덤 모드
       ranked: !!opts.ranked, // 경쟁전 여부
       aiDifficulty: opts.ai ? aiDifficultyOf(opts.aiDifficulty) : null, // { id, name, coinReward, trophyReward }
       duel: match.duelMode ? { total: e.lineup.length, lineup: e.lineup.map((l) => ({ id: l.characterId, name: CHARACTERS[l.characterId].name })) } : null, // 듀얼: 내가 고른 캐릭터 순서 (상대 순서는 알려주지 않고, 나올 때마다 duelSwap 으로 공개)
       gameMode: match.gameMode,
-      vote: match.voteOpen ? { options: Object.keys(GAME_MODES).map((id) => ({ id, name: GAME_MODES[id].name, desc: GAME_MODES[id].desc })), maps: MAP_LAYOUTS.map((mm) => { const m = match.arenaH ? duelMapOf(mm) : mm; return { id: m.id, name: m.name, walls: m.walls, bushes: m.bushes }; }), endsInMs: MODE_VOTE_MS } : null,
+      vote: match.voteOpen ? { options: gameModeIdsFor(match).map((id) => ({ id, name: GAME_MODES[id].name, desc: GAME_MODES[id].desc })), maps: MAP_LAYOUTS.map((mm) => { const m = match.arenaH ? duelMapOf(mm) : mm; return { id: m.id, name: m.name, walls: m.walls, bushes: m.bushes }; }), endsInMs: MODE_VOTE_MS } : null,
       startsInMs: match.voteOpen ? MODE_VOTE_MS : MATCH_COUNTDOWN_MS,
     });
   });
@@ -12323,7 +12507,7 @@ io.on('connection', (socket) => {
     if (serverPause.on) { socket.emit('findMatchError', { message: serverPause.message }); return; } // 서버 일시정지 중에는 새 매칭 불가
 
     if (data && data.mode === '3v3') { socket.emit('findMatchError', { message: '3:3 모드는 더 이상 지원하지 않아요. 1:1 또는 2:2를 이용해 주세요.' }); return; } // 폐지된 모드 (예전 화면이 열려 있어도 1:1 대기열로 잘못 들어가지 않게 막음)
-    const mode = data && MODES[data.mode] ? data.mode : '1v1';
+    const mode = data && MODES[data.mode] && data.mode !== '5v5' ? data.mode : '1v1';
     const name = socket.data.displayName; // 닉네임은 로그인한 아이디로 고정
 
     // 사람과 하는 2:2: 캐릭터는 고르지 않고 대기열에 들어간다. 4명이 모이면 벤/픽 단계에서 캐릭터를 정함 (총 트로피는 서버 저장소 기준)
@@ -12511,7 +12695,7 @@ io.on('connection', (socket) => {
       return;
     }
     const userKey = socket.data.userKey;
-    const aiMode = data && data.mode === '2v2' ? '2v2' : data && data.mode === 'showdown' ? 'showdown' : '1v1'; // AI 쏘우다운: 나 + AI 4명 개인전 / AI 2:2: 내 편 AI 1명 + 상대 AI 2명 (그 밖의 값은 모두 1:1)
+    const aiMode = data && data.mode === '5v5' ? '5v5' : data && data.mode === '2v2' ? '2v2' : data && data.mode === 'showdown' ? 'showdown' : '1v1'; // AI 쏘우다운: 나 + AI 4명 개인전 / AI 2:2: 내 편 AI 1명 + 상대 AI 2명 (그 밖의 값은 모두 1:1)
     const difficulty = aiDifficultyOf().id; // 난이도 구분 없음: 항상 AI전(강한 AI). 옛 클라이언트가 어떤 값을 보내도 무시
     let level = 1;
     let trophies = 0; // 대결 화면에 보여주기만 함 (AI 대결에서 이기면 난이도별 고정 트로피를 받지만, 이 값은 시작 시점의 트로피)
@@ -12725,7 +12909,7 @@ function registerGameplayHandlers(socket) {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || !match.voteOpen || !match.players[socket.id]) return;
     const mode = data && data.mode;
-    if (!GAME_MODES[mode]) return;
+    if (!GAME_MODES[mode] || !gameModeIdsFor(match).includes(mode)) return;
     match.votes[socket.id] = mode;
     broadcastVoteUpdate(match);
     resolveVoteIfAllVoted(match); // 모두 (모드 + 맵) 투표했으면 바로 결정
@@ -12805,6 +12989,8 @@ function registerGameplayHandlers(socket) {
     const p = match.players[socket.id];
     if (!p || !p.alive) return;
     if (p.dashing || p.knockbackTimeLeft > 0 || (p.stunnedUntil && Date.now() < p.stunnedUntil)) return; // 돌진/기절 중에는 공격 불가
+
+    if (holdsBall(match, p)) { kickBall(match, p); return; } // 슈퍼축구: 공을 가지고 있으면 공격 대신 공을 참
 
     const now = Date.now();
     if (p.basic.type === 'charge') return; // 똥파리는 shoot이 아니라 chargeStart/chargeRelease로 공격함
@@ -13073,6 +13259,7 @@ function registerGameplayHandlers(socket) {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
+    if (p && p.alive && holdsBall(match, p)) { kickBall(match, p); return; }
     if (!p || p.basic.type !== 'charge') return;
     if (p.chargeStartAt) return; // 이미 충전 중
     const now = Date.now();
@@ -13119,6 +13306,7 @@ function registerGameplayHandlers(socket) {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
+    if (holdsBall(match, p)) return; // 슈퍼축구: 공을 가진 동안에는 가젯 사용 불가
     if (!p || !p.alive || p.isCompanion) return; // 당황의 AI 짝꿍은 가젯을 쓸 수 없음 (플레이어만 사용)
     if (p.dashing || p.knockbackTimeLeft > 0 || (p.stunnedUntil && Date.now() < p.stunnedUntil)) return;
     if (!p.gadget || p.gadgetCooldownLeft > 0) return;
@@ -13385,6 +13573,7 @@ function registerGameplayHandlers(socket) {
       p.pullLockUntil = Math.max(p.pullLockUntil || 0, tpNow + 150);
       p.lastServerControlAt = tpNow;
       socket.emit('forcePosition', { x: p.x, y: p.y }); // AI 봇의 가짜 소켓에서는 아무 일도 안 일어남 (봇 위치는 서버가 직접 다룸)
+      if (p.buffyTeleportStealthSec > 0) startStealth(match, p, p.buffyTeleportStealthSec); // 버피(가젯, 근수니): 순간이동 후 은신
     } else if (gadget.type === 'healCharge') {
       // 배추의 가젯: 이후 기본공격 charges번 동안, 공격할 때마다 원 안의 아군(자신 제외)을 healAmount씩 회복 (재사용 시 횟수가 charges 로 다시 채워짐). 실제 회복은 performMeleeAttack 가 처리
       p.healCharges = gadget.charges || 10;
@@ -13466,6 +13655,7 @@ function registerGameplayHandlers(socket) {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
+    if (holdsBall(match, p)) return; // 슈퍼축구: 공을 가진 동안에는 궁극기 사용 불가
     if (!p || !p.alive || p.isCompanion) return; // 당황의 AI 짝꿍은 궁극기를 쓸 수 없음 (플레이어만 사용)
     if (p.dashing || p.knockbackTimeLeft > 0 || (p.stunnedUntil && Date.now() < p.stunnedUntil)) return; // 이미 돌진 중이거나 기절 상태면 재발동 불가
     if (p.ultimateCharge < 100) return;
@@ -13671,7 +13861,7 @@ function registerGameplayHandlers(socket) {
     } else if (ult.type === 'blackhole') {
       // 근수니의 중력 덩어리: 조준한 거리(클라이언트가 보낸 distance, 서버가 범위 제한)로 거대한 구체를 벽을 무시하고 던짐. 착지하면 블랙홀 생성
       const bhHyper = p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil ? p.hyper : null; // 하이퍼 차지 발동 중이면 블랙홀이 커지고 주변 적이 느려짐
-      spawnLob(match, p, { ...ult, explodeRadius: ult.landRadius * ((bhHyper && bhHyper.blackholeRadiusMultiplier) || 1), blackHole: true, bhSlowMultiplier: bhHyper ? bhHyper.blackholeSlowMultiplier : 0, bhSlowRadiusMultiplier: bhHyper ? bhHyper.blackholeSlowRadiusMultiplier : 0 }, data && data.distance);
+      spawnLob(match, p, { ...ult, bhBreakWalls: !!(bhHyper && p.buffyHyperBlackholeBreakWalls), explodeRadius: ult.landRadius * ((bhHyper && bhHyper.blackholeRadiusMultiplier) || 1), blackHole: true, bhSlowMultiplier: bhHyper ? bhHyper.blackholeSlowMultiplier : 0, bhSlowRadiusMultiplier: bhHyper ? bhHyper.blackholeSlowRadiusMultiplier : 0 }, data && data.distance);
     } else if (ult.type === 'teleportLob') {
       // 배추의 순간이동: 조준한 거리(서버가 범위 제한)로 배추를 느리게 던짐. 착지하면 던진 사람이 그 위치로 순간이동 (updateMatch 의 lob 착지 처리)
       spawnLob(match, p, { ...ult, explodeRadius: PLAYER_RADIUS + 6, teleportLob: true }, data && data.distance); // explodeRadius 는 폭발이 아니라 화면의 착지 지점 표시 크기
@@ -14702,28 +14892,29 @@ function updateMatch(match, dt, now) {
   match.chickens = match.chickens.filter((c) => c.hp > 0 && c.life > 0);
 
   // 총알 이동
+  const bulletDt = dt * (match.modBulletSpeed || 1); // 랜덤 모드(가속): 탄이 빨리 움직이고 수명도 같은 비율로 줄어 사거리는 그대로
   for (const b of match.bullets) {
     if (b.sweep) {
       if (b.fresh) { b.prevX = b.originX; b.prevY = b.originY; b.fresh = false; } // 첫 틱: 발사한 사람 위치부터 판정 (근접 적/얇은 벽 통과 방지)
       else { b.prevX = b.x; b.prevY = b.y; }
     }
     if (b.bounce || b.wallBounce) {
-      moveBouncingBullet(match, b, dt); // 하이퍼 차지 꽈리의 고추: 벽에 튕김
+      moveBouncingBullet(match, b, bulletDt); // 하이퍼 차지 꽈리의 고추: 벽에 튕김
     } else if (b.waveAmp) {
-      moveWavyBullet(b, dt); // 근수니의 가시: 구불구불한 궤도
+      moveWavyBullet(b, bulletDt); // 근수니의 가시: 구불구불한 궤도
     } else if (b.rampMax > 1) {
       // 스타파워(지기 '가속 구슬'): 날아간 거리에 비례해서 속도가 1배 -> rampMax 배로 점점 빨라짐. 사거리(rampRange)를 다 날아가면 사라짐
       const flown = Math.hypot(b.x - b.originX, b.y - b.originY);
       const f = 1 + (b.rampMax - 1) * Math.min(1, flown / Math.max(1, b.rampRange));
-      b.x += b.vx * f * dt;
-      b.y += b.vy * f * dt;
+      b.x += b.vx * f * bulletDt;
+      b.y += b.vy * f * bulletDt;
       if (Math.hypot(b.x - b.originX, b.y - b.originY) >= b.rampRange) b.life = 0;
     } else {
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
+      b.x += b.vx * bulletDt;
+      b.y += b.vy * bulletDt;
     }
-    b.life -= dt;
-    if (b.boomerang) updateBoomerang(match, b, dt);
+    b.life -= bulletDt;
+    if (b.boomerang) updateBoomerang(match, b, bulletDt);
     if (b.lob) {
       // 포물선 투척(나이의 실내화): 지면 위치를 시작점에서 착지점까지 직선 보간 (높이는 클라이언트가 그림)
       const t = 1 - Math.max(0, b.life) / b.maxLife;
@@ -15230,6 +15421,10 @@ function updateMatch(match, dt, now) {
       }
     }
 
+    if (p.modMoveSpeed > 1) p.speedMultiplier *= p.modMoveSpeed; // 랜덤 모드(가속)
+
+    if (holdsBall(match, p)) p.speedMultiplier *= SOCCER_HOLDER_SPEED; // 슈퍼축구: 공을 가지면 느려짐
+
     // 똥파리 충전: 사망/기절/돌진 등으로 조작 불가가 되면 충전 취소. 충전 중에는 이동속도 감소 + 충전 진행도(0~1)를 갱신
     if (p.chargeStartAt) {
       const blocked = !p.alive || p.dashing || p.leaping || p.airborneTimeLeft > 0 || p.knockbackTimeLeft > 0 || (p.stunnedUntil && now < p.stunnedUntil);
@@ -15353,10 +15548,10 @@ function updateMatch(match, dt, now) {
       const partMode = p.buffyPartialReloadSec > 0 && p.ammo > 0 && p.ammo < p.maxAmmo ? 'part' : 'all'; // 버피(기본공격, 시스템): 탄창이 남아 있는 동안은 한 발씩 재장전
       if (p.reloadMode !== partMode) { p.reloadMode = partMode; p.ammoRegenElapsed = 0; }
       if (partMode === 'part') {
-        p.ammoRegenElapsed += regenDt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p);
+        p.ammoRegenElapsed += regenDt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p) * (p.modReload || 1);
         if (p.ammoRegenElapsed >= p.buffyPartialReloadSec) { p.ammo = Math.min(p.maxAmmo, p.ammo + 1); p.ammoRegenElapsed = 0; }
       } else if (p.ammo <= 0) {
-        p.ammoRegenElapsed += regenDt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p);
+        p.ammoRegenElapsed += regenDt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p) * (p.modReload || 1);
         if (p.ammoRegenElapsed >= (p.ammoRegenSeconds || AMMO_REGEN_SECONDS)) {
           p.ammo = p.maxAmmo;
           p.ammoRegenElapsed = 0;
@@ -15366,7 +15561,7 @@ function updateMatch(match, dt, now) {
       }
     } else if (p.ammo < p.maxAmmo) {
       // 탄창이 가득 차지 않았으면 시간이 지날 때마다 한 발씩 채워짐
-      p.ammoRegenElapsed += regenDt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p);
+      p.ammoRegenElapsed += regenDt * (1 + (p.gearReloadBonus || 0)) * (p.reloadBoostUntil && now < p.reloadBoostUntil ? p.reloadBoostMultiplier || 1 : 1) * teamHyperReloadMult(match, p, now) * selfHyperReloadMult(p, now) * auraReloadMult(p, now) * terrainReloadMult(match, p) * (p.modReload || 1);
       const regenSec = p.ammoRegenSeconds || AMMO_REGEN_SECONDS;
       if (p.ammoRegenElapsed >= regenSec) {
         p.ammo = Math.min(p.maxAmmo, p.ammo + 1);
@@ -16219,6 +16414,27 @@ function runAiBot(match, botId, ai, dt, now) {
     moveY = cy3 * (1 - k) + oy * k;
   }
 
+  // 슈퍼축구: 공을 가지면 상대 골대로 몰고 가서 차고, 공이 비었거나 적이 가지면 공을 쫓아감
+  let soccerKick = false;
+  const sb = match.soccer && match.soccer.ball;
+  if (sb) {
+    const goalX = ARENA_WIDTH / 2, goalY = p.team === 'A' ? ARENA_HEIGHT - 8 : 8;
+    const owner = sb.holder ? match.players[sb.holder] : null;
+    let gx = null, gy = null;
+    if (sb.holder === botId) {
+      gx = goalX; gy = goalY;
+      aimAngle = Math.atan2(goalY - p.y, goalX - p.x);
+      soccerKick = Math.hypot(goalX - p.x, goalY - p.y) < 340 && aiLineClear(match, p.x, p.y, goalX, goalY);
+    } else if (!owner) { gx = sb.x; gy = sb.y; }
+    else if (owner.team !== p.team) { if (!target) aimAngle = Math.atan2(sb.y - p.y, sb.x - p.x); gx = sb.x; gy = sb.y; }
+    else { gx = owner.x + (p.x < owner.x ? -90 : 90); gy = owner.y + (p.team === 'A' ? 80 : -80); } // 같은 편이 가지면 옆에서 앞서감
+    if (gx !== null) {
+      const l = Math.hypot(gx - p.x, gy - p.y);
+      moveX = l > 6 ? (gx - p.x) / l : 0;
+      moveY = l > 6 ? (gy - p.y) / l : 0;
+    }
+  }
+
   // 벽에 끼면 잠시 옆으로 빠져나옴
   if (ai.lastX !== null && ai.intended) {
     const moved = Math.hypot(p.x - ai.lastX, p.y - ai.lastY);
@@ -16256,6 +16472,7 @@ function runAiBot(match, botId, ai, dt, now) {
   h.playerUpdate({ x: p.x + moveX * step, y: p.y + moveY * step, angle: aimAngle });
 
   // ===== 4) 기본 공격 =====
+  if (holdsBall(match, p)) { if (soccerKick) h.shoot(); return; } // 공을 가진 봇은 차는 것만 함
   // 모드별 공격 성향: 도망 중에는 가끔 뒤돌아 반격, 숨어 있을 땐 가까이 온 적만 기습, 추격 중에는 더 자주 발사
   let canAttack = ((target && dist <= range * 1.02 + 10 && now >= ai.feintUntil && losClear) || (gateAtk && gateDist <= range * 0.95)); // 문지기 모드: 보이는 적이 없으면 사거리 안의 상대 문을 공격
   if (mode === 'flee') canAttack = canAttack && basic.type !== 'charge' && Math.random() < 0.5;
@@ -16428,10 +16645,19 @@ function randomAiName(usedNames) {
   return fallback;
 }
 
+// AI 5:5 랜덤 모드: 매 판 하나를 무작위로 골라 10명 모두에게 똑같이 적용
+const RANDOM_MODIFIERS = [
+  { id: 'ult', name: '⚡ 궁극기 충전', desc: '궁극기 충전량 50% 증가', ultCharge: 1.5 },
+  { id: 'speed', name: '💨 가속', desc: '이동속도와 모든 탄속 20% 증가', moveSpeed: 1.2, bulletSpeed: 1.2 },
+  { id: 'reload', name: '🔫 속사', desc: '재장전 속도 30% 증가', reload: 1.3 },
+  { id: 'hp', name: '💔 유리몸', desc: '모두의 체력 30% 감소', hp: 0.7 },
+];
+function randomModifier() { return RANDOM_MODIFIERS[Math.floor(Math.random() * RANDOM_MODIFIERS.length)]; }
+
 function startAiMatch(socket, characterId, userKey, level, trophies, skin, hyper, difficulty, gear, aiMode) {
   const usedNames = new Set([socket.data.displayName]); // 이 매치에서 이미 쓰인 이름 (내 이름과 AI 이름끼리 겹치지 않게)
   const diff = aiDifficultyOf(difficulty);
-  const mode = aiMode === '2v2' ? '2v2' : aiMode === 'showdown' ? 'showdown' : '1v1';
+  const mode = aiMode === '5v5' ? '5v5' : aiMode === '2v2' ? '2v2' : aiMode === 'showdown' ? 'showdown' : '1v1';
   const ids = Object.keys(CHARACTERS);
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; } // 섞어서 AI끼리 캐릭터가 겹치지 않게 뽑음
   const makeBot = (botCharId) => {
@@ -16444,10 +16670,12 @@ function startAiMatch(socket, characterId, userKey, level, trophies, skin, hyper
   // 1:1 → [나, 적AI] / 2:2 → [나, 내 편 AI, 적AI, 적AI]
   const entries = mode === 'showdown'
     ? [me, makeBot(ids[0]), makeBot(ids[1]), makeBot(ids[2]), makeBot(ids[3])]
+    : mode === '5v5'
+    ? [me, ...ids.slice(0, 9).map(makeBot)] // 나 + 아군 AI 4명, 적 AI 5명
     : mode === '2v2'
     ? [me, makeBot(ids[0]), makeBot(ids[1]), makeBot(ids[2])]
     : [me, makeBot(ids[0])];
-  startMatch(mode, entries, { ai: true, aiDifficulty: diff.id, aiTrophies: trophies || 0 }); // AI 난이도는 내 캐릭터 트로피에 맞춰짐
+  startMatch(mode, entries, { ai: true, aiDifficulty: diff.id, aiTrophies: trophies || 0, modifier: mode === '5v5' ? randomModifier() : null }); // AI 난이도는 내 캐릭터 트로피에 맞춰짐
 }
 
 // AI 듀얼: 나는 고른 캐릭터 3개, AI는 무작위로 서로 다른 캐릭터 3개 (레벨은 내 캐릭터 평균, 무작위 기어). AI 난이도는 내 첫 캐릭터의 트로피에 맞춰짐
@@ -16753,7 +16981,7 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["totemDamageMult", "dashLaunch", "leapUltSlow", "starFullDashMult", "starFullDashShot", "starPanicSpeedBonus", "starPanicRatio", "starPanicSec", "starPanicUsed", "starPanicUntil", "starUltGadgetCdReduce", "starPoolSlowMult", "starMaxTurrets", "starTurretHpBonus", "starUltSpeedMult", "starUltSpeedSec", "starUltSpeedUntil", "starUltAmmoLoss", "starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "buffyGadgetSelfHeal", "roll", "rollDirX", "rollDirY", "rollHitAt", "overdriveTakenMult", "buffyHyperTeleportBlastDamage", "buffyHyperTeleportBlastRadius", "buffySelfBlastWallJump", "buffyReflectSpeedMult", "buffyHyperUltChargeMult", "hop", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  players: new Set(["totemDamageMult", "dashLaunch", "leapUltSlow", "starFullDashMult", "starFullDashShot", "starPanicSpeedBonus", "starPanicRatio", "starPanicSec", "starPanicUsed", "starPanicUntil", "starUltGadgetCdReduce", "starPoolSlowMult", "starMaxTurrets", "starTurretHpBonus", "starUltSpeedMult", "starUltSpeedSec", "starUltSpeedUntil", "starUltAmmoLoss", "starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "buffyGadgetSelfHeal", "roll", "rollDirX", "rollDirY", "rollHitAt", "overdriveTakenMult", "buffyHyperTeleportBlastDamage", "buffyHyperTeleportBlastRadius", "buffySelfBlastWallJump", "buffyReflectSpeedMult", "buffyCenterThornPierce", "buffyTeleportStealthSec", "buffyHyperBlackholeBreakWalls", "buffyHyperUltChargeMult", "hop", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
   bullets: new Set(["spray", "sprayHits", "sprayStopped", "startRadius", "maskSeconds", "hitReload", "breakWalls", "edgeBonus", "mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "teleportBlast", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
@@ -16857,6 +17085,11 @@ function netEncodeSet(cache, kind, items, nowMs) {
   if (kk) out.k = kk;
   return out;
 }
+function soccerView(match) {
+  if (!match.soccer) return undefined;
+  const { ball, goals } = match.soccer;
+  return { x: Math.round(ball.x), y: Math.round(ball.y), h: ball.holder, A: goals.A, B: goals.B, w: SOCCER_GOAL_W, d: SOCCER_GOAL_DEPTH };
+}
 function netTopValue(match, now, key) {
   switch (key) {
     case 'gameMode': return match.gameMode;
@@ -16865,11 +17098,12 @@ function netTopValue(match, now, key) {
     case 'bossLives': return match.boss ? match.bossLives : undefined;
     case 'gemHold': return gemHoldView(match, now);
     case 'zone': return zoneView(match);
+    case 'soccer': return soccerView(match);
     case 'poison': return match.poisonOn && !match.over && !match.roundEnding ? { at: match.startsAt + (match.poisonStartMs != null ? match.poisonStartMs : POISON_START_MS), speed: match.poisonSpeed || POISON_SPEED, max: match.poisonMaxInset || POISON_MAX_INSET } : undefined; // 독구름이 나타나는 서버 시각 + 속도 (클라이언트가 서버 시계로 위치를 직접 계산)
     default: return undefined;
   }
 }
-const NET_TOP_KEYS = ['gameMode', 'lockMs', 'round', 'bossLives', 'gemHold', 'zone', 'poison'];
+const NET_TOP_KEYS = ['gameMode', 'lockMs', 'round', 'bossLives', 'gemHold', 'zone', 'poison', 'soccer'];
 
 // 한 명의 플레이어에게 이번 틱의 변경분을 보낸다.
 function sendDeltaState(match, pid, socket, now, slimCache) {
@@ -16941,6 +17175,7 @@ function gameLoopInner() {
     checkGates(match); // 문지기 모드: 문이 부서졌는지 확인
     updateGemGrab(match, now); // 쨍그랩 모드: 보석 생성/획득/승리 판정
     updateZoneKeeper(match, now); // 자리지기 모드: 중앙 원 점령/게이지/승리 판정
+    updateSoccer(match, now, dt); // 슈퍼축구: 공 이동/줍기/골 판정
     if (!match.over) flushGems(match);
     if (match.gameMode === 'showdown') { updateShowdown(match, now); flushDrinks(match); } // 쏘우다운: 상자 파괴/드링크 줍기
 
@@ -16966,6 +17201,7 @@ function gameLoopInner() {
         bossLives: match.boss ? match.bossLives : undefined,
         gemHold: gemHoldView(match, now), // 쨍그랩: 팀별 승리까지 남은 유지 시간(ms)
         zone: zoneView(match), // 자리지기: 점령 팀 + 팀별 게이지
+        soccer: soccerView(match),
         poison: netTopValue(match, now, 'poison'), // 녹아우 2:2 독구름
       });
     }
