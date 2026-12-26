@@ -2187,6 +2187,48 @@ const CHARACTERS = {
       launchDuration: 1.0,   // 적이 공중에 떠 있는 시간(초). 이 동안은 조작 불가 + 피격/총알 무시
     },
   },
+  // 고민: 서포터. 독 투척(적: 즉시 피해 + 중독 / 아군: 통과하며 회복) / 벽을 넘는 광역 회복약 궁극기 / 아군 전체 회복 가젯
+  gomin: {
+    id: 'gomin',
+    name: '고민',
+    moveSpeedTier: 'normal', // 이동속도: 보통
+    maxHp: 5700, // 1레벨 기준 체력
+    basic: {
+      name: '독 발사',
+      damage: 500,           // 맞는 즉시 피해 (1레벨 기준)
+      tickDamage: 300,       // 중독 피해 1번 (1레벨 기준)
+      toxicTicks: 3,         // 중독 피해 횟수
+      toxicInterval: 0.5,    // 중독 피해 간격(초)
+      allyHeal: 600,         // 아군에게 닿으면 회복 (1레벨 기준). 아군은 통과해서 지나감
+      speed: 500,            // px/초
+      radius: 14.4,          // 지기 기본공격 구체(12)보다 20% 큼
+      lifetime: 1.4,         // 사거리 = 500 x 1.4 = 700px
+      visual: 'toxicOrb',
+      ammoRegenSeconds: 2.5, // 탄창 1개당 재장전 시간
+    },
+    ultimate: {
+      name: '특효약 투척',
+      type: 'healLob',       // 벽을 넘어 던지고, 착지하면 범위 안의 아군은 회복 / 적은 피해 + 감속
+      damage: 1700,          // 적 피해 (1레벨 기준)
+      allyHeal: 2500,        // 아군(자신 포함) 회복 (1레벨 기준)
+      distance: 700,         // 최대 투척 거리(px)
+      minDistance: 0,
+      flightTime: 1.0,       // 착지까지 걸리는 시간(초)
+      arcHeight: 130,
+      radius: 14,            // 날아가는 약병 크기
+      landRadius: 200,       // 효과 범위 반경(px)
+      slowMult: 0.9,         // 적 이동속도 배율 (10% 감소)
+      slowSec: 2,
+      visual: 'healBomb',
+    },
+    gadget: {
+      name: '응급 처방',
+      type: 'allHeal',       // 즉시 발동: 거리와 상관없이 자신을 포함한 모든 아군 회복
+      instant: true,
+      ammoCost: 1,           // 탄창 1개 소모
+      allyHeal: 1200,        // 1레벨 기준
+    },
+  },
   // 해물파전: 어쌔신. 발차기(근접) + 사거리 끝에서 날아가는 신발 / 연쇄 돌진 궁극기 / 회전 발차기(기절) 가젯
   haemulpajeon: {
     id: 'haemulpajeon',
@@ -2284,6 +2326,10 @@ function describeBasic(b) {
     parts.push(`계란을 포물선으로 던져 땅에 떨어지면 깨짐 (벽을 넘어감), 던지는 거리는 조준으로 ${fmtNum(b.minDistance || 0)}~${fmtNum(b.distance)}px 조절 (거리와 상관없이 ${b.flightTime || 1}초 뒤에 착지)`);
     if (b.directDamage > 0) parts.push(`깨진 자리에 있던 적에게 ${fmtNum(b.directDamage)} 피해 + 흰자가 반경 ${b.poolRadius}로 퍼져 닿은 적에게 ${b.poolTickInterval}초마다 ${fmtNum(b.poolDamage)} 피해 (${b.poolLifetime}초 후 소멸)`);
     else parts.push(`깨진 자리에 흰자가 반경 ${b.poolRadius}로 퍼져, 닿은 적은 처음 ${fmtNum(b.poolFirstDamage || b.poolDamage)} 피해를 받고 이후 ${b.poolTickInterval}초마다 ${fmtNum(b.poolDamage)} 피해 (${b.poolLifetime}초 후 소멸)`);
+  } else if (b.toxicTicks > 0) {
+    // 고민: 독 발사
+    damage = b.damage;
+    parts.push(`[서포터] 커다란 독 덩어리를 발사 (사거리 ${Math.round(b.speed * b.lifetime)}). 맞은 적은 ${fmtNum(b.damage)} 피해 + 중독되어 ${b.toxicInterval}초마다 ${fmtNum(b.tickDamage)} 피해를 ${b.toxicTicks}번 더 받음. 아군은 통과하면서 ${fmtNum(b.allyHeal)} 회복`);
   } else if (b.type === 'lob') {
     // 나이: 포물선으로 던져 착지하면 폭발하는 실내화
     damage = b.explodeDamage;
@@ -2462,6 +2508,10 @@ function describeUltimate(u) {
     case 'summonChicken':
       desc = `조준 불필요, 체력 ${fmtNum(u.hp)}의 닭을 소환. ${u.duration}초 동안 적을 자동으로 추격하다가 사거리 안에 들어오면 적에게 돌격해서 ${fmtNum(u.damage)} 피해 (${u.attackInterval}초마다 돌격 가능)`;
       break;
+    case 'healLob':
+      damage = u.damage;
+      desc = `조준한 거리(최대 ${fmtNum(u.distance)}px)로 특효약을 던짐 (벽을 넘음, ${u.flightTime}초 뒤 착지). 반경 ${u.landRadius} 안의 아군(자신 포함)은 ${fmtNum(u.allyHeal)} 회복, 적은 ${fmtNum(u.damage)} 피해 + ${u.slowSec}초 동안 이동속도 ${Math.round((1 - u.slowMult) * 100)}% 감소`;
+      break;
     case 'fireLob':
       desc = `조준한 거리(${fmtNum(u.minDistance || 0)}~${fmtNum(u.distance)}px)로 불덩이를 포물선으로 던져(벽을 넘음, ${u.flightTime}초 뒤 착지) 착지 지점에 반경 ${u.poolRadius}의 불길을 ${u.poolLifetime}초 동안 만듦. 불길 안의 적은 이동속도 ${Math.round((1 - u.slowMultiplier) * 100)}% 감소 + 1초당 ${fmtNum(Math.round(u.poolDamage / u.poolTickInterval))} 피해`;
       break;
@@ -2482,6 +2532,9 @@ function describeUltimate(u) {
 function describeGadget(g) {
   let desc = '';
   switch (g.type) {
+    case 'allHeal':
+      desc = `조준 불필요, 자신을 포함한 모든 아군의 체력을 각각 ${fmtNum(g.allyHeal)} 회복`;
+      break;
     case 'burst': {
       if (g.bulletCount === 1) {
         const r = rangeOf(g);
@@ -2832,7 +2885,7 @@ function ownedGearsOf(u) {
 const STAR_POWER_CATALOG = [
   // 해물파전
   //  ultGuardMult/ultGuardSec: 궁극기를 쓰면 ultGuardSec초 동안 받는 피해 배율 / ultHitChargePct: 궁극기로 적을 맞히면 즉시 충전되는 궁극기 게이지(%) (궁극기 1번에 적 1명당 1번)
-  { id: 'haemulpajeon_star1', charId: 'haemulpajeon', slot: 1, name: '바삭한 방어', desc: '궁극기를 사용하면 2.5초 동안 받는 피해가 35% 감소', effect: { ultGuardMult: 0.65, ultGuardSec: 2.5 } },
+  { id: 'haemulpajeon_star1', charId: 'haemulpajeon', slot: 1, name: '바삭한 방어', desc: '궁극기를 사용하면 1.5초 동안 받는 피해가 35% 감소', effect: { ultGuardMult: 0.65, ultGuardSec: 1.5 } },
   { id: 'haemulpajeon_star2', charId: 'haemulpajeon', slot: 2, name: '연쇄 충전', desc: '궁극기로 적을 맞히면 즉시 궁극기 게이지 35% 충전 (적 1명당 1번, 2명을 맞히면 70%)', effect: { ultHitChargePct: 35 } },
   { id: 'minam_star1', charId: 'minam', slot: 1, name: '대용량 탄창', desc: '기본공격 탄창이 1개 늘어남 (3개 → 4개)', effect: { maxAmmoBonus: 1 } },
   { id: 'minam_star2', charId: 'minam', slot: 2, name: '날쌘 발걸음', desc: '이동속도 15% 증가', effect: { moveSpeedMult: 1.15 } },
@@ -3134,7 +3187,7 @@ function gearBonusOf(u, charId) {
     if (se.basicHitReloadAmmo) total.starHitReload = (total.starHitReload || 0) + se.basicHitReloadAmmo; // 구지 '속사 포격': 기본공격 적중 시 즉시 재장전되는 탄창 수
     if (se.fullAmmoDashMult) total.starFullDashMult = (total.starFullDashMult || 1) * se.fullAmmoDashMult; // 꽈리 '풀파워 돌진': 탄창이 가득 찼을 때 돌진 거리 배율
     if (se.panicSpeedBonus) { total.starPanicSpeedBonus = se.panicSpeedBonus; total.starPanicRatio = se.panicHpRatio || 0.1; total.starPanicSec = se.panicSpeedSec || 1; } // 꽈리 '죽기 살기': 체력이 낮아지면 잠깐 이동속도 증가
-    if (se.ultGuardMult) { total.starUltGuardMult = se.ultGuardMult; total.starUltGuardSec = se.ultGuardSec || 2.5; } // 해물파전 '바삭한 방어': 궁극기를 쓰면 잠깐 받는 피해 감소
+    if (se.ultGuardMult) { total.starUltGuardMult = se.ultGuardMult; total.starUltGuardSec = se.ultGuardSec || 1.5; } // 해물파전 '바삭한 방어': 궁극기를 쓰면 잠깐 받는 피해 감소
     if (se.ultHitChargePct) total.starUltHitChargePct = se.ultHitChargePct; // 해물파전 '연쇄 충전': 궁극기로 적을 맞히면 게이지 충전(%)
     if (se.ultGadgetCdReduce) total.starUltGadgetCdReduce = (total.starUltGadgetCdReduce || 0) + se.ultGadgetCdReduce; // 여똥이 '간식 재충전': 궁극기를 쓰면 가젯 쿨타임 감소(초)
     if (se.basicPoolSlowMult) total.starPoolSlowMult = Math.min(total.starPoolSlowMult || 1, se.basicPoolSlowMult); // 여똥이 '끈적한 똥가루': 똥가루 구름에 닿은 적 감속
@@ -3463,6 +3516,7 @@ const CHARACTER_PRICES = {
   jibangi: 300,
   majeongwon: 300,
   haemulpajeon: 300,
+  gomin: 300,
 };
 CHARACTER_PRICES[DEFAULT_CHARACTER_ID] = 0; // 기본 캐릭터는 항상 무료 (사용 가능한 캐릭터가 하나도 없는 상황 방지)
 function priceOf(id) {
@@ -3617,6 +3671,28 @@ const SKINS = {
     desc: '순한맛 라면으로 변신! 기본공격은 보배 대신 라면 스프가 날아가고, 궁극기는 폭탄 대신 보글보글 물이 끓는 냄비가 나와 뜨거운 물이 퍼져요. (외형만 바뀌고 성능은 그대로예요)',
     // bobae(기본공격 발사체)를 라면 스프 봉지로, bobaeBomb(궁극기 설치물)을 끓는 냄비로 바꿈. 피해/속도/사거리/범위/지속시간은 그대로
     visuals: { bobae: 'ramenSoup', bobaeBomb: 'ramenPot' },
+  },
+  bobae_holyknight: {
+    id: 'bobae_holyknight',
+    characterId: 'bobae',
+    name: '성광 기사',
+    price: null,
+    gemPrice: 200, // 💎 스킨 상점 전용 (보석 200개)
+    premium: true,
+    desc: '금빛 갑옷과 붉은 망토를 두른 빛의 영웅으로 변신! 기본공격은 눈부신 빛의 보석이 날아가고, 궁극기는 거대한 성검이 땅에 꽂힌 뒤 빛기둥이 솟아올라요. 하이퍼 차지가 발동하면 황금 빛 날개가 펼쳐지고, 가젯을 쓰면 빛이 몸으로 모여들어요. 성능은 그대로이고 겉모습과 효과만 바뀌어요.',
+    // bobae(기본공격 발사체)를 빛의 보석으로, bobaeBomb(궁극기 설치물)을 성검으로 바꿈. 피해/속도/사거리/범위/지속시간은 그대로
+    visuals: { bobae: 'holyGem', bobaeBomb: 'holySword' },
+  },
+  gomin_neondoctor: {
+    id: 'gomin_neondoctor',
+    characterId: 'gomin',
+    name: '네온 닥터',
+    price: null,
+    gemPrice: 100, // 💎 스킨 상점 전용 (보석 100개)
+    premium: true,
+    desc: '네온빛 미래 도시의 천재 의사로 변신! 형광 바이저와 흰 코트를 입고 의료 드론 2대가 주위를 돌아요. 기본공격은 빛나는 네온 캡슐, 궁극기는 육각형 홀로그램 치료장이 펼쳐지고, 가젯을 쓰면 아군에게 홀로그램 스캔이 지나가요. 성능은 그대로이고 겉모습과 효과만 바뀌어요.',
+    // toxicOrb(기본공격)를 네온 캡슐로, healBomb(궁극기 투척물/착지)을 드론 포드/홀로그램 치료장으로, healAura(가젯 연출)를 홀로그램 스캔으로 바꿈. 피해/회복/범위는 그대로
+    visuals: { toxicOrb: 'neonCapsule', healBomb: 'neonPod', healAura: 'neonScan' },
   },
   ekhe_poison: {
     id: 'ekhe_poison',
@@ -4032,6 +4108,49 @@ function repeatMissionsView(u) {
 // id 는 겹치지 않게 (클라이언트는 가장 최신 공지의 id 를 기억해서, 아직 안 읽은 공지가 있으면 버튼에 빨간 점을 띄운다)
 // date: 표시용 날짜 문자열 / tag: 'new'(신규) | 'balance'(밸런스) | 'fix'(수정) | 'etc' / items: 항목별 한 줄 설명
 const ANNOUNCEMENTS = [
+  {
+    id: '2026-12-26-gomin-neondoctor',
+    date: '2026-12-26',
+    tag: 'new',
+    title: '새 스킨: 고민 [네온 닥터]',
+    items: [
+      '💎 스킨 상점에서 💎 100보석으로 살 수 있어요. (고민을 잠금해제해야 살 수 있어요)',
+      '네온 캡슐, 홀로그램 치료장, 주위를 도는 의료 드론까지!',
+      '외형만 바뀌고 성능은 그대로예요.',
+    ],
+  },
+  {
+    id: '2026-12-26-bobae-holyknight',
+    date: '2026-12-26',
+    tag: 'new',
+    title: '새 스킨: 보배 [성광 기사]',
+    items: [
+      '💎 스킨 상점에서 💎 200보석으로 살 수 있어요. (보배를 잠금해제해야 살 수 있어요)',
+      '기본공격은 빛의 보석, 궁극기는 거대한 성검과 빛기둥! 하이퍼 차지 때는 황금 빛 날개가 펼쳐져요.',
+      '외형만 바뀌고 성능은 그대로예요.',
+    ],
+  },
+  {
+    id: '2026-12-26-gomin',
+    date: '2026-12-26',
+    tag: 'new',
+    title: '새 캐릭터 「고민」 추가! (서포터)',
+    items: [
+      '체력 5,700 / 탄창 3개 (1개당 2.5초) / 🪙 300 코인으로 잠금해제할 수 있어요. (수치는 1레벨 기준)',
+      '기본공격 [독 발사]: 적에게 500 피해 + 0.5초마다 300 피해 3번. 아군은 통과하며 600 회복.',
+      '가젯 [응급 처방]: 탄창 1개를 써서 자신을 포함한 모든 아군을 1,200씩 회복.',
+      '궁극기 [특효약 투척]: 벽을 넘겨 던져 범위 안의 아군은 2,500 회복, 적은 1,700 피해 + 2초 동안 이동속도 10% 감소.',
+    ],
+  },
+  {
+    id: '2026-12-26-haemulpajeon-star1-nerf',
+    date: '2026-12-26',
+    tag: 'balance',
+    title: '해물파전 스타파워 조정',
+    items: [
+      '스타파워 [바삭한 방어] 지속시간: 2.5초 → 1.5초 (너프, 받는 피해 35% 감소는 그대로)',
+    ],
+  },
   {
     id: '2026-12-25-jjapsae-orbit-nerf',
     date: '2026-12-25',
@@ -10053,6 +10172,7 @@ function respawnPlayer(m, respawned, invincibleMs) {
   respawned.rageUntil = 0;
   respawned.rollRatio = 0; respawned.rollDirX = 0; respawned.rollDirY = 0; respawned.rollHitAt = {}; respawned.ventUntil = 0; respawned.overdriveUntil = 0; respawned.overdriveTakenMult = 1; // 지방이
   respawned.slowUntil = 0; // 버피 감속도 초기화
+  respawned.toxic = null; respawned.toxicUntil = 0; // 고민의 중독
   respawned.starUltGuardUntil = 0; // 스타파워(해물파전 '바삭한 방어')
   respawned.buffySpeedUntil = 0; // 버피 이동속도 증가/임시 보호막도 초기화
   respawned.buffyShieldUntil = 0;
@@ -10336,6 +10456,65 @@ function eggSplat(match, b) {
 // 나이의 실내화: 조준한 방향/거리의 한 지점으로 포물선을 그리며 날아가 착지하면 폭발한다.
 // 날아가는 동안에는 벽/적/터렛/닭에 전혀 막히지 않고(벽을 넘음), 착지 지점은 던지는 순간 정해진다. 착지까지 걸리는 시간은 거리와 무관하게 spec.flightTime 으로 고정.
 // 거리는 클라이언트가 보낸 값(PC: 마우스까지의 거리 / 모바일: 스틱을 당긴 정도)을 minDistance ~ distance 로 제한해서 사용한다.
+// 고민: 아군 한 명 회복 (최대 체력 초과 불가, 회복받는 쪽의 회복 기어 적용) + 회복 연출
+function healAlly(match, target, amount, ownerId) {
+  if (!target.alive || !(amount > 0)) return;
+  const before = target.hp;
+  target.hp = Math.min(target.maxHp, target.hp + amount * (target.gearHealMult || 1));
+  const gained = Math.round(target.hp - before);
+  if (gained <= 0) return;
+  effectIdCounter += 1;
+  match.effects.push({ id: effectIdCounter, type: 'healPlus', x: target.x, y: target.y, amount: gained, ownerId, life: 0.8, maxLife: 0.8 });
+}
+
+// 고민의 중독: 정해진 간격으로 정해진 횟수만큼 피해. 다시 맞으면 겹치지 않고 횟수가 새로 채워짐
+function updateToxic(match, now) {
+  for (const id in match.players) {
+    const p = match.players[id];
+    if (!p.toxic) continue;
+    while (p.toxic && p.alive && !match.over && !match.roundEnding && now >= p.toxic.next) {
+      const t = p.toxic;
+      t.left -= 1;
+      t.next += t.interval;
+      if (t.left <= 0) { p.toxic = null; p.toxicUntil = 0; }
+      applyDamage(match, p, t.damage, t.ownerId, { chargeShooter: false });
+    }
+    if (!p.alive) { p.toxic = null; p.toxicUntil = 0; }
+  }
+}
+
+// 고민의 궁극기: 착지 범위 안의 아군은 회복, 적은 피해 + 감속 (벽과 상관없음)
+function explodeHealBomb(match, b) {
+  const cfg = b.healBomb;
+  const x = b.targetX, y = b.targetY;
+  const inRange = (o, r) => Math.hypot(o.x - x, o.y - y) < b.explodeRadius + r;
+  effectIdCounter += 1;
+  match.effects.push({ id: effectIdCounter, type: 'explosion', visual: b.visual === 'neonPod' ? 'neonField' : 'healBomb', x, y, radius: b.explodeRadius, ownerId: b.ownerId, life: 0.6, maxLife: 0.6 });
+  for (const id in match.players) {
+    const t = match.players[id];
+    if (match.over) return;
+    if (!t.alive || t.leaping || t.airborneTimeLeft > 0 || !inRange(t, PLAYER_RADIUS)) continue;
+    if (t.team === b.team) { healAlly(match, t, cfg.heal, b.ownerId); continue; }
+    if (t.invincibleUntil && Date.now() < t.invincibleUntil) continue;
+    applyDamage(match, t, cfg.damage, b.ownerId, { chargeShooter: false });
+    if (t.alive) {
+      const active = t.slowUntil && Date.now() < t.slowUntil;
+      t.slowMult = active ? Math.min(cfg.slowMult, t.slowMult || 1) : cfg.slowMult;
+      t.slowUntil = Math.max(active ? t.slowUntil : 0, Date.now() + cfg.slowSec * 1000);
+    }
+  }
+  const owner = match.players[b.ownerId];
+  const nonCharDamage = cfg.damage * getDamageMultiplier(owner) * ((owner && owner.nonCharDamageMult) || 1);
+  for (const turret of match.turrets) {
+    if (turret.hp > 0 && turret.team !== b.team && inRange(turret, turret.radius)) turret.hp -= nonCharDamage;
+  }
+  match.turrets = match.turrets.filter((t) => t.hp > 0);
+  for (const chicken of match.chickens) {
+    if (chicken.hp > 0 && chicken.team !== b.team && inRange(chicken, chicken.radius)) hitChicken(match, chicken, nonCharDamage, b.ownerId, { charge: false });
+  }
+  match.chickens = match.chickens.filter((c) => c.hp > 0);
+}
+
 function spawnLob(match, p, spec, sentDistance) {
   // 하이퍼 차지 발동 중 엑헤의 기본공격: 계란이 깨져서 퍼지는 흰자 범위 증가
   const hyperPoolOn = p.basic === spec && p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil;
@@ -10379,6 +10558,7 @@ function spawnLob(match, p, spec, sentDistance) {
     selfKnockback: spec.selfKnockback || 0, // 폭발 범위 안의 던진 본인을 밀쳐내는 거리(px)
     // 엑헤의 계란: 착지하면 폭발 대신 깨져서 직접 피해 + 흰자 웅덩이 (eggSplat)
     eggSplat: !!spec.eggSplat,
+    healBomb: spec.healBomb || null, // 고민의 특효약 { damage, heal, slowMult, slowSec }
     directDamage: spec.directDamage || 0,
     directRadius: spec.directRadius || 0,
     poolRadius: (spec.poolRadius || 0) * hyperPoolRadius,
@@ -10672,6 +10852,9 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
       x: spawnX,
       y: spawnY,
       knockback: spec.knockback || (isUltimate && p.starUltKnockback > 0 ? p.starUltKnockback : 0), // (스타파워 슈 '충격파 샷건': 궁극기 총알도 밀쳐냄) 0보다 크면 맞은 적을 날아온 방향으로 이 거리(px)만큼 밀쳐냄 (여똥이의 가젯 '프링글스')
+      allyHeal: !isUltimate && !isGadgetShot && spec.toxicTicks > 0 ? spec.allyHeal : 0, // 고민: 아군은 통과하며 회복
+      healedIds: spec.toxicTicks > 0 ? [] : null,
+      toxic: spec.toxicTicks > 0 ? { damage: spec.tickDamage, left: spec.toxicTicks, interval: spec.toxicInterval * 1000 } : null,
       sweep: true, // 모든 발사체: 이전 위치~현재 위치 선분 전체로 적중/벽 충돌을 판정 (빠른 탄이 대상/얇은 벽을 건너뛰지 않게)
       prevX: p.x,
       prevY: p.y,
@@ -13490,6 +13673,15 @@ function registerGameplayHandlers(socket) {
       }
       effectIdCounter += 1;
       match.effects.push({ id: effectIdCounter, type: 'spinKick', ownerId: p.id, x: p.x, y: p.y, radius: spinRadius, life: 0.5, maxLife: 0.5 }); // 사방으로 휘두르는 발 연출
+    } else if (gadget.type === 'allHeal') {
+      // 고민의 응급 처방: 자신을 포함한 살아있는 모든 아군 회복 (탄창 소모는 아래 공통 처리)
+      for (const pid in match.players) {
+        const ally = match.players[pid];
+        if (!ally.alive || ally.team !== p.team) continue;
+        healAlly(match, ally, gadget.allyHeal, p.id);
+        effectIdCounter += 1;
+        match.effects.push({ id: effectIdCounter, type: 'healAura', visual: skinVisual(p, 'healAura'), x: ally.x, y: ally.y, ownerId: p.id, life: 0.6, maxLife: 0.6 });
+      }
     } else if (gadget.type === 'maximBlast') {
       castMaximBlast(match, p, gadget);
     } else if (gadget.type === 'reflect') {
@@ -13960,6 +14152,9 @@ function registerGameplayHandlers(socket) {
     } else if (ult.type === 'quake') {
       // 업할의 대지 강타: 조준한 방향으로 넓고 먼 부채꼴 지진 (피해 + 기절). 궁극기 게이지는 충전하지 않음
       performMeleeAttack(match, p, ult, true);
+    } else if (ult.type === 'healLob') {
+      // 고민의 특효약: 조준한 거리로 던져 벽을 넘김. 착지 처리는 explodeHealBomb
+      spawnLob(match, p, { ...ult, explodeRadius: ult.landRadius, healBomb: { damage: ult.damage, heal: ult.allyHeal, slowMult: ult.slowMult, slowSec: ult.slowSec } }, data && data.distance);
     } else if (ult.type === 'fireLob') {
       // 차차의 '문': 조준한 거리(서버가 minDistance ~ distance 로 제한)로 불덩이를 던져 착지 지점에 불길을 만듦 (벽을 넘어감)
       spawnLob(match, p, { ...ult, eggSplat: true }, data && data.distance);
@@ -15008,6 +15203,7 @@ function updateMatch(match, dt, now) {
             return true;
           }
         }
+        if (b.healBomb) { explodeHealBomb(match, b); return false; } // 고민: 광역 회복 + 피해
         if (b.mine) { spawnMines(match, b); return false; } // 맥심: 폭발 대신 폭탄 3개 설치
         if (b.blackHole) { createBlackHole(match, b); return false; } // 근수니의 중력 덩어리: 폭발 대신 블랙홀 생성
         if (b.eggSplat) { eggSplat(match, { ...b, x: b.targetX, y: b.targetY }); return false; } // 엑헤의 계란: 폭발 대신 깨짐
@@ -15078,6 +15274,11 @@ function updateMatch(match, dt, now) {
       if (pid === b.ownerId) continue; // 자기 자신 총알은 무시
       if (target.leaping) continue; // 점프 중(모카 궁극기)인 대상은 총알이 통과함
       if (target.airborneTimeLeft > 0) continue; // 하늘에 떠 있는 대상(시스템 궁극기)도 총알이 통과함
+      // 고민의 독: 아군에게 닿으면 한 번만 회복시키고 그대로 통과
+      if (b.allyHeal > 0 && target.team === b.team && !b.healedIds.includes(pid) && bulletDistTo(b, target.x, target.y) < PLAYER_RADIUS + b.radius) {
+        b.healedIds.push(pid);
+        healAlly(match, target, b.allyHeal, b.ownerId);
+      }
       if (!FRIENDLY_FIRE && owner && target.team === owner.team) continue; // 아군 총알은 그대로 통과
       if (b.hitIds && b.hitIds.includes(pid)) continue; // 관통 발사체가 이미 맞힌 대상은 다시 맞히지 않음
 
@@ -15154,6 +15355,11 @@ function updateMatch(match, dt, now) {
           }
           if (b.hitReload > 0) { const hrShooter = match.players[b.ownerId]; if (hrShooter && hrShooter.alive && hrShooter.id !== target.id && hrShooter.team !== target.team) addReloadProgress(hrShooter, b.hitReload); } // 스타파워(구지 '속사 포격'): 적중하면 즉시 탄창 재장전
           applyDamage(match, target, bulletDamageFor(b, target), b.ownerId, { chargeShooter: !b.isUltimate, chain: b.chain, chargeScale: b.chargeScale }); // 미지의 돌의 조각은 chargeScale 만큼만 게이지 충전
+          if (b.toxic && target.alive && !(target.invincibleUntil && Date.now() < target.invincibleUntil)) { // 고민: 중독
+            const nowT = Date.now();
+            target.toxic = { damage: b.toxic.damage, left: b.toxic.left, interval: b.toxic.interval, next: nowT + b.toxic.interval, ownerId: b.ownerId };
+            target.toxicUntil = nowT + b.toxic.left * b.toxic.interval;
+          }
           if (b.buffyShot) { // 버피(기본공격): 한 번에 나간 총알을 모두 맞히면 잠깐 이동속도 증가
             const shooter = match.players[b.ownerId];
             if (shooter && shooter.buffyShotHits && shooter.buffyShotHits[b.buffyShot.id] != null) {
@@ -15409,7 +15615,7 @@ function updateMatch(match, dt, now) {
     if (bomb.fuseLeft <= 0) {
       bomb.exploded = true;
       effectIdCounter += 1;
-      match.effects.push({ id: effectIdCounter, type: 'explosion', x: bomb.x, y: bomb.y, radius: bomb.radius, life: EFFECT_LIFETIME, visual: bomb.visual === 'ramenPot' ? 'ramenSplash' : undefined });
+      match.effects.push({ id: effectIdCounter, type: 'explosion', x: bomb.x, y: bomb.y, radius: bomb.radius, life: EFFECT_LIFETIME, visual: bomb.visual === 'ramenPot' ? 'ramenSplash' : bomb.visual === 'holySword' ? 'holyNova' : undefined });
 
       for (const pid in match.players) {
         const target = match.players[pid];
@@ -16598,7 +16804,7 @@ function runAiBot(match, botId, ai, dt, now) {
     else if (!offensiveOK) use = false; // 도망/은신 중에는 공격 궁극기를 아낌
     else if (ult.type === 'overdrive') use = !!target && dist < 700; // 지방이: 적이 가까이 있으면 사용
       else if (ult.type === 'summonBomb') use = !!target && dist < 650; // 맥심: 추격 폭탄은 적이 가까이 있으면 사용
-    else if (ult.type === 'leap' || ult.type === 'blackhole' || ult.type === 'fireLob' || ult.type === 'teleportLob') {
+    else if (ult.type === 'leap' || ult.type === 'blackhole' || ult.type === 'fireLob' || ult.type === 'teleportLob' || ult.type === 'healLob') {
       use = !!target && dist <= ult.distance * 0.95 && dist >= Math.min(ult.distance, ult.minDistance || 0);
       arg = { distance: dist };
     } else if (ult.type === 'dash' || ult.type === 'burst' || ult.type === 'pushDash' || ult.type === 'chainDash') use = !!target && dist < ur * (mode === 'chase' ? 1.0 : 0.9) && (losClear || !!ult.pierceWalls);
@@ -16613,6 +16819,7 @@ function runAiBot(match, botId, ai, dt, now) {
     const escaping = mode === 'flee' || mode === 'desperate';
     if (g.type === 'bodySwap') use = !p.isCompanion && myR < 0.55 && !!findCompanion(match, p.id); // 당황: 체력이 깎였을 때 짝꿍과 몸을 바꿔 회복
     else if (g.type === 'heal') use = myR < 0.6;
+    else if (g.type === 'allHeal') use = p.ammo >= g.ammoCost && Object.values(match.players).some((q) => q.alive && q.team === p.team && q.hp < q.maxHp * 0.65);
     else if (g.type === 'reloadAmmo') use = p.ammo === 0;
     else if (g.type === 'reloadBoost') use = !!target && p.ammo <= 1;
     else if (g.type === 'ultCharge') use = !!target && p.ultimateCharge < 60;
@@ -17041,8 +17248,8 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["totemDamageMult", "dashLaunch", "leapUltSlow", "starFullDashMult", "starFullDashShot", "starPanicSpeedBonus", "starPanicRatio", "starPanicSec", "starPanicUsed", "starPanicUntil", "starUltGadgetCdReduce", "starUltGuardMult", "starUltGuardSec", "starUltHitChargePct", "buffyShoeSlowMult", "buffyShoeSlowSec", "buffyUltGadgetCdReduce", "starPoolSlowMult", "starMaxTurrets", "starTurretHpBonus", "starUltSpeedMult", "starUltSpeedSec", "starUltSpeedUntil", "starUltAmmoLoss", "starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "buffyGadgetSelfHeal", "roll", "rollDirX", "rollDirY", "rollHitAt", "overdriveTakenMult", "buffyHyperTeleportBlastDamage", "buffyHyperTeleportBlastRadius", "buffySelfBlastWallJump", "buffyReflectSpeedMult", "buffyCenterThornPierce", "buffyTeleportStealthSec", "buffyHyperBlackholeBreakWalls", "buffyHyperUltChargeMult", "hop", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
-  bullets: new Set(["spray", "sprayHits", "sprayStopped", "startRadius", "maskSeconds", "hitReload", "breakWalls", "edgeBonus", "mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "teleportBlast", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
+  players: new Set(["toxic", "totemDamageMult", "dashLaunch", "leapUltSlow", "starFullDashMult", "starFullDashShot", "starPanicSpeedBonus", "starPanicRatio", "starPanicSec", "starPanicUsed", "starPanicUntil", "starUltGadgetCdReduce", "starUltGuardMult", "starUltGuardSec", "starUltHitChargePct", "buffyShoeSlowMult", "buffyShoeSlowSec", "buffyUltGadgetCdReduce", "starPoolSlowMult", "starMaxTurrets", "starTurretHpBonus", "starUltSpeedMult", "starUltSpeedSec", "starUltSpeedUntil", "starUltAmmoLoss", "starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "buffyGadgetSelfHeal", "roll", "rollDirX", "rollDirY", "rollHitAt", "overdriveTakenMult", "buffyHyperTeleportBlastDamage", "buffyHyperTeleportBlastRadius", "buffySelfBlastWallJump", "buffyReflectSpeedMult", "buffyCenterThornPierce", "buffyTeleportStealthSec", "buffyHyperBlackholeBreakWalls", "buffyHyperUltChargeMult", "hop", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  bullets: new Set(["allyHeal", "healedIds", "toxic", "healBomb", "spray", "sprayHits", "sprayStopped", "startRadius", "maskSeconds", "hitReload", "breakWalls", "edgeBonus", "mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "teleportBlast", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
   turrets: new Set(["fireInterval", "fireCooldown", "bulletSpeed", "bulletRadius", "bulletLifetime"]),
@@ -17230,6 +17437,7 @@ function gameLoopInner() {
     if (match.aiBots) updateAiBots(match, dt, now); // AI 연습 대결의 봇 행동
     updateMatch(match, dt, now);
     applyGateGuard(match); // 문지기 모드: 스타파워(지기 '문 수호자') 문 피해 감소 (checkGates 보다 먼저)
+    updateToxic(match, now); // 고민의 중독
     if (match.poisonOn && !match.over) updatePoison(match, dt, now); // 녹아우 2:2: 라운드 시작 3분 뒤부터 독구름
     if (match.boss) updateBoss(match, dt, now); // 보스전: 보스 행동 패턴
     checkGates(match); // 문지기 모드: 문이 부서졌는지 확인
