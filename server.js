@@ -10057,8 +10057,12 @@ function addReloadProgress(p, fraction) {
 function hitChicken(match, target, damage, shooterId, { charge = false, chargeScale = 1, noLifesteal = false } = {}) {
   const before = target.hp;
   target.hp -= damage;
+  if ((target.boss || target.isGate) && damage > 0) { // 통계: 문과 보스에게 준 피해 (당황의 AI 짝꿍이 준 건 주인 몫)
+    let attacker = match.players[shooterId];
+    if (attacker && attacker.isCompanion) attacker = match.players[attacker.ownerId];
+    recordDamage(match, attacker, target, Math.min(damage, Math.max(0, before)), false);
+  }
   if (!target.boss || !(damage > 0)) return;
-  recordDamage(match, match.players[shooterId], null, Math.min(damage, Math.max(0, before)), false);
   const shooter = match.players[shooterId];
   if (!shooter || shooter.team === target.team) return;
   if (!noLifesteal && lifestealFracOf(shooter) > 0 && shooter.alive) {
