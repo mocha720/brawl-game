@@ -9941,7 +9941,225 @@ function drawRobotArm(b) {
 // ===== 캐릭터 스킨 외형 =====
 // 서버가 플레이어 정보에 skin(장착한 스킨 id)을 담아 보내므로, 상대방의 스킨도 모두에게 똑같이 보인다.
 // body: 몸통 색 (없으면 기본 색), draw: 바라보는 방향이 +x 가 되도록 회전된 좌표계에서 추가로 그리는 함수
+// 똥파리 [황금 스카라베 파라오]: 몸 뒤 날개/태양 후광
+function drawScarabFx(p) {
+  if (!p.alive) return;
+  const t = Date.now() / 1000, R = PLAYER_RADIUS, hyper = p.hyperLeft > 0;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  if (hyper) { // 태양 후광
+    ctx.save();
+    ctx.translate(0, -R * 0.5);
+    ctx.rotate(t * 0.8);
+    ctx.strokeStyle = 'rgba(255,205,70,0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, R * 1.55, 0, Math.PI * 2);
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      ctx.moveTo(Math.cos(a) * R * 1.7, Math.sin(a) * R * 1.7);
+      ctx.lineTo(Math.cos(a) * R * 2.2, Math.sin(a) * R * 2.2);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  const flap = Math.sin(t * (hyper ? 9 : 4)) * 0.12, size = hyper ? 1.3 : 1;
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side * size, size);
+    ctx.rotate(-flap);
+    ['#0f7c86', '#1fb5ad', '#f2c14e'].forEach((col, i) => { // 세 겹 깃
+      const len = R * (2.5 - i * 0.45);
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#3b2a08';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(R * 0.3, 0);
+      ctx.quadraticCurveTo(len * 0.6, -R * (1.5 - i * 0.3), len, -R * (1.0 - i * 0.25));
+      ctx.quadraticCurveTo(len * 0.75, R * (0.1 + i * 0.1), R * 0.3, R * 0.5);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    });
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// 몸 위: 파라오 두건, 이마의 태양 보석, 눈, 가슴 목걸이
+function drawScarabBody(R) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  // 두건
+  ctx.beginPath();
+  ctx.moveTo(-R * 1.2, R * 0.55);
+  ctx.quadraticCurveTo(-R * 1.15, -R * 1.45, 0, -R * 1.4);
+  ctx.quadraticCurveTo(R * 1.15, -R * 1.45, R * 1.2, R * 0.55);
+  ctx.lineTo(R * 0.7, R * 0.55);
+  ctx.quadraticCurveTo(R * 0.85, -R * 0.55, 0, -R * 0.6);
+  ctx.quadraticCurveTo(-R * 0.85, -R * 0.55, -R * 0.7, R * 0.55);
+  ctx.closePath();
+  ctx.fillStyle = '#f2c14e'; ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = '#1d3f8f';
+  for (let y = -R * 1.2; y < R * 0.6; y += R * 0.4) ctx.fillRect(-R * 1.3, y, R * 2.6, R * 0.17);
+  ctx.restore();
+  ctx.strokeStyle = '#3b2a08'; ctx.lineWidth = 2; ctx.stroke();
+  // 이마 보석
+  ctx.fillStyle = '#ff5a36';
+  ctx.beginPath(); ctx.arc(0, -R * 0.95, R * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // 눈 (아이라인)
+  for (const s of [-1, 1]) {
+    ctx.fillStyle = '#aef8ff';
+    ctx.beginPath(); ctx.ellipse(s * R * 0.33, -R * 0.15, R * 0.2, R * 0.13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(s * R * 0.52, -R * 0.15); ctx.lineTo(s * R * 0.74, -R * 0.05); ctx.stroke();
+  }
+  // 목걸이
+  ctx.lineCap = 'round';
+  [['#f2c14e', 0.82], ['#1fb5ad', 0.64], ['#f2c14e', 0.46]].forEach(([col, r]) => {
+    ctx.strokeStyle = col; ctx.lineWidth = R * 0.16;
+    ctx.beginPath(); ctx.arc(0, R * 0.05, R * r, Math.PI * 0.2, Math.PI * 0.8); ctx.stroke();
+  });
+  ctx.restore();
+}
+
+// 기본공격: 태양 구슬 (충전할수록 반경이 커짐)
+function drawScarabSun(b) {
+  const r = Math.max(2, b.radius);
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(Math.atan2(b.vy || 0, b.vx || 1));
+  ctx.fillStyle = 'rgba(255,170,40,0.4)';
+  ctx.beginPath(); ctx.moveTo(-r * 3.2, 0); ctx.lineTo(0, -r); ctx.lineTo(0, r); ctx.closePath(); ctx.fill();
+  const g = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r * 1.5);
+  g.addColorStop(0, '#fffbe0');
+  g.addColorStop(0.55, '#ffc22e');
+  g.addColorStop(1, 'rgba(255,110,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, r * 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.rotate(Date.now() / 120);
+  ctx.strokeStyle = '#7a3d00'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.75, 0, Math.PI * 2); ctx.moveTo(-r * 0.75, 0); ctx.lineTo(r * 0.75, 0); ctx.stroke();
+  ctx.restore();
+}
+
+// 궁극기: 황금 창
+function drawPharaohSpear(b) {
+  const L = b.radius * 5, w = b.radius * 0.85;
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(Math.atan2(b.vy || 0, b.vx || 1));
+  ctx.strokeStyle = 'rgba(31,181,173,0.55)'; ctx.lineWidth = w;
+  ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(-L * 0.45, 0); ctx.stroke();
+  ctx.strokeStyle = '#8a5a14'; ctx.lineWidth = w * 0.5;
+  ctx.beginPath(); ctx.moveTo(-L * 0.5, 0); ctx.lineTo(L * 0.1, 0); ctx.stroke();
+  ctx.fillStyle = '#ffd766'; ctx.strokeStyle = '#3b2a08'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(L * 0.55, 0); ctx.lineTo(L * 0.08, -w); ctx.lineTo(L * 0.18, 0); ctx.lineTo(L * 0.08, w); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+// 배추 [은하 수호자]: 몸 주위를 도는 별 궤도
+function drawGalaxyFx(p) {
+  if (!p.alive) return;
+  const t = Date.now() / 1000, R = PLAYER_RADIUS, hyper = p.hyperLeft > 0;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  const glow = ctx.createRadialGradient(0, 0, R * 0.5, 0, 0, R * 2.4);
+  glow.addColorStop(0, hyper ? 'rgba(190,120,255,0.65)' : 'rgba(130,90,255,0.4)');
+  glow.addColorStop(1, 'rgba(60,30,160,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(0, 0, R * 2.4, 0, Math.PI * 2); ctx.fill();
+  for (let k = 0; k < (hyper ? 2 : 1); k++) {
+    ctx.save();
+    ctx.rotate(k ? 0.5 : -0.35);
+    ctx.strokeStyle = 'rgba(180,220,255,0.6)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(0, 0, R * 2, R * 0.7, 0, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      const a = t * (k ? -2.6 : 2) + i * Math.PI * 2 / 3;
+      drawStar4(ctx, Math.cos(a) * R * 2, Math.sin(a) * R * 0.7, 6, i ? '#ffffff' : '#ffe27a');
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// 몸 위: 수정 배춧잎 왕관, 빛나는 눈, 몸속의 별
+function drawGalaxyBody(R) {
+  const t = Date.now() / 1000;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  [[-0.75, 0.75], [0.75, 0.75], [-0.4, 1.05], [0.4, 1.05], [0, 1.35]].forEach(([dx, h]) => {
+    ctx.fillStyle = h > 1 ? '#8ff7d8' : '#5fc9f0';
+    ctx.strokeStyle = '#eafffb'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(dx * R - R * 0.22, -R * 0.65);
+    ctx.quadraticCurveTo(dx * R * 1.4 - R * 0.2, -R * (0.7 + h * 0.6), dx * R * 1.45, -R * (0.7 + h));
+    ctx.quadraticCurveTo(dx * R * 1.4 + R * 0.2, -R * (0.7 + h * 0.6), dx * R + R * 0.22, -R * 0.65);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  });
+  [[-0.5, 0.45], [0.55, 0.3], [0.1, 0.65], [-0.15, -0.5]].forEach(([x, y], i) => {
+    drawStar4(ctx, x * R, y * R, 2.5 + 1.5 * Math.abs(Math.sin(t * 3 + i * 2)), '#ffffff');
+  });
+  ctx.fillStyle = '#c9fbff';
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * R * 0.33, -R * 0.08, R * 0.16, R * 0.24, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+
+// 기본공격: 퍼지며 도는 나선 은하
+function drawGalaxyRingEffect(e) {
+  const t = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.5)));
+  const r = Math.max(2, (e.radius || 130) * (0.45 + 0.55 * Math.min(1, t * 2.2)));
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.globalAlpha = 1 - Math.max(0, t - 0.5) * 2;
+  const g = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
+  g.addColorStop(0, 'rgba(255,240,255,0.35)');
+  g.addColorStop(0.55, 'rgba(130,80,255,0.28)');
+  g.addColorStop(1, 'rgba(70,200,255,0.3)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#8ff7d8'; ctx.lineWidth = 2.5; ctx.stroke(); // 판정 범위
+  ctx.rotate(t * 4);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.strokeStyle = i % 2 ? 'rgba(120,230,255,0.85)' : 'rgba(215,160,255,0.85)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    for (let s = 0; s <= 1.001; s += 0.1) ctx.lineTo(Math.cos(s * 2.4) * r * (0.12 + 0.82 * s), Math.sin(s * 2.4) * r * (0.12 + 0.82 * s));
+    ctx.stroke();
+    drawStar4(ctx, r * 0.78, 0, 7, '#ffffff');
+  }
+  ctx.restore();
+}
+
+// 궁극기: 고리 두른 행성 (원점 기준)
+function drawRingPlanet(r) {
+  const R = Math.max(2, r);
+  const g = ctx.createRadialGradient(-R * 0.4, -R * 0.4, R * 0.1, 0, 0, R);
+  g.addColorStop(0, '#d9fbff');
+  g.addColorStop(0.5, '#6d7cff');
+  g.addColorStop(1, '#2a145e');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(0, 0, R * 1.75, R * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+  drawStar4(ctx, R * 1.75, 0, 6, '#ffffff');
+}
+
 const SKIN_LOOKS = {
+  baechu_galaxy: {
+    body: '#2b1a6b',
+    avatarRing: '#8ff7d8',
+    upright: true,
+    drawFx(p) { drawGalaxyFx(p); },
+    draw(R) { drawGalaxyBody(R); },
+  },
+  ddongpari_pharaoh: {
+    body: '#146c70',
+    avatarRing: '#ffd766',
+    upright: true,
+    drawFx(p) { drawScarabFx(p); },
+    draw(R) { drawScarabBody(R); },
+  },
   gomin_neondoctor: {
     // 네온 닥터: 흰 코트 + 검은 머리 + 형광 바이저 + 네온 십자. 주위를 도는 의료 드론 2대 (drawFx)
     body: '#eef1f8',
@@ -13621,7 +13839,7 @@ function drawSlipperBullet(b) {
 
   if (hasTarget) {
     // 착지 지점 경고: 폭발 범위가 점점 차오름 (배추의 순간이동은 초록색 착지 표시)
-    const cab = b.visual === 'cabbage';
+    const cab = b.visual === 'cabbage' || b.visual === 'ringPlanet';
     ctx.beginPath();
     ctx.arc(tx, ty, R, 0, Math.PI * 2);
     ctx.fillStyle = cab ? `rgba(90, 210, 90, ${0.05 + 0.1 * t})` : `rgba(255, 90, 130, ${0.05 + 0.1 * t})`;
@@ -13702,6 +13920,7 @@ function drawSlipperBullet(b) {
   if (b.visual === 'maximBomb') { ctx.rotate(-(now * 11 + b.id)); ctx.rotate(Math.sin(now * 7) * 0.25); drawMaximBombShape(r * 1.35, now, t); ctx.restore(); return; } // 맥심: 날아가는 폭탄
   if (b.visual === 'tray') { drawTrayBody(r, now, t); ctx.restore(); return; } // 나이 주방장: 실내화 대신 은쟁반
   if (b.visual === 'gravitySphere') { drawGravitySphere(r, now); ctx.restore(); return; } // 근수니: 중력 덩어리
+  if (b.visual === 'ringPlanet') { drawRingPlanet(r); ctx.restore(); return; } // 배추 은하 수호자: 고리 행성
   if (b.visual === 'cabbage') { drawCabbageBody(r, now); ctx.restore(); return; } // 배추: 순간이동 배추
   if (b.visual === 'fireball') { drawFireball(r, now); ctx.restore(); return; } // 차차 '문': 불덩이
   // 밑창
@@ -18720,6 +18939,9 @@ function drawBulletShape(b) {
     return;
   }
 
+  if (b.visual === 'scarabSun') { drawScarabSun(b); return; }
+  if (b.visual === 'pharaohSpear') { drawPharaohSpear(b); return; }
+
   if (b.visual === 'poopShot') {
     // 똥파리의 똥 날리기 - 충전할수록 커지는 똥 (반경이 곧 크기) + 짧은 꼬리
     ctx.save();
@@ -20449,6 +20671,8 @@ function drawEffect(e) {
     ctx.restore();
   } else if (e.type === 'melee' && e.visual === 'cabbageRing') {
     drawCabbageRingEffect(e);
+  } else if (e.type === 'melee' && e.visual === 'galaxyRing') {
+    drawGalaxyRingEffect(e);
   } else if (e.type === 'rope') {
     drawRopeEffect(e);
   } else if (e.type === 'healAura') {
