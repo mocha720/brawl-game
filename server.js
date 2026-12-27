@@ -10209,7 +10209,7 @@ function gearChainMult(shooter, chain) {
 // ===== 경기 통계: 준 피해 / 받은 피해 / 처치 (경기가 끝날 때 클라이언트로 보냄) =====
 function statOf(match, p) {
   const all = match.stats || (match.stats = {});
-  return all[p.id] || (all[p.id] = { id: p.id, name: p.name, team: p.team, dealt: 0, taken: 0, kills: 0 });
+  return all[p.id] || (all[p.id] = { id: p.id, name: p.name, team: p.team, dealt: 0, taken: 0, kills: 0, gate: 0 });
 }
 function recordDamage(match, shooter, target, amount, killed) {
   if (!(amount > 0)) return;
@@ -10217,12 +10217,14 @@ function recordDamage(match, shooter, target, amount, killed) {
   if (shooter && !shooter.isCompanion && !shooter.minion && (!target || shooter.team !== target.team)) {
     const s = statOf(match, shooter);
     s.dealt += amount;
+    if (target && target.isGate) s.gate += amount; // 문지기: 문에 준 피해 (준 피해에도 포함)
     if (killed && target && !target.isCompanion && !target.isGate) s.kills += 1;
   }
 }
 function matchStats(match) {
   for (const p of Object.values(match.players || {})) if (!p.isCompanion && !p.isGate && !p.minion) statOf(match, p); // 피해가 0인 참가자도 표시
-  return Object.values(match.stats || {}).map((s) => ({ ...s, dealt: Math.round(s.dealt), taken: Math.round(s.taken) }));
+  const gateMode = match.gameMode === 'gatekeeper';
+  return Object.values(match.stats || {}).map((s) => ({ ...s, dealt: Math.round(s.dealt), taken: Math.round(s.taken), gate: gateMode ? Math.round(s.gate) : null }));
 }
 
 function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, noLifesteal, chargeScale, exact, maskBurn } = {}) {
