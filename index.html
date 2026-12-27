@@ -6167,8 +6167,13 @@ function setupMatchStats(stats) {
   const box = document.getElementById('matchStatsBox'), btn = document.getElementById('statsBtn');
   const list = (stats || []).slice().sort((a, b) => b.dealt - a.dealt);
   const td = 'padding:4px 8px; text-align:right; white-space:nowrap;';
-  box.innerHTML = `<table style="width:100%; border-collapse:collapse; font-size:13px;"><tr><th style="text-align:left">플레이어</th><th style="${td}">준 피해</th><th style="${td}">받은 피해</th><th style="${td}">처치</th></tr>${
-    list.map((s) => `<tr style="${s.id === myId ? 'color:#ffd766; font-weight:bold;' : ''}"><td style="text-align:left">${s.team === myTeam ? '🔵' : '🔴'} ${escapeHtml(s.name)}${s.id === myId ? ' (나)' : ''}</td><td style="${td}">${s.dealt.toLocaleString()}</td><td style="${td}">${s.taken.toLocaleString()}</td><td style="${td}">${s.kills}</td></tr>`).join('')
+  // 슈퍼 플레이어 점수 = 준 피해 + 처치 1번당 1500 + 받은 피해(버틴 양)의 25%
+  const superScore = (s) => s.dealt + s.kills * 1500 + s.taken * 0.25;
+  const best = list.reduce((a, s) => ((s.dealt > 0 || s.kills > 0) && (!a || superScore(s) > superScore(a)) ? s : a), null);
+  const badge = '<span style="margin-left:6px; padding:1px 7px; border-radius:9px; background:#ffd766; color:#3b2a08; font-size:11px; font-weight:bold; white-space:nowrap;">⭐ 슈퍼 플레이어</span>';
+  const gateMode = list.some((s) => s.gate != null); // 문지기 모드에서만 '문에 준 피해' 칸 표시
+  box.innerHTML = `<table style="width:100%; border-collapse:collapse; font-size:13px;"><tr><th style="text-align:left">플레이어</th><th style="${td}">준 피해</th>${gateMode ? `<th style="${td}">문에 준 피해</th>` : ''}<th style="${td}">받은 피해</th><th style="${td}">처치</th></tr>${
+    list.map((s) => `<tr style="${s.id === myId ? 'color:#ffd766; font-weight:bold;' : ''}"><td style="text-align:left">${s.team === myTeam ? '🔵' : '🔴'} ${escapeHtml(s.name)}${s.id === myId ? ' (나)' : ''}${best && s.id === best.id ? badge : ''}</td><td style="${td}">${s.dealt.toLocaleString()}</td>${gateMode ? `<td style="${td}">${s.gate.toLocaleString()}</td>` : ''}<td style="${td}">${s.taken.toLocaleString()}</td><td style="${td}">${s.kills}</td></tr>`).join('')
   }</table>`;
   box.style.display = 'none';
   btn.textContent = '📊 통계 보기';
@@ -23216,6 +23221,46 @@ function drawAimArea(path, rgb) {
   ctx.restore();
 }
 
+// 공격 모양별 범위: 자기 주위 원 / 착지 원 / 부채꼴 / 직선 띠
+function drawAimShape(me, spec, range, ang, rgb, landDist) {
+  if (!spec) return;
+  const circle = (x, y, r) => drawAimArea(() => ctx.arc(x, y, r, 0, Math.PI * 2), rgb);
+  const cone = (deg) => {
+    if (deg >= 359) { circle(me.x, me.y, range); return; }
+    const half = deg * Math.PI / 360;
+    drawAimArea(() => { ctx.moveTo(me.x, me.y); ctx.arc(me.x, me.y, range, ang - half, ang + half); ctx.closePath(); }, rgb);
+  };
+  if (spec.auraRadius) { circle(me.x, me.y, spec.auraRadius); return; } // 토템 등 자기 주위 효과
+  if (!(range > 0)) { // 조준이 필요 없는 자기 중심 범위
+    const r = spec.pushRadius || spec.radius;
+    if (r > 40) circle(me.x, me.y, r);
+    return;
+  }
+  const hy = me.hyperLeft > 0 && me.hyper && spec === me.ultimate ? me.hyper : {}; // 하이퍼 차지로 커지는 궁극기 범위
+  const land = (spec.landRadius || spec.explodeRadius || spec.blastRadius || spec.poolRadius || spec.areaRadius || spec.strikeRadius || (spec.dropBomb && spec.dropBomb.radius) || 0)
+    * (hy.ultimateLandRadiusMultiplier || hy.ultimateRadiusMultiplier || hy.healLobRadiusMultiplier || 1);
+  if (spec.dropBomb) { circle(me.x, me.y, land); return; } // 구지: 뛰기 전 자리에 폭탄
+  if (land && (spec.distance || spec.type === 'lob' || spec.type === 'healLob' || spec.type === 'fireLob' || spec.type === 'leap')) { // 착지 지점 원
+    circle(me.x + Math.cos(ang) * landDist, me.y + Math.sin(ang) * landDist, land);
+    return;
+  }
+  const boost = me.hyperLeft > 0 && me.hyper && spec === me.basic && me.hyper.basicAngleMultiplier ? me.hyper.basicAngleMultiplier : 1;
+  if (spec.angleDegrees) { cone(spec.angleDegrees * boost); return; }      // 근접 부채꼴
+  if (spec.spray && spec.spray.puffs) { cone(36); return; }                // 스프레이
+  if (spec.randomSpreadDegrees) { cone(spec.randomSpreadDegrees); return; } // 난사
+  if (spec.spreadDegrees && (spec.pelletCount > 1 || spec.bulletCount > 1 || spec.count > 1)) { cone(spec.spreadDegrees); return; } // 산탄
+  if (land) circle(me.x + Math.cos(ang) * range, me.y + Math.sin(ang) * range, land); // 끝에서 터지는 공격
+  const w = Math.max(10, spec.radius || spec.hitWidth || 12);               // 직선 공격: 탄 굵기만큼의 띠
+  const c = Math.cos(ang), n = Math.sin(ang);
+  drawAimArea(() => {
+    ctx.moveTo(me.x - n * w, me.y + c * w);
+    ctx.lineTo(me.x + c * range - n * w, me.y + n * range + c * w);
+    ctx.lineTo(me.x + c * range + n * w, me.y + n * range - c * w);
+    ctx.lineTo(me.x + n * w, me.y - c * w);
+    ctx.closePath();
+  }, rgb);
+}
+
 function drawAimRangeIndicator() {
   // 조준 중일 때(모바일 오른쪽 조이스틱 드래그), 내 캐릭터 기준 사거리를 점선으로 표시
   // 궁극기가 장전된 상태면 궁극기 사거리를, 아니면 기본 공격 사거리를 보여준다.
@@ -23261,16 +23306,13 @@ function drawAimRangeIndicator() {
   const endX = me.x + Math.cos(aimAng) * range;
   const endY = me.y + Math.sin(aimAng) * range;
 
-  if (me.characterId === 'dalgyalgwisin' && !gadgetArmed) { // 달걀귀신: 조준 범위도 함께 표시
-    if (ultimateArmed && me.ultimate && me.ultimate.auraRadius) { // 궁극기: 토템 효과 범위
-      drawAimArea(() => ctx.arc(me.x, me.y, me.ultimate.auraRadius, 0, Math.PI * 2), '231,76,60');
-      return;
-    }
-    if (me.basic && me.basic.type === 'burstShot') { // 난사: 총알이 퍼지는 부채꼴
-      const half = (me.basic.randomSpreadDegrees || 12) * Math.PI / 360;
-      drawAimArea(() => { ctx.moveTo(me.x, me.y); ctx.arc(me.x, me.y, range, aimAng - half, aimAng + half); ctx.closePath(); }, '255,255,255');
-    }
-  }
+  // 조준 범위(면): 지금 조준 중인 공격(가젯 > 궁극기 > 기본공격)의 모양대로 표시
+  const isUltAim = !gadgetArmed && ultimateArmed && me.ultimate && me.ultimate.type !== 'lightning';
+  let spec = gadgetArmed && me.gadget && (me.gadget.speed || me.gadget.type === 'leap') ? me.gadget : isUltAim ? me.ultimate : me.basic;
+  if (spec && spec.combo) spec = spec.combo[Math.max(0, Math.min(spec.combo.length - 1, (me.maxAmmo || 3) - me.ammo))]; // 시스템: 이번 차례 공격
+  // PC 는 던지기/점프류의 착지점을 마우스 거리에 맞춤 (최대 사거리까지)
+  const mouseDist = touchAimActive ? range : Math.hypot((mouseX / cameraScale + camera.x) - me.x, mouseWorldY() - me.y);
+  drawAimShape(me, spec, range, aimAng, isUltAim ? '231,76,60' : gadgetArmed ? '52,152,219' : '255,255,255', Math.min(range, mouseDist));
 
   ctx.save();
   ctx.setLineDash([8, 8]);
