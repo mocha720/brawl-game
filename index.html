@@ -7110,7 +7110,7 @@ function updateAmmoDisplay() {
     const ratio = Math.max(0, Math.min(1, me.chargeRatio || 0));
     const dmg = Math.round((me.basic.minDamage + (me.basic.maxDamage - me.basic.minDamage) * ratio) / 5) * 5; // 서버와 같은 계산(5 단위 반올림)
     bar.querySelector('.charge-fill').style.width = `${Math.round(ratio * 100)}%`;
-    bar.querySelector('.charge-text').textContent = `💩 ${dmg.toLocaleString()}`;
+    bar.querySelector('.charge-text').textContent = `${me.skin === 'ddongpari_pharaoh' ? '☀️' : '💩'} ${dmg.toLocaleString()}`;
     return;
   }
   const ammo = me ? me.ammo : 3;
@@ -12742,7 +12742,12 @@ function drawPlayer(p, isMe) {
     ctx.font = `${Math.round(sz)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('💩', p.x + Math.cos(aim) * (PLAYER_RADIUS + 6 + sz * 0.4), p.y + Math.sin(aim) * (PLAYER_RADIUS + 6 + sz * 0.4));
+    const hx = p.x + Math.cos(aim) * (PLAYER_RADIUS + 6 + sz * 0.4), hy = p.y + Math.sin(aim) * (PLAYER_RADIUS + 6 + sz * 0.4);
+    if (p.skin === 'ddongpari_pharaoh') { // 스카라베 파라오: 똥 대신 충전할수록 커지는 태양 구슬
+      drawScarabSun({ x: hx, y: hy, vx: Math.cos(aim), vy: Math.sin(aim), radius: 6 + 8 * cr });
+    } else {
+      ctx.fillText('💩', hx, hy);
+    }
     ctx.restore();
   }
 
