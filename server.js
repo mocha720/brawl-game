@@ -9413,7 +9413,10 @@ function updateZoneKeeper(match, now) {
     const p = match.players[pid];
     if (!p.alive || p.isDummy || p.leaping || p.airborneTimeLeft > 0) continue; // 죽었거나 점프(공중) 중이면 밟은 게 아님
     if (p.team !== 'A' && p.team !== 'B') continue;
-    if (Math.hypot(p.x - c.x, p.y - c.y) <= c.r + ZONE_STEP_EXTRA) inside[p.team] += 1;
+    if (Math.hypot(p.x - c.x, p.y - c.y) <= c.r + ZONE_STEP_EXTRA) {
+      inside[p.team] += 1;
+      if (!p.isCompanion && !p.minion) statOf(match, p).zoneMs += elapsed; // 통계: 원을 밟고 있던 시간
+    }
   }
   zs.inside = inside;
 
@@ -10211,9 +10214,18 @@ function gearChainMult(shooter, chain) {
 
 // noLifesteal: true 이면 기어 '흡수'가 발동하지 않음 (원효대사 물웅덩이 / 여똥이 똥가루 / 엑헤 흰자 같은 지속 피해용)
 // ===== 경기 통계: 준 피해 / 받은 피해 / 처치 (경기가 끝날 때 클라이언트로 보냄) =====
+// 터렛 목록의 물체(문/상자/터렛/토템) 체력을 깎는 공통 함수. 문에 준 피해는 여기서 통계에 기록
+function hurtObject(match, obj, amount, attackerId) {
+  const before = obj.hp;
+  obj.hp -= amount;
+  if (!obj.isGate || !(amount > 0)) return;
+  let attacker = match.players[attackerId];
+  if (attacker && attacker.isCompanion) attacker = match.players[attacker.ownerId]; // 당황의 AI 짝꿍은 주인 몫
+  recordDamage(match, attacker, obj, Math.min(amount, Math.max(0, before)), false);
+}
 function statOf(match, p) {
   const all = match.stats || (match.stats = {});
-  return all[p.id] || (all[p.id] = { id: p.id, name: p.name, team: p.team, dealt: 0, taken: 0, kills: 0, gate: 0 });
+  return all[p.id] || (all[p.id] = { id: p.id, name: p.name, team: p.team, dealt: 0, taken: 0, kills: 0, gate: 0, zoneMs: 0 });
 }
 function recordDamage(match, shooter, target, amount, killed) {
   if (!(amount > 0)) return;
@@ -10228,7 +10240,7 @@ function recordDamage(match, shooter, target, amount, killed) {
 function matchStats(match) {
   for (const p of Object.values(match.players || {})) if (!p.isCompanion && !p.isGate && !p.minion) statOf(match, p); // 피해가 0인 참가자도 표시
   const gateMode = match.gameMode === 'gatekeeper';
-  return Object.values(match.stats || {}).map((s) => ({ ...s, dealt: Math.round(s.dealt), taken: Math.round(s.taken), gate: gateMode ? Math.round(s.gate) : null }));
+  return Object.values(match.stats || {}).map((s) => ({ ...s, dealt: Math.round(s.dealt), taken: Math.round(s.taken), gate: gateMode ? Math.round(s.gate) : null, zoneSec: match.gameMode === 'zonekeeper' ? Math.round(s.zoneMs / 100) / 10 : null }));
 }
 
 function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, noLifesteal, chargeScale, exact, maskBurn } = {}) {
@@ -10363,6 +10375,7 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
       const respawned = m.players[deadId];
       if (!respawned) return; // 이미 접속 해제한 경우
       respawnPlayer(m, respawned, RESPAWN_INVINCIBLE_MS);
+      respawned.ammo = Math.min(1, respawned.maxAmmo); // 쓰러졌다가 부활하면 탄창 1개로 시작 (나머지는 평소처럼 재장전)
     }, RESPAWN_DELAY);
   }
 }
@@ -10712,7 +10725,7 @@ function explodePoopBomb(match, b) {
     if (!FRIENDLY_FIRE && turret.team === b.team) continue;
     const dx = turret.x - b.x;
     const dy = turret.y - b.y;
-    if (Math.sqrt(dx * dx + dy * dy) < turret.radius + b.explodeRadius) turret.hp -= b.explodeDamage * mult;
+    if (Math.sqrt(dx * dx + dy * dy) < turret.radius + b.explodeRadius) hurtObject(match, turret, b.explodeDamage * mult, b.ownerId);
   }
   match.turrets = match.turrets.filter((t) => t.hp > 0);
   for (const chicken of match.chickens) {
@@ -10741,7 +10754,7 @@ function eggSplat(match, b) {
   if (match.over) return;
   for (const turret of match.turrets) {
     if (!FRIENDLY_FIRE && turret.team === b.team) continue;
-    if (Math.hypot(turret.x - b.x, turret.y - b.y) < turret.radius + b.directRadius) turret.hp -= b.directDamage * mult;
+    if (Math.hypot(turret.x - b.x, turret.y - b.y) < turret.radius + b.directRadius) hurtObject(match, turret, b.directDamage * mult, b.ownerId);
   }
   match.turrets = match.turrets.filter((t) => t.hp > 0);
   for (const chicken of match.chickens) {
@@ -10806,7 +10819,7 @@ function explodeHealBomb(match, b) {
   const owner = match.players[b.ownerId];
   const nonCharDamage = cfg.damage * getDamageMultiplier(owner) * ((owner && owner.nonCharDamageMult) || 1);
   for (const turret of match.turrets) {
-    if (turret.hp > 0 && turret.team !== b.team && inRange(turret, turret.radius)) turret.hp -= nonCharDamage;
+    if (turret.hp > 0 && turret.team !== b.team && inRange(turret, turret.radius)) hurtObject(match, turret, nonCharDamage, b.ownerId);
   }
   match.turrets = match.turrets.filter((t) => t.hp > 0);
   for (const chicken of match.chickens) {
@@ -11547,7 +11560,7 @@ function performMeleeAttack(match, p, spec, isUltimate, angle = p.angle, stabInd
       const centerSlackT = tdist <= turret.radius ? Math.PI : Math.asin(Math.min(1, turret.radius / tdist));
       if (Math.abs(tdiff) <= centerHalfT + centerSlackT) turretDamage = spec.centerDamage;
     }
-    turret.hp -= turretDamage * getDamageMultiplier(p) * (p.nonCharDamageMult || 1); // 쏘우다운 상자: 에너지 드링크 개수만큼 공격력 증가 적용 / 스타파워: 캐릭터가 아닌 대상 피해 증가
+    hurtObject(match, turret, turretDamage * getDamageMultiplier(p) * (p.nonCharDamageMult || 1), p.id); // 쏘우다운 상자: 에너지 드링크 개수만큼 공격력 증가 적용 / 스타파워: 캐릭터가 아닌 대상 피해 증가
   }
   match.turrets = match.turrets.filter((t) => t.hp > 0);
 
@@ -11615,7 +11628,7 @@ function startVent(match, p, now) {
   for (const turret of match.turrets) {
     if (!FRIENDLY_FIRE && turret.team === p.team) continue;
     if (Math.hypot(turret.x - p.x, turret.y - p.y) > radius + turret.radius) continue;
-    turret.hp -= b.damage * getDamageMultiplier(p) * (p.nonCharDamageMult || 1);
+    hurtObject(match, turret, b.damage * getDamageMultiplier(p) * (p.nonCharDamageMult || 1), p.id);
   }
   match.turrets = match.turrets.filter((t) => t.hp > 0);
   for (const chicken of match.chickens) {
@@ -11690,7 +11703,7 @@ function updateRollers(match, dt, now) {
       const key = `t${turret.id}`;
       if (now - (p.rollHitAt[key] || 0) < cdMs) continue;
       p.rollHitAt[key] = now;
-      turret.hp -= dmg * getDamageMultiplier(p) * (p.nonCharDamageMult || 1);
+      hurtObject(match, turret, dmg * getDamageMultiplier(p) * (p.nonCharDamageMult || 1), p.id);
       hitAny = true;
     }
     match.turrets = match.turrets.filter((t) => t.hp > 0);
@@ -11930,7 +11943,7 @@ function explodeAt(match, o) {
   const mult = getDamageMultiplier(match.players[o.ownerId]);
   for (const turret of match.turrets) {
     if (!FRIENDLY_FIRE && turret.team === o.team) continue;
-    if (Math.hypot(turret.x - o.x, turret.y - o.y) < turret.radius + o.radius) turret.hp -= o.damage * mult;
+    if (Math.hypot(turret.x - o.x, turret.y - o.y) < turret.radius + o.radius) hurtObject(match, turret, o.damage * mult, o.ownerId);
   }
   match.turrets = match.turrets.filter((t) => t.hp > 0);
   for (const chicken of match.chickens) {
@@ -14623,7 +14636,7 @@ function chainDashStrike(match, p, hit) {
     const st = hit.obj;
     if (p.chainDash.stunSec > 0 && st.alive && !st.leaping && !(st.invincibleUntil && Date.now() < st.invincibleUntil)) st.stunnedUntil = Math.max(st.stunnedUntil || 0, Date.now() + p.chainDash.stunSec * 1000); // 하이퍼 차지: 맞은 적 기절
   } else if (hit.kind === 'turret') {
-    hit.obj.hp -= dmg * getDamageMultiplier(p) * (p.nonCharDamageMult || 1);
+    hurtObject(match, hit.obj, dmg * getDamageMultiplier(p) * (p.nonCharDamageMult || 1), p.id);
     match.turrets = match.turrets.filter((t) => t.hp > 0);
   } else {
     hitChicken(match, hit.obj, dmg * getDamageMultiplier(p) * (p.nonCharDamageMult || 1), p.id, { charge: false });
@@ -14802,7 +14815,7 @@ function updatePushDash(match, p, dt, now) {
       if (pd.turretHitIds.includes(key)) continue;
       if (Math.hypot(turret.x - p.x, turret.y - p.y) < turret.radius + R) {
         pd.turretHitIds.push(key);
-        turret.hp -= pd.damage * getDamageMultiplier(p);
+        hurtObject(match, turret, pd.damage * getDamageMultiplier(p), p.id);
       }
     }
     for (const chicken of match.chickens) {
@@ -14916,7 +14929,7 @@ function updateOrbits(match, now) {
           if (!FRIENDLY_FIRE && turret.team === p.team) continue;
           if (Math.hypot(turret.x - ox, turret.y - oy) >= turret.radius + o.orbRadius) continue;
           if (!freshContact(`${pid}:t${turret.id}:${i}`)) continue;
-          turret.hp -= spec.damage * getDamageMultiplier(p);
+          hurtObject(match, turret, spec.damage * getDamageMultiplier(p), p.id);
           chargeGauges(p);
         }
         match.turrets = match.turrets.filter((t) => t.hp > 0);
@@ -15113,7 +15126,7 @@ function updateMatch(match, dt, now) {
     const mult = getDamageMultiplier(p);
     for (const turret of match.turrets) {
       if (turret.team === p.team) continue;
-      if (Math.hypot(turret.x - p.x, turret.y - p.y) < turret.radius + p.leapRadius) turret.hp -= p.leapDamage * mult;
+      if (Math.hypot(turret.x - p.x, turret.y - p.y) < turret.radius + p.leapRadius) hurtObject(match, turret, p.leapDamage * mult, p.id);
     }
     match.turrets = match.turrets.filter((t2) => t2.hp > 0);
     for (const chicken of match.chickens) {
@@ -15193,7 +15206,7 @@ function updateMatch(match, dt, now) {
           if (p.dashHitIds.includes(tKey)) continue;
           if (Math.hypot(turret.x - p.x, turret.y - p.y) < turret.radius + PLAYER_RADIUS) {
             p.dashHitIds.push(tKey);
-            turret.hp -= p.dashDamage * getDamageMultiplier(p);
+            hurtObject(match, turret, p.dashDamage * getDamageMultiplier(p), p.id);
           }
         }
         match.turrets = match.turrets.filter((t) => t.hp > 0);
@@ -15772,12 +15785,12 @@ function updateMatch(match, dt, now) {
 
       if (bulletDistTo(b, turret.x, turret.y) < turret.radius + b.radius) {
         if (b.spray) {
-          if (!sprayTooClose(b, turret) && sprayTryHit(b, `t${turret.id}`)) turret.hp -= b.damage * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain);
+          if (!sprayTooClose(b, turret) && sprayTryHit(b, `t${turret.id}`)) hurtObject(match, turret, b.damage * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain), b.ownerId);
           continue;
         }
         if (isPiercingDamageBullet(b)) {
           // 부메랑/튕기는 고추/광역 소용돌이는 터렛도 관통: 방향마다 한 번씩 피해
-          turret.hp -= bulletDamageFor(b, turret) * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain);
+          hurtObject(match, turret, bulletDamageFor(b, turret) * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain), b.ownerId);
           b.hitIds.push(`t${turret.id}`);
           continue;
         }
@@ -15790,9 +15803,9 @@ function updateMatch(match, dt, now) {
           // 해골물/똥가루 뿌리기: 터렛에 적중하면 직접 대미지 대신 물웅덩이/똥가루 구름을 남겨
           // 이후 지속 대미지 판정(아래 물웅덩이 루프)으로 터렛에 피해를 준다
           spawnWaterPool(match, b);
-          if (b.directDamage > 0) turret.hp -= b.directDamage * getDamageMultiplier(match.players[b.ownerId]); // 직접 적중 대미지 (에너지 드링크 등 공격력 배율 적용)
+          if (b.directDamage > 0) hurtObject(match, turret, b.directDamage * getDamageMultiplier(match.players[b.ownerId]), b.ownerId); // 직접 적중 대미지 (에너지 드링크 등 공격력 배율 적용)
         } else {
-          turret.hp -= bulletDamageFor(b, turret) * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain);
+          hurtObject(match, turret, bulletDamageFor(b, turret) * getDamageMultiplier(match.players[b.ownerId]) * gearChainMult(match.players[b.ownerId], b.chain), b.ownerId);
         }
         break;
       }
@@ -15893,7 +15906,7 @@ function updateMatch(match, dt, now) {
         const tdx = turret.x - pool.x;
         const tdy = turret.y - pool.y;
         if (Math.sqrt(tdx * tdx + tdy * tdy) >= turret.radius + pool.radius) continue;
-        turret.hp -= poolDamageFor(pool, 't:' + turret.id) * getDamageMultiplier(match.players[pool.ownerId]); // 에너지 드링크 등 공격력 배율 적용
+        hurtObject(match, turret, poolDamageFor(pool, 't:' + turret.id) * getDamageMultiplier(match.players[pool.ownerId]), pool.ownerId); // 에너지 드링크 등 공격력 배율 적용
       }
       match.turrets = match.turrets.filter((t) => t.hp > 0);
 
