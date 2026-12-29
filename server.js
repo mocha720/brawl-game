@@ -9636,6 +9636,10 @@ function modeResultPayload(match, chosen, chosenMap, extra) {
   };
 }
 
+// 탱커 패시브: '희생 정신' 기어와 같은 효과 (index.html 의 CHARACTER_ROLES 에서 tank 인 캐릭터). 기어를 함께 껴도 중복되지 않음
+const TANK_PASSIVE_IDS = new Set(['byeongitong', 'uphal', 'baechu', 'jibangi', 'majeongwon']);
+const TANK_PASSIVE_ULT_CHARGE = 0.3;
+
 function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hyperOwned, gear) {
   const character = getLeveledCharacter(characterId, level); // 레벨에 맞게 체력/대미지가 강화된 스펙 (1레벨은 기본 스펙)
   return {
@@ -9682,7 +9686,7 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     gearChainBonus: (gear && gear.chainDamageBonus) || 0, // 장착한 기어(파죽지세): 0.5초 안에 이어서 평타를 칠 때의 추가 피해율 (0.2 = 20%)
     lastBasicAttackAt: 0,   // 마지막으로 기본공격을 한 시각(ms) - 파죽지세용
     gearChainOn: false,     // 가장 최근 기본공격이 '0.5초 안에 이어진 공격'이었는지 - 파죽지세용
-    gearSacrificeCharge: (gear && gear.damageTakenUltCharge) || 0, // 장착한 기어(희생 정신): 잃은 체력 비율에 곱해 궁극기 게이지로 바꾸는 값
+    gearSacrificeCharge: Math.max((gear && gear.damageTakenUltCharge) || 0, TANK_PASSIVE_IDS.has(character.id) ? TANK_PASSIVE_ULT_CHARGE : 0), // 장착한 기어(희생 정신): 잃은 체력 비율에 곱해 궁극기 게이지로 바꾸는 값
     gearGadgetCooldown: (gear && gear.gadgetCooldownSec) || 0,    // 장착한 기어(빠른 가젯): 가젯 재사용 대기시간(초). 0이면 기본값
     gadgetCooldownTotal: GADGET_COOLDOWN_SEC, // 이번 가젯 쿨다운의 전체 길이(초) - 클라이언트 버튼 표시용
     gearLifesteal: (gear && gear.lifesteal) || 0, // 장착한 기어(흡수): 적에게 준 직접 피해 중 체력으로 회복하는 비율 (0.25 = 25%)
@@ -14788,7 +14792,7 @@ function hitByCabbageDash(match, p, bd) {
 
 // 배추 하이퍼 돌진의 화염 한 조각 (같은 돌진의 조각들은 trailKey 를 공유해서 겹쳐도 피해가 중복되지 않음)
 function dropCabbageFire(match, p, fire) {
-  spawnWaterPool(match, { x: p.x, y: p.y, ownerId: p.id, team: p.team, poolRadius: 30, poolLifetime: 2.5, poolTickInterval: 0.05, poolDamage: fire.damage, poolHeal: 0, poolVisual: 'firePool' });
+  spawnWaterPool(match, { x: p.x, y: p.y, ownerId: p.id, team: p.team, poolRadius: 30, poolLifetime: 2.5, poolTickInterval: 0.05, poolDamage: fire.damage, poolHeal: 0, poolVisual: 'cabbageFire' });
   match.waterPools[match.waterPools.length - 1].trailKey = fire.key;
 }
 
