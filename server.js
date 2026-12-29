@@ -1760,6 +1760,7 @@ const CHARACTERS = {
   baechu: {
     id: 'baechu',
     name: '배추',
+    ultimateChargePerHit: ULTIMATE_CHARGE_PER_HIT * 0.3, // 궁극기/하이퍼 충전 속도 70% 감소 (하이퍼 게이지도 이 값으로 계산됨)
     moveSpeedTier: 'normal', // 이동속도 단계: slow(느림 -10%) / normal(보통) / fast(빠름 +10%)
     maxHp: 11000, // 1레벨 기준 체력
     basic: {
@@ -1771,6 +1772,7 @@ const CHARACTERS = {
       maxAmmo: 5,           // 탄창 5개 (기존 10개) (기어 '큰 탄창'은 장착 불가)
       shotInterval: 0.2,    // 공격 속도: 0.2초에 탄창 1개씩 소비 (기존 0.1초) (shotInterval 이 없는 캐릭터는 FIRE_COOLDOWN_MS 를 씀)
       ammoRegenSeconds: 0.5, // 재장전 속도: 탄창 1개당 0.5초
+      noReloadWhileFiring: true, // 연사하는 동안에는 재장전이 멈춤
       visual: 'cabbageRing', // 배춧잎이 돌며 퍼지는 원형 연출
       effectLife: 0.5,      // 연출이 화면에 남는 시간(초)
     },
@@ -1779,6 +1781,8 @@ const CHARACTERS = {
       type: 'bounceDash',   // 조준 방향으로 돌진. 벽/맵 끝에 부딪히면 방향을 꺾어 튕김
       distance: 650,        // 튕긴 구간까지 합친 총 이동 거리(px)
       speed: 1100,          // 돌진 속도(px/초)
+      damage: 1800,         // 돌진에 부딪힌 적에게 즉시 주는 피해 (1레벨 기준)
+      poolDamage: 300,      // 하이퍼 차지 중 남는 화염이 0.2초마다 주는 피해 (1레벨 기준)
     },
     gadget: {
       name: '배춧잎 치유',
@@ -1787,7 +1791,7 @@ const CHARACTERS = {
       charges: 10,           // 효과가 적용되는 기본공격 횟수
       healAmount: 200,       // 기본공격 1번당 범위 안 아군 한 명이 회복하는 양 (1레벨 기준)
     },
-    // 하이퍼 차지: 이동속도 +30%, 공격력 +25%, 받는 피해 -35%, 발동 중 궁극기(배추 돌진)가 50% 더 빨라짐
+    // 하이퍼 차지: 이동속도 +30%, 공격력 +25%, 받는 피해 -35%, 발동 중 궁극기(배추 돌진)가 50% 더 빨라지고 지나간 길에 화염이 남음
     hyper: {
       name: '하이퍼 차지',
       duration: 10,
@@ -2608,7 +2612,7 @@ function describeUltimate(u) {
       desc = `조준한 거리(${fmtNum(u.minDistance || 0)}~${fmtNum(u.distance)}px)로 불덩이를 포물선으로 던져(벽을 넘음, ${u.flightTime}초 뒤 착지) 착지 지점에 반경 ${u.poolRadius}의 불길을 ${u.poolLifetime}초 동안 만듦. 불길 안의 적은 이동속도 ${Math.round((1 - u.slowMultiplier) * 100)}% 감소 + 1초당 ${fmtNum(Math.round(u.poolDamage / u.poolTickInterval))} 피해`;
       break;
     case 'bounceDash':
-      desc = `조준한 방향으로 ${fmtNum(u.distance)}px를 돌진. 벽이나 맵 끝에 부딪히면 방향을 꺾어 튕겨 나감`;
+      desc = `조준한 방향으로 ${fmtNum(u.distance)}px를 돌진. 벽이나 맵 끝에 부딪히면 방향을 꺾어 튕겨 나감. 부딪힌 적에게 ${fmtNum(u.damage)} 피해. 하이퍼 차지 중에는 지나간 길에 화염이 남아 닿은 적에게 0.2초마다 ${fmtNum(u.poolDamage)} 피해`;
       break;
     case 'teleportLob':
       desc = `조준한 거리(${fmtNum(u.minDistance || 0)}~${fmtNum(u.distance)}px)로 배추를 포물선으로 던져(벽을 넘음) ${u.flightTime}초 뒤 착지하면, 배추가 떨어진 그 위치로 순간이동 (배추가 느리게 날아가므로 상대가 눈치챌 수 있음)`;
@@ -14386,6 +14390,9 @@ function registerGameplayHandlers(socket) {
       p.dashTotal = p.dashTimeLeft;
       p.bounceDash = {
         left: ult.distance,
+        damage: ult.damage,
+        hitIds: [],
+        fire: hyperActiveOf(p) ? { damage: ult.poolDamage, key: `${p.id}:${Date.now()}`, sinceDrop: Infinity } : null,
         blast: p.buffyHyperTeleportBlastDamage > 0 && hyperActiveOf(p) ? { damage: p.buffyHyperTeleportBlastDamage, radius: p.buffyHyperTeleportBlastRadius || 200 } : null,
       };
     } else if (ult.type === 'pushDash') {
@@ -14756,6 +14763,46 @@ function updateChainDash(match, p, dt, now) {
   }
 }
 
+// 배추 돌진에 부딪힌 적/설치물은 돌진 한 번에 한 번만 피해를 받음
+function hitByCabbageDash(match, p, bd) {
+  for (const tid in match.players) {
+    if (match.over) return;
+    const t = match.players[tid];
+    if (tid === p.id || !t.alive || (!FRIENDLY_FIRE && t.team === p.team) || bd.hitIds.includes(tid)) continue;
+    if (t.leaping || t.airborneTimeLeft > 0 || Math.hypot(t.x - p.x, t.y - p.y) >= PLAYER_RADIUS * 2) continue;
+    bd.hitIds.push(tid);
+    applyDamage(match, t, bd.damage, p.id, { chargeShooter: false });
+  }
+  for (const [list, prefix, hit] of [[match.turrets, 't', hurtObject], [match.chickens, 'c', hitChicken]]) {
+    for (const o of list) {
+      const key = `${prefix}${o.id}`;
+      if ((!FRIENDLY_FIRE && o.team === p.team) || o.hp <= 0 || bd.hitIds.includes(key)) continue;
+      if (Math.hypot(o.x - p.x, o.y - p.y) >= o.radius + PLAYER_RADIUS) continue;
+      bd.hitIds.push(key);
+      hit(match, o, bd.damage * getDamageMultiplier(p), p.id);
+    }
+  }
+  match.turrets = match.turrets.filter((t) => t.hp > 0);
+  match.chickens = match.chickens.filter((c) => c.hp > 0);
+}
+
+// 배추 하이퍼 돌진의 화염 한 조각 (같은 돌진의 조각들은 trailKey 를 공유해서 겹쳐도 피해가 중복되지 않음)
+function dropCabbageFire(match, p, fire) {
+  spawnWaterPool(match, { x: p.x, y: p.y, ownerId: p.id, team: p.team, poolRadius: 30, poolLifetime: 2.5, poolTickInterval: 0.05, poolDamage: fire.damage, poolHeal: 0, poolVisual: 'firePool' });
+  match.waterPools[match.waterPools.length - 1].trailKey = fire.key;
+}
+
+// 화염 길 피해: 대상 하나가 0.2초에 한 번만 받음
+function trailCanHit(match, pool, targetKey) {
+  if (!pool.trailKey) return true;
+  const hits = match.trailHits || (match.trailHits = {});
+  const key = `${pool.trailKey}|${targetKey}`;
+  const now = Date.now();
+  if (hits[key] && now - hits[key] < 180) return false;
+  hits[key] = now;
+  return true;
+}
+
 // 배추 돌진: 가로/세로를 따로 판정해서, 막힌 축의 방향만 뒤집어 튕긴다
 function updateBounceDash(match, p, dt) {
   const R = PLAYER_RADIUS;
@@ -14768,6 +14815,12 @@ function updateBounceDash(match, p, dt) {
     move -= step;
     if (free(p.x + p.dashDirX * step, p.y)) p.x += p.dashDirX * step; else p.dashDirX = -p.dashDirX;
     if (free(p.x, p.y + p.dashDirY * step)) p.y += p.dashDirY * step; else p.dashDirY = -p.dashDirY;
+    if (bd.fire) {
+      bd.fire.sinceDrop += step;
+      if (bd.fire.sinceDrop >= 35) { bd.fire.sinceDrop = 0; dropCabbageFire(match, p, bd.fire); }
+    }
+    hitByCabbageDash(match, p, bd);
+    if (match.over) return;
   }
   p.angle = Math.atan2(p.dashDirY, p.dashDirX);
   p.dashTimeLeft = bd.left / p.dashSpeed;
@@ -15935,6 +15988,7 @@ function updateMatch(match, dt, now) {
           target.hp = Math.min(target.maxHp, target.hp + pool.heal * allyHealMult * (target.gearHealMult || 1)); // 회복 기어: 회복받는 쪽의 회복량 증가
         } else {
           // 적 -> 대미지 (궁극기 게이지는 충전하지 않음)
+          if (!trailCanHit(match, pool, 'p:' + pid)) continue;
           applyDamage(match, target, poolDamageFor(pool, 'p:' + pid), pool.ownerId, { chargeShooter: !!pool.chargesUlt, chargeScale: pool.chargeScale, noLifesteal: true }); // 지속 피해는 기어 '흡수' 제외. 엑헤의 흰자는 궁극기도 충전
           if (pool.hitSlowMult < 1 && target.alive && !(target.invincibleUntil && Date.now() < target.invincibleUntil)) { // 여똥이 '끈적한 똥가루': 닿은 적의 이동속도 10% 감소 (구름을 벗어나도 0.5초 유지)
             target.slowMult = Math.min(pool.hitSlowMult, (target.slowUntil && Date.now() < target.slowUntil && target.slowMult) || 1);
@@ -15951,6 +16005,7 @@ function updateMatch(match, dt, now) {
         const tdx = turret.x - pool.x;
         const tdy = turret.y - pool.y;
         if (Math.sqrt(tdx * tdx + tdy * tdy) >= turret.radius + pool.radius) continue;
+        if (!trailCanHit(match, pool, 't:' + turret.id)) continue;
         hurtObject(match, turret, poolDamageFor(pool, 't:' + turret.id) * getDamageMultiplier(match.players[pool.ownerId]), pool.ownerId); // 에너지 드링크 등 공격력 배율 적용
       }
       match.turrets = match.turrets.filter((t) => t.hp > 0);
@@ -15961,6 +16016,7 @@ function updateMatch(match, dt, now) {
         const cdx = chicken.x - pool.x;
         const cdy = chicken.y - pool.y;
         if (Math.sqrt(cdx * cdx + cdy * cdy) >= chicken.radius + pool.radius) continue;
+        if (!trailCanHit(match, pool, 'c:' + chicken.id)) continue;
         hitChicken(match, chicken, poolDamageFor(pool, 'c:' + chicken.id) * getDamageMultiplier(match.players[pool.ownerId]), pool.ownerId, { noLifesteal: true }); // 지속 피해는 기어 '흡수' 제외
       }
       match.chickens = match.chickens.filter((c) => c.hp > 0);
@@ -16247,7 +16303,8 @@ function updateMatch(match, dt, now) {
 
     // 공격 중(모카: 찌르기 진행 중 / 업할: 공격 대기 중)에는 재장전 시간이 흐르지 않음 (진행도는 유지되고 공격이 끝나면 이어서 재장전)
     p.sprayLock = sprayCloudsActive(match, p); // 어준 마스크: 스프레이가 남아 있는 동안 true (클라이언트 입력/표시용)
-    const reloadPaused = isMasked(p, now) || p.sprayLock || !!(p.basic && p.basic.noReloadWhileAttacking && ((p.windupUntil && now < p.windupUntil) || (p.stabUntil && now < p.stabUntil)));
+    const firing = !!(p.basic && p.basic.noReloadWhileFiring && p.lastShotAt && now - p.lastShotAt < p.basic.shotInterval * 1000 + 100); // 배추: 마지막 공격 후 0.3초까지는 공격 중
+    const reloadPaused = firing || isMasked(p, now) || p.sprayLock || !!(p.basic && p.basic.noReloadWhileAttacking && ((p.windupUntil && now < p.windupUntil) || (p.stabUntil && now < p.stabUntil)));
     const regenDt = reloadPaused ? 0 : dt;
     if (p.reloadAllAtOnce) {
       // 시스템: 탄창을 전부 쓴 뒤에야 재장전이 시작되고, 시간이 다 차면 한꺼번에 가득 참 (중간에는 한 발씩 차지 않음)
