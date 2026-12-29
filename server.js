@@ -559,6 +559,8 @@ function sharedBush(bushes, target, viewer) {
 function isHiddenFromEnemy(bushes, target, viewer) {
   if (!target.alive) return false;
   if (target.invisible) return true;
+  // 띄우기에 맞아 공중에 떠 있는 동안에는 덤불에 가려지지 않는다 (착지하면 다시 덤불 판정)
+  if (target.airborneTimeLeft > 0) return false;
   if (target.inBush) return !sharedBush(bushes, target, viewer);
   return false;
 }
@@ -1773,14 +1775,10 @@ const CHARACTERS = {
       effectLife: 0.5,      // 연출이 화면에 남는 시간(초)
     },
     ultimate: {
-      name: '배추 순간이동',
-      type: 'teleportLob',   // 배추를 포물선으로 느리게 던져(벽을 넘음) 착지하는 순간 그 위치로 순간이동
-      minDistance: 0,        // 던지는 거리 (조준으로 최소~최대 조절)
-      distance: 450,
-      flightTime: 1.8,       // 착지까지 걸리는 시간(초) - 느린 투척. 거리와 무관하게 고정 (이 동안 상대가 피할 수 있음)
-      arcHeight: 120,
-      radius: 18,            // 던지는 배추 크기
-      visual: 'cabbage',
+      name: '배추 돌진',
+      type: 'bounceDash',   // 조준 방향으로 돌진. 벽/맵 끝에 부딪히면 방향을 꺾어 튕김
+      distance: 650,        // 튕긴 구간까지 합친 총 이동 거리(px)
+      speed: 1100,          // 돌진 속도(px/초)
     },
     gadget: {
       name: '배춧잎 치유',
@@ -1789,7 +1787,7 @@ const CHARACTERS = {
       charges: 10,           // 효과가 적용되는 기본공격 횟수
       healAmount: 200,       // 기본공격 1번당 범위 안 아군 한 명이 회복하는 양 (1레벨 기준)
     },
-    // 하이퍼 차지: 이동속도 +30%, 공격력 +25%, 받는 피해 -35%, 발동 중 궁극기(순간이동 배추)가 50% 더 빠르게 날아감
+    // 하이퍼 차지: 이동속도 +30%, 공격력 +25%, 받는 피해 -35%, 발동 중 궁극기(배추 돌진)가 50% 더 빨라짐
     hyper: {
       name: '하이퍼 차지',
       duration: 10,
@@ -2609,6 +2607,9 @@ function describeUltimate(u) {
     case 'fireLob':
       desc = `조준한 거리(${fmtNum(u.minDistance || 0)}~${fmtNum(u.distance)}px)로 불덩이를 포물선으로 던져(벽을 넘음, ${u.flightTime}초 뒤 착지) 착지 지점에 반경 ${u.poolRadius}의 불길을 ${u.poolLifetime}초 동안 만듦. 불길 안의 적은 이동속도 ${Math.round((1 - u.slowMultiplier) * 100)}% 감소 + 1초당 ${fmtNum(Math.round(u.poolDamage / u.poolTickInterval))} 피해`;
       break;
+    case 'bounceDash':
+      desc = `조준한 방향으로 ${fmtNum(u.distance)}px를 돌진. 벽이나 맵 끝에 부딪히면 방향을 꺾어 튕겨 나감`;
+      break;
     case 'teleportLob':
       desc = `조준한 거리(${fmtNum(u.minDistance || 0)}~${fmtNum(u.distance)}px)로 배추를 포물선으로 던져(벽을 넘음) ${u.flightTime}초 뒤 착지하면, 배추가 떨어진 그 위치로 순간이동 (배추가 느리게 날아가므로 상대가 눈치챌 수 있음)`;
       break;
@@ -3138,7 +3139,7 @@ const BUFFY_CATALOG = [
   // 배추
   { id: 'baechu_basic', charId: 'baechu', kind: 'basic', desc: '기본공격(배추 회오리) 탄창이 2개 더 늘어남 (5개 → 7개)', effect: { basicMaxAmmo: 7 } },
   { id: 'baechu_gadget', charId: 'baechu', kind: 'gadget', desc: '가젯(배춧잎 치유)을 사용하면 즉시 자신의 체력 3000 회복', effect: { gadgetSelfHeal: 3000 } },
-  { id: 'baechu_hyper', charId: 'baechu', kind: 'hyper', desc: '하이퍼 차지 발동 중 궁극기(배추 순간이동)를 쓰면, 순간이동한 지점에서 넓은 범위(반경 220)가 폭발해 적에게 1500 피해 (1레벨 기준)', effect: { hyperTeleportBlastDamage: 1500, hyperTeleportBlastRadius: 220 } },
+  { id: 'baechu_hyper', charId: 'baechu', kind: 'hyper', desc: '하이퍼 차지 발동 중 궁극기(배추 돌진)를 쓰면, 돌진이 끝난 지점에서 넓은 범위(반경 220)가 폭발해 적에게 1500 피해 (1레벨 기준)', effect: { hyperTeleportBlastDamage: 1500, hyperTeleportBlastRadius: 220 } },
   // 업할
   { id: 'uphal_basic', charId: 'uphal', kind: 'basic', desc: '기본공격(망치 지진)의 선딜이 체력이 가득 찼을 때 기준 1.5초에서 1.25초로 짧아짐 (체력이 적을수록 비례해서 더 짧아지는 건 그대로)', effect: { basicWindupSec: 1.25 } },
   { id: 'uphal_gadget', charId: 'uphal', kind: 'gadget', desc: '가젯(방어막)을 사용하면 즉시 3초 동안 받는 피해가 10% 감소하는 임시 보호막을 얻음', effect: { gadgetShieldTakenMult: 0.9, gadgetShieldSec: 3 } },
@@ -9290,8 +9291,8 @@ const SOCCER_WIN_GOALS = 2;          // 먼저 이 점수를 내면 승리
 const SOCCER_GOAL_W = 200;           // 골대 가로 길이
 const SOCCER_GOAL_DEPTH = 36;        // 맵 끝에서 이 깊이 안으로 공이 들어가면 골
 const SOCCER_BALL_R = 13;
-const SOCCER_KICK_SPEED = 620;       // 찬 공의 처음 속도 (px/초)
-const SOCCER_FRICTION = 520;         // 공이 느려지는 정도 (px/초^2) -> 약 370px 굴러감
+const SOCCER_KICK_SPEED = 519;       // 찬 공의 처음 속도 (px/초) - 620에서 낮춰 날아가는 거리 30% 감소
+const SOCCER_FRICTION = 520;         // 공이 느려지는 정도 (px/초^2) -> 약 260px 굴러감
 const SOCCER_HOLDER_SPEED = 0.9;     // 공을 가진 사람의 이동속도 배율
 const SOCCER_REPICK_MS = 400;        // 찬 사람이 다시 잡을 수 있게 되기까지
 const SOCCER_GOAL_PAUSE_MS = 3000;   // 골이 들어간 뒤 다시 시작하기까지
@@ -14365,6 +14366,24 @@ function registerGameplayHandlers(socket) {
         segX: p.x, segY: p.y,          // 이번 돌진 구간의 시작 위치 (궤적 연출용)
         elapsed: 0,
       };
+    } else if (ult.type === 'bounceDash') {
+      // 배추 돌진: 이동은 updateMatch 의 updateBounceDash 가 처리
+      const hyperMult = (hyperActiveOf(p) && p.hyper && p.hyper.ultimateProjectileSpeedMultiplier) || 1;
+      p.dashing = true;
+      p.dashHarmless = true;
+      p.dashCharge = false;
+      p.dashReturn = null;
+      p.dashReturning = false;
+      p.dashReturnTarget = null;
+      p.dashSpeed = ult.speed * hyperMult;
+      p.dashDirX = Math.cos(p.angle);
+      p.dashDirY = Math.sin(p.angle);
+      p.dashTimeLeft = ult.distance / p.dashSpeed;
+      p.dashTotal = p.dashTimeLeft;
+      p.bounceDash = {
+        left: ult.distance,
+        blast: p.buffyHyperTeleportBlastDamage > 0 && hyperActiveOf(p) ? { damage: p.buffyHyperTeleportBlastDamage, radius: p.buffyHyperTeleportBlastRadius || 200 } : null,
+      };
     } else if (ult.type === 'pushDash') {
       // 미지의 돌의 바위 돌진: 바라보는 방향으로 돌진. 실제 이동/충돌/밀기는 updateMatch 의 돌진 처리(updatePushDash)가 한다
       p.dashing = true;
@@ -14731,6 +14750,27 @@ function updateChainDash(match, p, dt, now) {
     }
     if (blocked || (!homing && cd.travelLeft <= 0)) { if (tryRedash()) continue; finish(); return; } // 벽에 닿았거나, 첫 돌진 거리를 다 갔는데 아무것도 못 맞힘
   }
+}
+
+// 배추 돌진: 가로/세로를 따로 판정해서, 막힌 축의 방향만 뒤집어 튕긴다
+function updateBounceDash(match, p, dt) {
+  const R = PLAYER_RADIUS;
+  const bd = p.bounceDash;
+  const free = (x, y) => x >= R && x <= ARENA_WIDTH - R && y >= R && y <= ARENA_HEIGHT - R && !collidesWithWalls(match.walls, x, y, R);
+  let move = Math.min(bd.left, p.dashSpeed * dt);
+  bd.left -= move;
+  while (move > 0) {
+    const step = Math.min(5, move);
+    move -= step;
+    if (free(p.x + p.dashDirX * step, p.y)) p.x += p.dashDirX * step; else p.dashDirX = -p.dashDirX;
+    if (free(p.x, p.y + p.dashDirY * step)) p.y += p.dashDirY * step; else p.dashDirY = -p.dashDirY;
+  }
+  p.angle = Math.atan2(p.dashDirY, p.dashDirX);
+  p.dashTimeLeft = bd.left / p.dashSpeed;
+  if (bd.left > 0) return;
+  p.dashing = false;
+  p.bounceDash = null;
+  if (bd.blast && !match.over) explodePoopBomb(match, { x: p.x, y: p.y, ownerId: p.id, team: p.team, explodeDamage: bd.blast.damage, explodeRadius: bd.blast.radius, explodeVisual: 'rocketExplosion', explodeChargesUlt: false });
 }
 
 function updatePushDash(match, p, dt, now) {
@@ -15142,9 +15182,10 @@ function updateMatch(match, dt, now) {
   for (const pid in match.players) {
     if (match.over) break;
     const p = match.players[pid];
-    if (!p.dashing) { if (p.pushDash) p.pushDash = null; if (p.dashLaunch) p.dashLaunch = null; if (p.chainDash) p.chainDash = null; continue; } // 다른 효과로 돌진이 끊긴 미지의 돌: 밀기 상태 정리 (밀려가던 적은 기절이 곧 풀림)
+    if (!p.dashing) { if (p.pushDash) p.pushDash = null; if (p.dashLaunch) p.dashLaunch = null; if (p.chainDash) p.chainDash = null; p.bounceDash = null; continue; } // 다른 효과로 돌진이 끊긴 미지의 돌: 밀기 상태 정리 (밀려가던 적은 기절이 곧 풀림)
     if (p.pushDash) { updatePushDash(match, p, dt, now); continue; } // 미지의 돌의 바위 돌진은 별도 처리
     if (!p.alive) { p.dashing = false; p.dashReturn = null; p.dashReturning = false; p.chainDash = null; continue; }
+    if (p.bounceDash) { updateBounceDash(match, p, dt); continue; }
     if (p.chainDash) { updateChainDash(match, p, dt, now); continue; } // 해물파전의 연쇄 돌진은 별도 처리
 
     const ult = p.ultimate;
@@ -16562,6 +16603,32 @@ function aiGemCampSpot(match) {
 
 // ===== AI 보조 함수 (조준/시야/회피/길찾기) =====
 // 두 점 사이에 벽이 없는지 (20px 간격으로 확인)
+// 슈퍼축구 AI: 앞서간 팀원에게 패스하는 편이 유리하면 그 팀원을 돌려주고, 직접 몰고 가는 게 나으면 null
+function soccerPassTarget(match, p, goalX, goalY) {
+  const all = Object.values(match.players).filter((o) => o.alive && !o.isCompanion && !o.isDummy && !o.minion && o.id !== p.id);
+  const enemies = all.filter((o) => o.team !== p.team && !isHiddenFromEnemy(match.bushes, o, p)); // 안 보이는 적은 모름
+  const openness = (o) => enemies.reduce((m, e) => Math.min(m, Math.hypot(e.x - o.x, e.y - o.y)), 999);
+  const laneBlocked = (m) => enemies.some((e) => { // 패스 길목에 적이 있는지 (선분과 적의 거리)
+    const dx = m.x - p.x, dy = m.y - p.y;
+    const t = Math.max(0, Math.min(1, ((e.x - p.x) * dx + (e.y - p.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p.x + dx * t - e.x, p.y + dy * t - e.y) < PLAYER_RADIUS + SOCCER_BALL_R + 16;
+  });
+  const myDist = Math.hypot(goalX - p.x, goalY - p.y), myOpen = openness(p);
+  let best = null, bestScore = -Infinity;
+  for (const m of all) {
+    if (m.team !== p.team || m.airborneTimeLeft > 0 || m.leaping || m.dashing) continue;
+    const passDist = Math.hypot(m.x - p.x, m.y - p.y);
+    const gain = myDist - Math.hypot(goalX - m.x, goalY - m.y); // 팀원이 골대에 얼마나 더 가까운지
+    const open = openness(m);
+    if (gain < 70 || passDist < 80 || passDist > 270 || open < 90) continue;
+    if (!(myOpen < 160 || open > myOpen + 60 || gain > 180)) continue; // 압박도 없고 이득도 작으면 계속 몰기
+    if (!aiLineClear(match, p.x, p.y, m.x, m.y) || laneBlocked(m)) continue;
+    const score = gain + Math.min(open, 300);
+    if (score > bestScore) { bestScore = score; best = m; }
+  }
+  return best;
+}
+
 function aiLineClear(match, x1, y1, x2, y2) {
   const d = Math.hypot(x2 - x1, y2 - y1);
   const n = Math.ceil(d / 20);
@@ -17102,7 +17169,12 @@ function runAiBot(match, botId, ai, dt, now) {
     if (sb.holder === botId) {
       gx = goalX; gy = goalY;
       aimAngle = Math.atan2(goalY - p.y, goalX - p.x);
-      soccerKick = Math.hypot(goalX - p.x, goalY - p.y) < 340 && aiLineClear(match, p.x, p.y, goalX, goalY);
+      soccerKick = Math.hypot(goalX - p.x, goalY - p.y) < 280 && aiLineClear(match, p.x, p.y, goalX, goalY);
+      const mate = soccerKick ? null : soccerPassTarget(match, p, goalX, goalY); // 바로 슛할 수 있으면 슛 우선
+      if (mate) {
+        aimAngle = Math.atan2(mate.y + (goalY > p.y ? 25 : -25) - p.y, mate.x - p.x); // 달려가는 방향으로 살짝 앞에 줌
+        soccerKick = true;
+      }
     } else if (!owner) { gx = sb.x; gy = sb.y; }
     else if (owner.team !== p.team) { if (!target) aimAngle = Math.atan2(sb.y - p.y, sb.x - p.x); gx = sb.x; gy = sb.y; }
     else { gx = owner.x + (p.x < owner.x ? -90 : 90); gy = owner.y + (p.team === 'A' ? 80 : -80); } // 같은 편이 가지면 옆에서 앞서감
@@ -17219,7 +17291,7 @@ function runAiBot(match, botId, ai, dt, now) {
     else if (ult.type === 'leap' || ult.type === 'blackhole' || ult.type === 'fireLob' || ult.type === 'teleportLob' || ult.type === 'healLob') {
       use = !!target && dist <= ult.distance * 0.95 && dist >= Math.min(ult.distance, ult.minDistance || 0);
       arg = { distance: dist };
-    } else if (ult.type === 'dash' || ult.type === 'burst' || ult.type === 'pushDash' || ult.type === 'chainDash') use = !!target && dist < ur * (mode === 'chase' ? 1.0 : 0.9) && (losClear || !!ult.pierceWalls);
+    } else if (ult.type === 'dash' || ult.type === 'burst' || ult.type === 'pushDash' || ult.type === 'chainDash' || ult.type === 'bounceDash') use = !!target && dist < ur * (mode === 'chase' ? 1.0 : 0.9) && (losClear || !!ult.pierceWalls);
     else use = !!target && dist < Math.min(ur, 350) && (losClear || !!ult.pierceWalls);
     const finisher = !!target && enR !== null && enR < 0.4; // 적이 거의 죽었으면 마무리로 바로 사용
     if (use && Math.random() < (finisher ? 1 : ai.profile.ultChance) * ai.profile.abilityChance) h.ultimate(arg);
