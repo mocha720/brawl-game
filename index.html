@@ -1492,6 +1492,12 @@
     #characterOverlay .screen-head .screen-title { font-size: 28px; }
   }
 
+  /* ===== 처치 알림 ===== */
+  #killFeed { position: fixed; top: calc(52px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; width: max-content; max-width: 92vw; }
+  #killFeed div { padding: 4px 12px; font-size: 13px; color: #fff; background: rgba(10,12,18,0.85); border-left: 3px solid var(--berry); border-radius: 4px; }
+  #killFeed .me { color: var(--sun); }
+  #killFeed .ally { color: var(--sky); }
+  #killFeed .foe { color: #ff6b73; }
   /* ===== 트로피 표시 + 마스터 기운 ===== */
   #characterList .char-card .trophy-line { align-self: stretch; margin: 0 0 12px; padding: 8px 10px; text-align: left; color: var(--paper); background: #0a0c12; border: 2px solid var(--lift); border-radius: 8px; }
   .trophy-line .tr-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
@@ -2671,7 +2677,7 @@ let touchAimActive = false;
 let touchAimAngle = 0;
 let touchAimMag = 1; // 오른쪽 스틱을 당긴 정도(0~1). 점프형 궁극기(모카)의 거리 조절에 사용
 let rightStickDragged = false;
-let shiftHeld = false; // PC: 쉬프트를 누르고 있는 동안 모바일처럼 사거리(조준선)를 표시
+let shiftHeld = false; // PC: 쉬프트를 한 번 누르면 조준 범위 표시가 켜지고, 다시 누르면 꺼짐
 
 // 궁극기 '장전' 상태: 조준이 필요한 궁극기를 공격 조준(마우스/오른쪽 조이스틱)으로 발사하기 위한 모드
 let ultimateArmed = false;
@@ -2800,7 +2806,6 @@ function startHoldFire(fireNow) {
 }
 window.addEventListener('mouseup', (e) => { if (e.button === 2) setAutoAimArmed(false); if (e.button === 0) stopHoldFire(); if (e.button === 0 && !autoAimBusy) endCharge(); });
 window.addEventListener('blur', stopHoldFire);
-window.addEventListener('blur', () => { shiftHeld = false; }); // 창을 벗어나면 쉬프트 해제 (keyup을 못 받는 경우 대비)
 window.addEventListener('blur', () => setAutoAimArmed(false)); // 오토에임 충전 중에는 autoAim이 알아서 발사
 window.addEventListener('blur', cancelCharge);
 
@@ -6073,6 +6078,23 @@ socket.on('roundStart', (data) => {
   showStartBanner(`⚔ ${data.round}라운드 — 준비하세요!`);
 });
 
+// 처치 알림: 누가 누구를 쓰러뜨렸는지 화면 위쪽에 잠깐 보여줌
+socket.on('killFeed', ({ killer, victim }) => {
+  let box = document.getElementById('killFeed');
+  if (!box) { box = document.createElement('div'); box.id = 'killFeed'; document.body.appendChild(box); }
+  const part = (who) => {
+    const el = document.createElement('b');
+    el.className = who.id === myId ? 'me' : who.team === myTeam ? 'ally' : 'foe';
+    el.textContent = who.character && who.character !== who.name ? `${who.name} (${who.character})` : who.name;
+    return el;
+  };
+  const row = document.createElement('div');
+  row.append(part(killer), ' ⚔ ', part(victim));
+  box.appendChild(row);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => row.remove(), 4000);
+});
+
 socket.on('soccerGoal', (data) => {
   countdownEndsAt = Date.now() + (data.startsInMs || 0);
   wasAlive = false; // 서버가 모두를 시작 위치로 옮기므로 내 위치도 다시 맞춤
@@ -7049,7 +7071,7 @@ socket.on('chatMessage', (msg) => {
   });
 })();
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Shift' && !isChatFocused()) shiftHeld = true; // PC 사거리 표시
+  if (e.key === 'Shift' && !e.repeat && !isChatFocused()) shiftHeld = !shiftHeld; // PC 조준 범위 켜기/끄기
   if (isChatFocused()) return; // 채팅 입력 중에는 이동키 무시
   switch (e.key) {
     case 'w': case 'W': case 'ArrowUp': keys.up = true; break;
@@ -7059,7 +7081,6 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => {
-  if (e.key === 'Shift') shiftHeld = false;
   switch (e.key) {
     case 'w': case 'W': case 'ArrowUp': keys.up = false; break;
     case 's': case 'S': case 'ArrowDown': keys.down = false; break;
@@ -23415,7 +23436,7 @@ function drawAimShape(me, spec, range, ang, rgb, landDist) {
 function drawAimRangeIndicator() {
   // 조준 중일 때(모바일 오른쪽 조이스틱 드래그), 내 캐릭터 기준 사거리를 점선으로 표시
   // 궁극기가 장전된 상태면 궁극기 사거리를, 아니면 기본 공격 사거리를 보여준다.
-  const pcShiftAim = shiftHeld && !isTouchDevice && !touchAimActive; // PC: 쉬프트를 누르는 동안 마우스 방향으로 사거리 표시
+  const pcShiftAim = shiftHeld && !isTouchDevice && !touchAimActive; // PC: 쉬프트로 켜 둔 동안 마우스 방향으로 사거리 표시
   if (!touchAimActive && !pcShiftAim) return;
   const me = latestState.players[myId];
   if (!me || !me.alive) return;
