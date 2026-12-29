@@ -10333,6 +10333,10 @@ function applyDamage(match, target, damage, shooterId, { chargeShooter, chain, n
     if (target.characterId === 'danghwang') removeCompanions(match, target.id); // 당황 본인이 죽으면 짝꿍도 함께 사라짐
     if (target.minion) { killBossMinion(match, target); return; } // 보신이 소환한 AI: 목숨/리스폰/점수 없이 쓰러지면 사라짐
     creditPassKill(match, shooter, target); // 🎫 짭브롤 패스: 사람 vs 사람 킬만 누적
+    if (shooter && shooter.id !== target.id) { // 처치 알림: 같은 경기의 모든 화면에 보냄
+      const info = (pl) => ({ id: pl.id, team: pl.team, name: pl.name, character: (CHARACTERS[pl.characterId] || {}).name || '' });
+      io.to(match.id).emit('killFeed', { killer: info(shooter), victim: info(target) });
+    }
     if (match.duelMode) { onDuelDeath(match, target, shooter); return; } // 듀얼: 다음 캐릭터가 이어서 싸우거나, 3개를 모두 잃으면 패배
     if (match.gameMode === 'showdown') { onShowdownDeath(match, target, shooter); return; } // 쏘우다운: 부활 없음. 순위 확정 + 드링크 절반 떨굼
     if (match.boss) { // 보스전: 죽을 때마다 목숨이 하나 줄고, 다 쓰면 패배 (남아 있으면 아래 일반 부활 처리로 3초 뒤 부활)
