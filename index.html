@@ -1491,6 +1491,31 @@
     #characterOverlay .screen-head > span { display: none; }
     #characterOverlay .screen-head .screen-title { font-size: 28px; }
   }
+
+  /* ===== 트로피 표시 + 마스터 기운 ===== */
+  #characterList .char-card .trophy-line { align-self: stretch; margin: 0 0 12px; padding: 8px 10px; text-align: left; color: var(--paper); background: #0a0c12; border: 2px solid var(--lift); border-radius: 8px; }
+  .trophy-line .tr-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .trophy-line .tr-top span { color: var(--sun); font-weight: 700; }
+  .trophy-line .tr-bar { height: 6px; margin: 6px 0 4px; background: #2a3142; border-radius: 2px; overflow: hidden; }
+  .trophy-line .tr-bar i { display: block; height: 100%; background: var(--sun); }
+  .trophy-line small { display: block; font-size: 11px; color: var(--mute); }
+  .master.m1 { --aura: 168, 85, 247; }
+  .master.m2 { --aura: 255, 56, 72; }
+  .master.m3 { --aura: 255, 205, 40; }
+  #characterList .char-card .trophy-line.master, .vs-trophy.master {
+    position: relative; isolation: isolate; border: 2px solid rgb(var(--aura)); border-radius: 8px;
+    box-shadow: 0 0 10px 2px rgba(var(--aura), 0.75), 0 0 22px 6px rgba(var(--aura), 0.35), inset 0 0 12px rgba(var(--aura), 0.3);
+  }
+  .vs-trophy.master { padding: 4px 8px; }
+  .trophy-line.master .tr-bar i { background: rgb(var(--aura)); }
+  /* 테두리 밖에서 천천히 맴도는 기운 */
+  .trophy-line.master::before, .vs-trophy.master::before {
+    content: ''; position: absolute; inset: -9px; padding: 7px; border-radius: 15px; pointer-events: none;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    background: conic-gradient(from var(--buffy-angle), transparent, rgb(var(--aura)) 25%, transparent 45%, transparent 55%, rgb(var(--aura)) 75%, transparent);
+    filter: blur(7px); animation: buffySpin 3s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) { .trophy-line.master::before, .vs-trophy.master::before { animation: none; } }
 </style>
 </head>
 <body>
@@ -2419,7 +2444,7 @@ const CHARACTERS = [
     color: '#5fbf4a',
     maxHp: 11000,
     basic: { name: '배추 회오리', damage: 250, desc: '자신을 중심으로 반경 130의 원을 그리며 범위 안의 모든 적에게 250 피해 (광역 공격), 탄창 10개, 0.1초에 탄창 1개씩 소비하며 연사, 재장전은 탄창 1개당 0.5초' },
-    ultimate: { name: '배추 순간이동', desc: '배추를 포물선으로 느리게 던져(1.8초) 착지하는 순간 그 위치로 순간이동' },
+    ultimate: { name: '배추 돌진', desc: '조준한 방향으로 돌진, 벽에 부딪히면 방향을 꺾어 튕김' },
     gadget: { name: '배춧잎 치유', desc: '이후 기본공격 10번 동안 공격할 때마다 원 안의 아군(자신 제외)의 체력을 각각 200씩 회복 (15초마다 사용 가능)' },
   },
   {
@@ -5027,6 +5052,9 @@ document.getElementById('accountSubmitBtn').addEventListener('click', submitAcco
 });
 
 // 캐릭터의 트로피 수로 현재 등급과 다음 등급을 구한다 (등급표는 서버가 내려줌)
+// 마스터 단계별 기운 색: 1=보라, 2=빨강, 3 이상=노랑
+function masterClass(rank) { return rank && rank.level ? ` master m${Math.min(3, rank.level)}` : ''; }
+
 function rankInfo(trophies) {
   const ranks = (currentProfile && currentProfile.ranks) || [];
   let cur = ranks[0] || { name: '', icon: '', min: 0 };
@@ -5574,7 +5602,7 @@ function renderCharacterList() {
     const rk = rankInfo(trophies);
     const streak = (currentProfile && currentProfile.streaks && currentProfile.streaks[c.id]) || 0;
     const trophyLine = owned
-      ? `<div class="trophy-line">${rk.cur.icon} ${escapeHtml(rk.cur.name)} · 🏆 ${trophies.toLocaleString()}${rk.next ? ` / ${rk.next.min.toLocaleString()}` : ' (최고 등급)'}${streak > 0 ? `<br>🔥 ${streak}연승 중` : ''}</div>`
+      ? `<div class="trophy-line${masterClass(rk.cur)}"><div class="tr-top"><b>${rk.cur.icon} ${escapeHtml(rk.cur.name)}</b><span>🏆 ${trophies.toLocaleString()}</span></div><div class="tr-bar"><i style="width:${rk.next ? Math.max(0, Math.min(100, (trophies - rk.cur.min - (rk.cur.level ? (rk.cur.level - 1) * rk.cur.step : 0)) / (rk.next.min - rk.cur.min - (rk.cur.level ? (rk.cur.level - 1) * rk.cur.step : 0)) * 100)) : 100}%"></i></div><small>${rk.next ? `다음 등급까지 ${(rk.next.min - trophies).toLocaleString()}` : '최고 등급'}${streak > 0 ? ` · 🔥 ${streak}연승` : ''}</small></div>`
       : '';
     // 강화(레벨): 서버가 알려준 레벨/강화표를 그대로 보여준다 (비용과 수치 계산은 모두 서버가 함)
     const lv = (currentProfile && currentProfile.levels && currentProfile.levels[c.id]) || 1;
@@ -5876,7 +5904,7 @@ function vsCardHtml(r, isMe, side) {
     <div class="vs-char">${escapeHtml(r.characterName || (ch && ch.name) || '')}</div>
     ${r.boss ? `<div class="vs-trophy">👹 오늘의 보스</div>` : r.ai
       ? `<div class="vs-trophy">🤖 AI 상대 · Lv.${r.level || 1}</div>`
-      : `<div class="vs-trophy">${rk.cur.icon || ''} ${escapeHtml(rk.cur.name || '')} · 🏆 ${(r.trophies || 0).toLocaleString()} · Lv.${r.level || 1}</div>
+      : `<div class="vs-trophy${masterClass(rk.cur)}">${rk.cur.icon || ''} ${escapeHtml(rk.cur.name || '')} · 🏆 ${(r.trophies || 0).toLocaleString()} · Lv.${r.level || 1}</div>
     <div class="vs-device ${r.device === 'mobile' ? 'mobile' : 'desktop'}">${DEVICE_LABEL[r.device] || DEVICE_LABEL.desktop}</div>`}
   </div>`;
 }
@@ -23122,7 +23150,6 @@ function drawJumpIndicator(me) {
   ctx.beginPath(); ctx.arc(me.x, me.y, spec.jumpDistance, 0, Math.PI * 2); ctx.stroke();
   ctx.setLineDash([8, 8]);
   ctx.strokeStyle = 'rgba(120, 225, 245, 0.9)'; // 점프 경로
-  ctx.beginPath(); ctx.moveTo(me.x, me.y); ctx.lineTo(lx, ly); ctx.stroke();
   ctx.setLineDash([]);
   ctx.beginPath(); ctx.arc(lx, ly, spec.jumpLandRadius * (me.hyperLeft > 0 && me.buffyHyperJumpRadiusMult > 1 ? me.buffyHyperJumpRadiusMult : 1), 0, Math.PI * 2); // 착지 지점과 피해 범위 (버피: 하이퍼 중 범위 증가)
   ctx.fillStyle = 'rgba(74, 192, 216, 0.22)'; ctx.fill();
@@ -23152,20 +23179,6 @@ function drawLobIndicator(me) {
   ctx.stroke();
 
   // 포물선 궤적 (높이는 위로 솟는 곡선으로 표현)
-  ctx.setLineDash([6, 7]);
-  ctx.strokeStyle = 'rgba(255, 170, 200, 0.9)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  const arcH = spec.arcHeight || 100;
-  for (let i = 0; i <= 20; i++) {
-    const tt = i / 20;
-    const px = me.x + (lx - me.x) * tt;
-    const py = me.y + (ly - me.y) * tt - arcH * 4 * tt * (1 - tt);
-    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-  }
-  ctx.stroke();
-
-  // 착지 지점과 폭발 범위
   ctx.setLineDash([]);
   ctx.beginPath();
   ctx.arc(lx, ly, R, 0, Math.PI * 2);
@@ -23210,9 +23223,7 @@ function drawTeleportIndicator(me) {
   ctx.setLineDash([8, 8]);
   ctx.strokeStyle = 'rgba(190, 150, 255, 0.9)';
   ctx.beginPath();
-  ctx.moveTo(me.x, me.y);
-  ctx.lineTo(lx, ly);
-  ctx.stroke();
+  
 
   ctx.setLineDash([]);
   ctx.beginPath();
@@ -23256,9 +23267,7 @@ function drawLeapIndicator(me, spec) {
   ctx.strokeStyle = 'rgba(162, 155, 254, 0.9)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(me.x, me.y);
-  ctx.lineTo(lx, ly);
-  ctx.stroke();
+  
 
   // 착지 지점과 피해 범위
   ctx.setLineDash([]);
@@ -23356,12 +23365,43 @@ function drawAimShape(me, spec, range, ang, rgb, landDist) {
     return;
   }
   const boost = me.hyperLeft > 0 && me.hyper && spec === me.basic && me.hyper.basicAngleMultiplier ? me.hyper.basicAngleMultiplier : 1;
+  if (spec.shoe) { // 해물파전: 근접 발차기(주황 부채꼴)와 원거리 신발(하늘색 띠)을 나눠서 표시
+    const kick = Math.max(0, range - spec.shoe.speed * spec.shoe.lifetime);
+    const half = spec.angleDegrees * boost * Math.PI / 360;
+    const sw = spec.shoe.radius, sc = Math.cos(ang), sn = Math.sin(ang);
+    drawAimArea(() => { ctx.moveTo(me.x, me.y); ctx.arc(me.x, me.y, kick, ang - half, ang + half); ctx.closePath(); }, '255,159,46');
+    drawAimArea(() => {
+      ctx.moveTo(me.x + sc * kick - sn * sw, me.y + sn * kick + sc * sw);
+      ctx.lineTo(me.x + sc * range - sn * sw, me.y + sn * range + sc * sw);
+      ctx.lineTo(me.x + sc * range + sn * sw, me.y + sn * range - sc * sw);
+      ctx.lineTo(me.x + sc * kick + sn * sw, me.y + sn * kick - sc * sw);
+      ctx.closePath();
+    }, '53,200,255');
+    return;
+  }
+  if (spec.name === '로켓 발사' && spec.pelletCount > 1) { // 차차: 로켓이 나가는 갈래마다 띠를 하나씩 표시 (서버의 발사 각도와 같게)
+    const spread = spec.spreadDegrees * Math.PI / 180;
+    const rw = Math.max(10, spec.radius || 8);
+    for (let i = 0; i < spec.pelletCount; i++) {
+      const a = ang - spread / 2 + (spread * i) / (spec.pelletCount - 1);
+      const c = Math.cos(a), n = Math.sin(a);
+      drawAimArea(() => {
+        ctx.moveTo(me.x - n * rw, me.y + c * rw);
+        ctx.lineTo(me.x + c * range - n * rw, me.y + n * range + c * rw);
+        ctx.lineTo(me.x + c * range + n * rw, me.y + n * range - c * rw);
+        ctx.lineTo(me.x + n * rw, me.y - c * rw);
+        ctx.closePath();
+      }, rgb);
+    }
+    return;
+  }
   if (spec.angleDegrees) { cone(spec.angleDegrees * boost); return; }      // 근접 부채꼴
   if (spec.spray && spec.spray.puffs) { cone(36); return; }                // 스프레이
   if (spec.randomSpreadDegrees) { cone(spec.randomSpreadDegrees); return; } // 난사
   if (spec.spreadDegrees && (spec.pelletCount > 1 || spec.bulletCount > 1 || spec.count > 1)) { cone(spec.spreadDegrees); return; } // 산탄
   if (land) circle(me.x + Math.cos(ang) * range, me.y + Math.sin(ang) * range, land); // 끝에서 터지는 공격
-  const w = Math.max(10, spec.radius || spec.hitWidth || 12);               // 직선 공격: 탄 굵기만큼의 띠
+  const bodyWide = spec.type === 'dash' || spec.type === 'terrainDash' || spec.type === 'bounceDash'; // 몸으로 돌진하는 공격은 몸 크기만큼
+  const w = bodyWide ? PLAYER_RADIUS : Math.max(10, spec.radius || spec.hitWidth || 12);               // 직선 공격: 탄 굵기만큼의 띠
   const c = Math.cos(ang), n = Math.sin(ang);
   drawAimArea(() => {
     ctx.moveTo(me.x - n * w, me.y + c * w);
@@ -23414,8 +23454,6 @@ function drawAimRangeIndicator() {
   const aimAng = touchAimActive
     ? touchAimAngle
     : Math.atan2(mouseWorldY() - me.y, (mouseX / cameraScale + camera.x) - me.x);
-  const endX = me.x + Math.cos(aimAng) * range;
-  const endY = me.y + Math.sin(aimAng) * range;
 
   // 조준 범위(면): 지금 조준 중인 공격(가젯 > 궁극기 > 기본공격)의 모양대로 표시
   const isUltAim = !gadgetArmed && ultimateArmed && me.ultimate && me.ultimate.type !== 'lightning';
@@ -23425,22 +23463,6 @@ function drawAimRangeIndicator() {
   const mouseDist = touchAimActive ? range : Math.hypot((mouseX / cameraScale + camera.x) - me.x, mouseWorldY() - me.y);
   drawAimShape(me, spec, range, aimAng, isUltAim ? '231,76,60' : gadgetArmed ? '52,152,219' : '255,255,255', Math.min(range, mouseDist));
 
-  ctx.save();
-  ctx.setLineDash([8, 8]);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(me.x, me.y);
-  ctx.lineTo(endX, endY);
-  ctx.stroke();
-
-  // 사거리 끝 지점 표시
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.arc(endX, endY, 5, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.restore();
 }
 
 function updateScoreboard() {
