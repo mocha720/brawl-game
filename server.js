@@ -1171,6 +1171,7 @@ const CHARACTERS = {
       minDistance: 0,      // 최소 점프 거리(px). 조준(PC 마우스 위치 / 모바일 스틱 당김)에 따라 minDistance ~ distance 사이로 조절됨
       duration: 0.55,        // 공중에 떠 있는 시간(초). 이 동안은 조작 불가 + 피격/총알 무시 (길수록 점프가 느리게 보임)
       landRadius: 90,        // 착지 지점 주변 피해 반경
+      airReloadMultiplier: 2, // 도약 강습으로 공중에 떠 있는 동안 재장전 속도 배율 (2 = 2배)
       passiveCharge: 5,      // 가만히 있어도 1초에 궁극기 게이지가 이 값(%)만큼 자동으로 충전됨 (기본공격 적중 충전과 별개로 계속 쌓임)
     },
     // 하이퍼 차지: 캐릭터를 최고 레벨(11)까지 키운 뒤 코인으로 획득하는 추가 스킬. 기본공격을 적중시켜 게이지를 채우고, 가득 차면 발동한다.
@@ -16342,8 +16343,10 @@ function updateMatch(match, dt, now) {
     // 공격 중(모카: 찌르기 진행 중 / 업할: 공격 대기 중)에는 재장전 시간이 흐르지 않음 (진행도는 유지되고 공격이 끝나면 이어서 재장전)
     p.sprayLock = sprayCloudsActive(match, p); // 어준 마스크: 스프레이가 남아 있는 동안 true (클라이언트 입력/표시용)
     const firing = !!(p.basic && p.basic.noReloadWhileFiring && p.lastShotAt && now - p.lastShotAt < p.basic.shotInterval * 1000 + 100); // 배추: 마지막 공격 후 0.3초까지는 공격 중
-    const reloadPaused = firing || isMasked(p, now) || p.sprayLock || !!(p.basic && p.basic.noReloadWhileAttacking && ((p.windupUntil && now < p.windupUntil) || (p.stabUntil && now < p.stabUntil)));
-    const regenDt = reloadPaused ? 0 : dt;
+    // 모카: 궁극기(도약 강습)로 공중에 떠 있는 동안 재장전 속도 증가. 점프하면 남은 찌르기는 취소되므로 '공격 중 재장전 정지'도 적용하지 않음
+    const airReloadMult = p.leaping && p.leapIsUlt && p.ultimate && p.ultimate.airReloadMultiplier || 1;
+    const reloadPaused = firing || isMasked(p, now) || p.sprayLock || !!(airReloadMult === 1 && p.basic && p.basic.noReloadWhileAttacking && ((p.windupUntil && now < p.windupUntil) || (p.stabUntil && now < p.stabUntil)));
+    const regenDt = reloadPaused ? 0 : dt * airReloadMult;
     if (p.reloadAllAtOnce) {
       // 시스템: 탄창을 전부 쓴 뒤에야 재장전이 시작되고, 시간이 다 차면 한꺼번에 가득 참 (중간에는 한 발씩 차지 않음)
       const partMode = p.buffyPartialReloadSec > 0 && p.ammo > 0 && p.ammo < p.maxAmmo ? 'part' : 'all'; // 버피(기본공격, 시스템): 탄창이 남아 있는 동안은 한 발씩 재장전
