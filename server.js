@@ -1159,7 +1159,7 @@ const CHARACTERS = {
       hitAssist: true,       // 판정 보정: 상대 몸통 크기만큼 부채꼴 각도를 너그럽게 판정 (중심점이 아니라 몸이 걸치면 적중)
       hitPadding: 10,        // 서버/클라이언트 위치 오차를 감안한 추가 판정 거리(px) - 화면에 보이는 범위는 그대로
       effectLife: 0.2,       // 찌르기 이펙트(손이 뻗었다가 회수되는 동작)가 화면에 남는 시간(초). 찌르기 간격(0.08)보다 길어서 동작이 자연스럽게 겹침
-      ammoRegenSeconds: AMMO_REGEN_SECONDS / 1.5, // 재장전 속도가 다른 캐릭터보다 50% 빠름 (1.8초 -> 1.2초)
+      ammoRegenSeconds: AMMO_REGEN_SECONDS / 2.4, // 재장전 속도 60% 증가 (1.2초 -> 0.75초)
       noReloadWhileAttacking: true, // [밸런스] 찌르기 4번이 나가는 동안에는 재장전이 멈춤 (공격이 끝나면 이어서 재장전)
       visual: 'stab',
     },
@@ -1760,7 +1760,8 @@ const CHARACTERS = {
   baechu: {
     id: 'baechu',
     name: '배추',
-    ultimateChargePerHit: ULTIMATE_CHARGE_PER_HIT * 0.3, // 궁극기/하이퍼 충전 속도 70% 감소 (하이퍼 게이지도 이 값으로 계산됨)
+    ultimateChargePerHit: ULTIMATE_CHARGE_PER_HIT * 0.39, // 궁극기 충전: 기존의 30%에서 다시 30% 증가
+    startUltimateFull: true, // 배추 전용: 게임을 궁극기가 가득 찬 상태로 시작
     moveSpeedTier: 'normal', // 이동속도 단계: slow(느림 -10%) / normal(보통) / fast(빠름 +10%)
     maxHp: 11000, // 1레벨 기준 체력
     basic: {
@@ -1795,7 +1796,7 @@ const CHARACTERS = {
     hyper: {
       name: '하이퍼 차지',
       duration: 10,
-      chargeMultiplier: 0.45,
+      chargeMultiplier: 0.45 / 1.3, // 궁극기 충전만 늘리고 하이퍼 충전 속도는 그대로
       speedMultiplier: 1.3,
       damageMultiplier: 1.25,
       damageTakenMultiplier: 0.65,
@@ -2334,6 +2335,7 @@ const CHARACTERS = {
     basic: {
       name: '발차기',
       type: 'kickShoe',      // 발차기(근접 부채꼴)를 한 번 하고, 발차기 사거리 끝에서 신발이 발사됨
+      noReloadWhileAttacking: true, // 신발/발차기 딜레이 동안 재장전 정지
       damage: 1700,          // 발차기 피해 (1레벨 기준) - 기존 2200 -> 2000 -> 1800 -> 1700 으로 너프
       range: 110,            // 발차기 사거리(px)
       angleDegrees: 75,      // 발차기 부채꼴 각도
@@ -2348,7 +2350,7 @@ const CHARACTERS = {
     ultimate: {
       name: '연쇄 돌진',
       type: 'chainDash',     // 앞으로 돌진해 처음 닿은 대상에게 피해 -> 100px 안에 또 대상이 있으면 곧바로 그 대상에게 돌진 (최대 maxDashes번)
-      damage: 1800,          // 돌진 1번이 닿을 때마다 주는 피해 (1레벨 기준) - 기존 2000에서 너프
+      damage: 1080,          // 돌진 1번이 닿을 때마다 주는 피해 (1레벨 기준) - 2000 -> 1800 -> 1080 (40% 감소)
       range: 300,            // 첫 돌진 최대 거리(px). 아무것도 안 닿으면 여기서 끝남
       speed: 1500,           // 첫 돌진 속도(px/초)
       chainSpeed: 2200,      // 연쇄 돌진 속도(px/초)
@@ -2370,6 +2372,7 @@ const CHARACTERS = {
       name: '회전 발차기',
       type: 'spinStun',      // 조준 불필요, 즉시 주변 사방으로 발을 휘둘러 범위 안의 적을 기절시킴 (피해 없음)
       instant: true,
+      cooldownSec: 18,
       stunRadius: 110,       // 기절 범위(반경, px)
       stunDuration: 0.5,     // 기절 시간(초)
     },
@@ -9888,7 +9891,7 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     ultimate: rollRandomUltimate(character.ultimate), // 차차처럼 궁극기가 랜덤인 캐릭터는 4개 중 지금 뽑힌 궁극기 (클라이언트도 이 값을 그대로 씀)
     ultimateRandom: !!(character.ultimate && character.ultimate.type === 'randomUlt'), // true 면 궁극기 버튼 밑에 지금 뽑힌 궁극기 이름을 보여줌
     ultimateChargePerHit: character.ultimateChargePerHit || ULTIMATE_CHARGE_PER_HIT, // 캐릭터별로 다르게 설정 가능 (예: 슈는 펠릿이 많아 더 낮게)
-    ultimateCharge: 0, // 0~100 (궁극기를 여러 개 모을 수 있는 캐릭터는 0~ultMaxCharge. 100마다 궁극기 1개)
+    ultimateCharge: character.startUltimateFull ? 100 : 0, // 0~100 (궁극기를 여러 개 모을 수 있는 캐릭터는 0~ultMaxCharge. 100마다 궁극기 1개)
     ultMaxCharge: 100 * ((character.ultimate && character.ultimate.maxCharges) || 1), // 모을 수 있는 궁극기 개수 x 100
     orbit: character.basic && character.basic.orbit ? { count: character.basic.orbit.count, radius: character.basic.orbit.radius, orbRadius: character.basic.orbit.orbRadius, speed: character.basic.orbit.speed, t0: Date.now(), until: 0, need: character.basic.orbit.hitsToActivate || 0, hits: 0, active: !(character.basic.orbit.hitsToActivate > 0) } : null, // 몸 주위를 도는 원 (짭새). 각도 = speed x (서버시각 - t0)
     // 하이퍼 차지: 획득한 플레이어(+hyper 스펙이 있는 캐릭터)만 가짐. 게이지는 궁극기처럼 기본공격 적중으로 참
@@ -13577,6 +13580,7 @@ function registerGameplayHandlers(socket) {
     const now = Date.now();
     if (p.basic.type === 'charge') return; // 똥파리는 shoot이 아니라 chargeStart/chargeRelease로 공격함
     if (p.windupUntil && now < p.windupUntil) return; // 공격 선딜 중에는 다시 공격할 수 없음
+    if (p.basic.type === 'kickShoe' && p.stabUntil && now < p.stabUntil) return; // 해물파전: 앞 공격의 발차기가 나가기 전
     if (sprayCloudsActive(match, p)) return; // 어준 마스크: 뿌린 스프레이가 사라질 때까지 다시 공격할 수 없음
     // 연사 방지 (최소 발사 간격): 캐릭터에 shotInterval(초)이 있으면 그 값(배추 0.2초), 없으면 공통 FIRE_COOLDOWN_MS.
     // 아주 짧은 간격은 네트워크 지터로 요청이 몰려 들어와도 씹히지 않도록 10ms 여유를 둔다.
@@ -13729,9 +13733,19 @@ function registerGameplayHandlers(socket) {
         else setTimeout(stab, i * stabSpec.stabInterval * 1000);
       }
     } else if (p.basic.type === 'kickShoe') {
-      // 해물파전: 발차기(근접 부채꼴) 한 번 + 같은 방향으로 발차기 사거리 끝에서 신발 발사
-      performMeleeAttack(match, p, p.basic, false);
-      if (!match.over && p.alive && p.basic.shoe) spawnProjectiles(match, p, p.basic.shoe, false);
+      // 해물파전: 0.1초 뒤 신발 발사 -> 그로부터 0.3초 뒤 발차기. 방향은 공격을 누른 순간의 조준 방향
+      const kickAngle = p.angle;
+      const kickerId = p.id;
+      p.stabUntil = now + 400; // 발차기가 나갈 때까지 재장전/재공격 정지
+      const later = (ms, act) => setTimeout(() => {
+        const m = matches[match.id];
+        if (!m || m.over) return;
+        const s = m.players[kickerId];
+        if (s !== p || !s.alive || s.leaping || s.airborneTimeLeft > 0 || (s.stunnedUntil && Date.now() < s.stunnedUntil)) return; // 쓰러지거나 기절/띄우기를 당하면 취소
+        act(m, s);
+      }, ms);
+      if (p.basic.shoe) later(100, (m, s) => spawnProjectiles(m, s, s.basic.shoe, false, kickAngle));
+      later(400, (m, s) => performMeleeAttack(m, s, s.basic, false, kickAngle));
     } else if (p.basic.type === 'dash') {
       // 꽈리의 돌진 박치기: 실제 이동/충돌 판정은 updateMatch의 돌진 처리가 수행
       p.dashing = true;
