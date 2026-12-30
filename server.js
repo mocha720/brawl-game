@@ -1171,6 +1171,7 @@ const CHARACTERS = {
       minDistance: 0,      // 최소 점프 거리(px). 조준(PC 마우스 위치 / 모바일 스틱 당김)에 따라 minDistance ~ distance 사이로 조절됨
       duration: 0.55,        // 공중에 떠 있는 시간(초). 이 동안은 조작 불가 + 피격/총알 무시 (길수록 점프가 느리게 보임)
       landRadius: 90,        // 착지 지점 주변 피해 반경
+      instantReload: 2,      // 궁극기를 쓰는 순간 바로 채워지는 탄창 수 (최대 탄창 초과 불가)
       airReloadMultiplier: 2, // 도약 강습으로 공중에 떠 있는 동안 재장전 속도 배율 (2 = 2배)
       passiveCharge: 5,      // 가만히 있어도 1초에 궁극기 게이지가 이 값(%)만큼 자동으로 충전됨 (기본공격 적중 충전과 별개로 계속 쌓임)
     },
@@ -3947,6 +3948,15 @@ const SKINS = {
     desc: '용암을 두른 화산 거인으로 변신! 뿔 달린 현무암 갑옷과 이글거리는 용암 망치를 들고, 내려칠 준비를 하면 망치가 달아오르며, 지진은 땅이 갈라져 용암과 불기둥이 솟구치는 화산 폭발이 돼요. (외형만 바뀌고 성능은 그대로예요)',
     // quake(기본공격/궁극기 지진 연출)를 용암 균열 + 불기둥으로 바꿈. 피해/범위/기절/선딜은 그대로
     visuals: { quake: 'magmaQuake' },
+  },
+  geunsuni_astronomer: {
+    id: 'geunsuni_astronomer',
+    characterId: 'geunsuni',
+    name: '천문학자',
+    price: SKIN_PRICE,
+    desc: '별을 읽는 천문학자로 변신! 가시 발사는 긴 꼬리의 혜성과 반짝이는 별이 되고, 중력 덩어리는 고리 행성을 던져 나선 은하를 펼쳐요. 순간이동은 별자리를 이으며 이동하고, 하이퍼 차지가 발동되면 별자리 천구와 유성우가 펼쳐져요. (외형만 바뀌고 성능은 그대로예요)',
+    // thorn(기본공격), gravitySphere(궁극기 구체), teleport(가젯) 연출만 바꿈. 블랙홀(은하)과 하이퍼 차지 연출은 서버가 이 스킨을 보고 알려줌
+    visuals: { thorn: 'astroStar', gravitySphere: 'astroPlanet', teleport: 'astroWarp' },
   },
   mocha_pixel: {
     id: 'mocha_pixel',
@@ -11347,7 +11357,7 @@ function createBlackHole(match, b) {
   if (cfg.breakWalls) suckWalls(match, x, y, cfg.radius); // 버피(하이퍼차지, 근수니): 범위에 닿는 벽을 삭제 (빈 자리 계산보다 먼저)
   const spot = findFreeSpotNear(match.walls, x, y, cfg.radius); // 중심이 벽 안이면 빨려 들어간 적이 벽에 끼지 않게 가까운 빈 자리로
   effectIdCounter += 1;
-  match.effects.push({ id: effectIdCounter, type: 'blackHole', x, y, radius: cfg.radius, slowRadius: cfg.slowMultiplier > 0 && cfg.slowMultiplier < 1 ? cfg.radius * (cfg.slowRadiusMultiplier || 1.5) : 0, ownerId: b.ownerId, life: cfg.duration, maxLife: cfg.duration });
+  match.effects.push({ id: effectIdCounter, type: 'blackHole', visual: b.visual === 'astroPlanet' ? 'astroGalaxy' : undefined, x, y, radius: cfg.radius, slowRadius: cfg.slowMultiplier > 0 && cfg.slowMultiplier < 1 ? cfg.radius * (cfg.slowRadiusMultiplier || 1.5) : 0, ownerId: b.ownerId, life: cfg.duration, maxLife: cfg.duration });
   match.blackHoles.push({
     x, y, pullX: spot.x, pullY: spot.y,
     radius: cfg.radius,
@@ -14193,7 +14203,7 @@ function registerGameplayHandlers(socket) {
       p.x = destX;
       p.y = destY;
       effectIdCounter += 1;
-      match.effects.push({ id: effectIdCounter, type: 'teleport', x: fromX, y: fromY, toX: destX, toY: destY, life: 0.4, maxLife: 0.4 });
+      match.effects.push({ id: effectIdCounter, type: 'teleport', visual: skinVisual(p, 'teleport'), x: fromX, y: fromY, toX: destX, toY: destY, life: 0.4, maxLife: 0.4 });
       // 이동은 클라이언트가 자기 위치를 직접 보내는 방식이라, 서버가 위치만 바꾸면 옛 위치로 되돌아간다 -> 블랙홀과 같은 방법으로 잠깐 서버가 위치를 제어하고 새 위치를 알려줌
       const tpNow = Date.now();
       p.pullLockUntil = Math.max(p.pullLockUntil || 0, tpNow + 150);
@@ -14272,7 +14282,7 @@ function registerGameplayHandlers(socket) {
     if (p.buffyHyperWallPass) p.wallPassUntil = Math.max(p.wallPassUntil || 0, p.hyperUntil); // 버피(하이퍼차지, 중간): 발동 중 벽 통과 (끝날 때 벽 안이면 서버가 밖으로 옮겨줌)
     effectIdCounter += 1;
     // 발동 순간 보랏빛 폭발 연출. 꽈리 루돌프 스킨은 황금 빛기둥/썰매/선물 폭죽/"메리 크리스마스!" 글자가 나오는 전용 연출(더 길게 1.6초)
-    const hyperFxSkin = (p.skin === 'gwari_rudolph' || p.skin === 'mocha_santa' || p.skin === 'jungan_snowman') ? p.skin : null;
+    const hyperFxSkin = (p.skin === 'gwari_rudolph' || p.skin === 'mocha_santa' || p.skin === 'jungan_snowman' || p.skin === 'geunsuni_astronomer') ? p.skin : null;
     match.effects.push({ id: effectIdCounter, type: 'hyperActivate', ownerId: p.id, x: p.x, y: p.y, radius: PLAYER_RADIUS * 3.2, skin: hyperFxSkin, life: hyperFxSkin ? 1.6 : 0.7, maxLife: hyperFxSkin ? 1.6 : 0.7 });
   });
 
@@ -14552,6 +14562,7 @@ function registerGameplayHandlers(socket) {
       p.leapTargetY = ty;
       p.leapDamage = ult.damage * (p.ultDamageMult || 1); // 스타파워(모카): 궁극기 피해 증가
       p.leapIsUlt = true; // 궁극기 점프 (착지로 적을 맞히면 버피 효과)
+      if (ult.instantReload) p.ammo = Math.min(p.maxAmmo, p.ammo + ult.instantReload); // 모카: 궁극기 사용 즉시 탄창 재장전
       p.leapDirectDamage = 0;
       p.leapDirectRadius = 0;
       const hyperLandMult = p.hasHyper && p.hyper && p.hyper.ultimateLandRadiusMultiplier && p.hyperUntil && Date.now() < p.hyperUntil ? p.hyper.ultimateLandRadiusMultiplier : 1; // 하이퍼 차지 발동 중 착지 피해 범위 증가 (진우Park)
