@@ -1492,6 +1492,7 @@
     #characterOverlay .screen-head .screen-title { font-size: 28px; }
   }
 
+  .coinskin-icon { width: 90px; height: 90px; margin: 8px auto; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 40px; color: #fff; border: 3px solid var(--ink); font-family: var(--font-display); }
   /* ===== 처치 알림 ===== */
   #killFeed { position: fixed; top: calc(50px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; width: max-content; max-width: 92vw; }
   #killFeed div { display: flex; align-items: center; gap: 7px; padding: 2px 10px; font-size: 12px; line-height: 1.6; background: rgba(10,12,18,0.6); border-radius: 999px; animation: killFeedFade 3s ease forwards; }
@@ -1649,7 +1650,7 @@
     <button id="openTrophyRoadBtn" class="btn btn-ghost">🏆 트로피 로드</button>
     <button id="openTrophyPlusBtn" class="btn btn-ghost">🏆 트로피 로드+</button>
     <button id="openRankedRoadBtn" class="btn btn-ghost">🏅 경쟁전 로드</button>
-    <button id="openGemSkinBtn" class="btn btn-ghost">💎 스킨 상점</button>
+    <button id="openGemSkinBtn" class="btn btn-ghost">🎨 스킨 상점</button>
     <button id="openCodeBtn" class="btn btn-ghost">코드 입력</button>
     <button id="openStickBtn" class="btn btn-ghost">🎮 조이스틱 설정</button>
     <button id="openAccountBtn" class="btn btn-ghost">계정 설정</button>
@@ -1839,7 +1840,7 @@
 
 <div id="gemSkinOverlay">
   <div class="panel">
-    <h2 class="panel-title">💎 스킨 상점</h2>
+    <h2 class="panel-title">🎨 스킨 상점</h2>
     <p class="panel-sub">보석으로 살 수 있는 특별한 스킨이에요. 구매한 뒤 캐릭터 선택 화면에서 장착하면 적용돼요. (외형만 바뀌고 성능은 그대로예요)</p>
     <div class="profile-line"></div>
     <div id="gemExchangeBox"></div>
@@ -3856,7 +3857,7 @@ function renderGemSkinShop() {
       });
     });
   }
-  const catalog = ((currentProfile && currentProfile.skinCatalog) || []).filter((k) => k.gemPrice);
+  const catalog = ((currentProfile && currentProfile.skinCatalog) || []).filter((k) => !k.eventOnly && (k.gemPrice || k.price));
   const ownedSkins = (currentProfile && currentProfile.skins) || [];
   const unlocked = (currentProfile && currentProfile.unlocked) || [];
   const gems = (currentProfile && currentProfile.gems) || 0;
@@ -3865,13 +3866,18 @@ function renderGemSkinShop() {
     const ch = CHARACTERS.find((c) => c.id === k.characterId);
     const have = ownedSkins.includes(k.id);
     const hasChar = unlocked.includes(k.characterId);
+    const byGem = !!k.gemPrice;
+    const cost = byGem ? k.gemPrice : k.price;
+    const wallet = byGem ? gems : ((currentProfile && currentProfile.coins) || 0);
+    const unit = byGem ? '💎' : '🪙';
     const btn = have ? '<button disabled>✅ 보유 중 — 캐릭터 선택 화면에서 장착하세요</button>'
       : !hasChar ? `<button disabled>🔒 먼저 ${escapeHtml(ch ? ch.name : '캐릭터')}를 잠금해제하세요</button>`
-      : `<button data-gemskin-buy="${escapeHtml(k.id)}" ${gems >= k.gemPrice ? '' : 'disabled'}>💎 ${k.gemPrice.toLocaleString()} 구매${gems >= k.gemPrice ? '' : ' (보석 부족)'}</button>`;
+      : `<button data-gemskin-buy="${escapeHtml(k.id)}" ${wallet >= cost ? '' : 'disabled'}>${unit} ${cost.toLocaleString()} 구매${wallet >= cost ? '' : byGem ? ' (보석 부족)' : ' (코인 부족)'}</button>`;
     const ultra = k.tier === 'ultra';
     return `<div class="gemskin-card${ultra ? ' ultra' : ''}">
       ${ultra ? '<div class="gemskin-ultra-badge">✨ 울트라 전설 ✨</div>' : ''}
-      <canvas width="320" height="320" data-gemskin-preview="${escapeHtml(k.id)}"></canvas>
+      ${byGem ? `<canvas width="320" height="320" data-gemskin-preview="${escapeHtml(k.id)}"></canvas>`
+        : `<div class="coinskin-icon" style="background:${(SKIN_LOOKS[k.id] && SKIN_LOOKS[k.id].body) || (ch ? ch.color : '#777')}">${escapeHtml(k.name.slice(0, 1))}</div>`}
       <div class="gemskin-name">${escapeHtml(k.name)}</div>
       <div class="gemskin-char">${escapeHtml(ch ? ch.name : '')} 전용 스킨</div>
       <div class="gemskin-desc">${escapeHtml(k.desc)}</div>
@@ -3883,9 +3889,9 @@ function renderGemSkinShop() {
       const id = btn.getAttribute('data-gemskin-buy');
       const k = catalog.find((x) => x.id === id);
       if (!k) return;
-      if (!confirm(`${k.name} 스킨을 💎 ${k.gemPrice.toLocaleString()} 보석으로 구매할까요?`)) return;
+      if (!confirm(`${k.name} 스킨을 ${k.gemPrice ? `💎 ${k.gemPrice.toLocaleString()} 보석` : `🪙 ${k.price.toLocaleString()} 코인`}으로 구매할까요?`)) return;
       btn.disabled = true;
-      socket.timeout(8000).emit('buyGemSkin', { skinId: id }, (err, res) => {
+      socket.timeout(8000).emit(k.gemPrice ? 'buyGemSkin' : 'buySkin', { skinId: id }, (err, res) => {
         if (err || !res) { setGemSkinMsg('서버 응답이 없습니다. 잠시 후 다시 시도해주세요.'); renderGemSkinShop(); return; }
         if (res.profile) { currentProfile = res.profile; updateProfileUI(); }
         setGemSkinMsg(res.message || (res.ok ? '구매 완료!' : '구매에 실패했습니다.'), res.ok);
@@ -3903,6 +3909,7 @@ function animateGemSkinPreviews() {
     else if (pid === 'system_comedown') drawComedownPreview(cv);
     else if (pid === 'minmulgogi_devil') drawDevilPreview(cv);
     else if (pid === 'jjapsae_police') drawPolicePreview(cv);
+    else if (pid === 'haemulpajeon_kimchi') drawKimchiPreview(cv);
     else if (pid === 'haemulpajeon_monkey') drawMonkeyPreview(cv);
     else if (pid === 'haemulpajeon_powersuit') drawPowerSuitPreview(cv);
     else if (pid === 'bobae_holyknight') drawHolyKnightPreview(cv);
@@ -5646,7 +5653,7 @@ function renderCharacterList() {
         ? `<button class="upgrade-btn" data-upgrade-id="${c.id}" ${currentProfile.coins >= next.cost ? '' : 'disabled'}>⬆ 강화 Lv.${lv} → ${lv + 1} · 🪙 ${next.cost.toLocaleString()}${currentProfile.coins >= next.cost ? '' : ' (코인 부족)'}</button>`
         : `<button class="upgrade-btn" disabled>★ 최고 레벨</button>`;
     // 스킨: 서버가 알려준 스킨 목록/보유/장착 상태를 그대로 보여준다 (가격/보유 판단은 서버가 함)
-    const charSkins = owned ? ((currentProfile && currentProfile.skinCatalog) || []).filter((k) => k.characterId === c.id && ((!k.gemPrice && !k.eventOnly) || ((currentProfile && currentProfile.skins) || []).includes(k.id))) : []; // 💎 보석 스킨은 스킨 상점에서 사고, 보유하면 여기서 장착
+    const charSkins = owned ? ((currentProfile && currentProfile.skinCatalog) || []).filter((k) => k.characterId === c.id && ((currentProfile && currentProfile.skins) || []).includes(k.id)) : []; // 구매는 스킨 상점에서, 여기서는 장착만
     const ownedSkins = (currentProfile && currentProfile.skins) || [];
     const equippedSkin = (currentProfile && currentProfile.equippedSkins && currentProfile.equippedSkins[c.id]) || null;
     const skinBox = charSkins.length ? `
@@ -10406,6 +10413,12 @@ function drawSunLaunch(e) {
 }
 
 const SKIN_LOOKS = {
+  haemulpajeon_kimchi: {
+    body: '#c8321c',
+    avatarRing: '#ffb02e',
+    upright: true,
+    draw(R) { drawKimchiBodyG(ctx, R, Date.now() / 1000); },
+  },
   baechu_galaxy: {
     body: '#2b1a6b',
     avatarRing: '#8ff7d8',
@@ -17197,7 +17210,7 @@ function drawJiujitsuBlast(e) {
 function isAllyOwner(o) {
   return o.ownerId === myId || (myTeam && o.team === myTeam);
 }
-const SKIN_TEAM_BULLETS = { neonCapsule: 1, holyGem: 1, footKick: 1, fist: 1, fireFist: 1, stormOrb: 1, stormOrbHyper: 1, fireball: 1, iceShard: 1, poisonVial: 1, tire: 1, giftBox: 1, giftBoxHyper: 1, chip: 1, battery: 1, machine: 1, powTwo: 1, reflectLetter: 1, myeongbo: 1, redLight: 1, robotBolt: 1, robotBigBolt: 1, robotArm: 1, banana: 1, bananaPiece: 1 };
+const SKIN_TEAM_BULLETS = { kimchiLeaf: 1, neonCapsule: 1, holyGem: 1, footKick: 1, fist: 1, fireFist: 1, stormOrb: 1, stormOrbHyper: 1, fireball: 1, iceShard: 1, poisonVial: 1, tire: 1, giftBox: 1, giftBoxHyper: 1, chip: 1, battery: 1, machine: 1, powTwo: 1, reflectLetter: 1, myeongbo: 1, redLight: 1, robotBolt: 1, robotBigBolt: 1, robotArm: 1, banana: 1, bananaPiece: 1 };
 function drawTeamHalo(b) {
   const ally = isAllyOwner(b);
   ctx.save();
@@ -17303,6 +17316,99 @@ function drawBananaAt(g, x, y, rot, L, W, alpha) {
   g.restore();
 }
 // 바나나 / 갈라진 바나나 조각: 빙글빙글 돌며 날아감 (조각은 더 작음)
+// ===== 해물파전 '김치전' 스킨 =====
+function drawKimchiLeafG(g, x, y, ang, s) { // 배추김치 한 잎: 흰 줄기 + 빨간 양념 잎
+  g.save(); g.translate(x, y); g.rotate(ang);
+  g.beginPath(); g.moveTo(-s, 0);
+  g.bezierCurveTo(-s * 0.4, -s * 0.95, s * 0.2, -s * 0.5, s * 0.55, -s * 0.8);
+  g.quadraticCurveTo(s * 1.1, -s * 0.3, s * 0.85, 0);
+  g.quadraticCurveTo(s * 1.15, s * 0.45, s * 0.5, s * 0.75);
+  g.bezierCurveTo(s * 0.1, s * 0.5, -s * 0.4, s * 0.85, -s, 0);
+  g.fillStyle = '#d93a1f'; g.fill(); g.lineWidth = Math.max(1, s * 0.09); g.strokeStyle = '#7d140c'; g.stroke();
+  g.strokeStyle = '#fbe7c4'; g.lineCap = 'round'; g.lineWidth = s * 0.22;
+  g.beginPath(); g.moveTo(-s * 0.85, 0); g.lineTo(s * 0.45, 0); g.stroke();
+  g.fillStyle = '#ffb02e';
+  [[0.1, -0.35], [0.45, 0.3], [-0.25, 0.3]].forEach(([a, b]) => g.fillRect(a * s, b * s, s * 0.11, s * 0.11));
+  g.restore();
+}
+function drawKimchiPancakeG(g, x, y, r, rot) { // 김치전 한 장
+  g.save(); g.translate(x, y); g.rotate(rot);
+  g.beginPath();
+  for (let i = 0; i <= 18; i++) { const a = (i / 18) * Math.PI * 2, k = i % 2 ? 0.92 : 1.04; g.lineTo(Math.cos(a) * r * k, Math.sin(a) * r * k); }
+  g.closePath(); g.fillStyle = '#e8862c'; g.fill(); g.lineWidth = Math.max(1.5, r * 0.14); g.strokeStyle = '#8a3d0e'; g.stroke();
+  [[-0.4, -0.25, 0.6], [0.35, 0.1, -0.5], [-0.1, 0.45, 2.1], [0.2, -0.45, 1.3]].forEach(([a, b, d]) => {
+    g.save(); g.translate(a * r, b * r); g.rotate(d); g.fillStyle = '#c8261a'; g.fillRect(-r * 0.24, -r * 0.1, r * 0.48, r * 0.2); g.restore();
+  });
+  g.strokeStyle = '#4e9b3a'; g.lineWidth = Math.max(1, r * 0.1);
+  g.beginPath(); g.moveTo(-r * 0.55, r * 0.2); g.lineTo(-r * 0.15, r * 0.05); g.moveTo(r * 0.1, r * 0.55); g.lineTo(r * 0.5, r * 0.35); g.stroke();
+  g.restore();
+}
+function drawKimchiBodyG(g, R, t) { // 몸을 덮은 김치 잎 + 얼굴
+  for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * 0.55; drawKimchiLeafG(g, Math.cos(a) * R * 0.95, Math.sin(a) * R * 0.95, a + Math.sin(t * 3 + i) * 0.08, R * 0.5); }
+  drawKimchiLeafG(g, -R * 0.75, R * 0.45, 2.5, R * 0.5);
+  drawKimchiLeafG(g, R * 0.75, R * 0.45, 0.65, R * 0.5);
+  g.save();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(-R * 0.32, -R * 0.05, R * 0.2, 0, Math.PI * 2); g.arc(R * 0.32, -R * 0.05, R * 0.2, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#2a0b06'; g.beginPath(); g.arc(-R * 0.3, -R * 0.02, R * 0.1, 0, Math.PI * 2); g.arc(R * 0.3, -R * 0.02, R * 0.1, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#4a0f08'; g.lineWidth = Math.max(1.5, R * 0.09); g.lineCap = 'round';
+  g.beginPath(); g.arc(0, R * 0.22, R * 0.28, 0.2, Math.PI - 0.2); g.stroke();
+  g.restore();
+}
+function drawKimchiPancakeThrow(e) { // 근접 공격: 김치전이 앞으로 날아가 철퍼덕
+  const maxLife = e.maxLife || 0.25;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const half = ((e.arcDegrees || 75) * Math.PI) / 360;
+  const k = Math.min(1, t / 0.7);
+  ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.angle);
+  ctx.globalAlpha = t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.3);
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, e.radius, -half, half); ctx.closePath(); ctx.fillStyle = 'rgba(232,110,40,0.16)'; ctx.fill();
+  drawKimchiPancakeG(ctx, e.radius * (0.25 + 0.55 * k), 0, e.radius * (0.2 + 0.08 * k), k * 7);
+  if (k >= 1) { ctx.fillStyle = '#c8261a'; for (let i = 0; i < 7; i++) { const a = i * 0.9, d = e.radius * (0.25 + (t - 0.7)); ctx.fillRect(e.radius * 0.8 + Math.cos(a) * d, Math.sin(a) * d, 4, 4); } }
+  ctx.restore();
+}
+function drawKimchiSpinEffect(e) { // 가젯: 주변을 도는 김치전
+  const maxLife = e.maxLife || 0.5;
+  const t = Math.max(0, Math.min(1, 1 - e.life / maxLife));
+  const R = e.radius * (0.55 + 0.25 * Math.min(1, t / 0.3));
+  ctx.save(); ctx.translate(e.x, e.y);
+  ctx.globalAlpha = t < 0.75 ? 1 : Math.max(0, (1 - t) / 0.25);
+  ctx.strokeStyle = 'rgba(232,110,40,0.55)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 5; i++) { const a = t * Math.PI * 3 + (i * Math.PI * 2) / 5; drawKimchiPancakeG(ctx, Math.cos(a) * R, Math.sin(a) * R, 18, a * 2); }
+  ctx.restore();
+}
+function drawKimchiDustCloud(x, y, spread, t, seed) { // 김치 가루 (고춧가루 알갱이 + 붉은 먼지)
+  const rnd = (n) => { const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
+  const grow = 1 - Math.pow(1 - t, 2);
+  ctx.save();
+  ctx.globalAlpha = 0.3 * (1 - t); ctx.fillStyle = '#e0431f';
+  ctx.beginPath(); ctx.arc(x, y, spread * (0.4 + 0.6 * grow), 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1 - t * t;
+  for (let i = 0; i < 26; i++) {
+    const a = rnd(i) * Math.PI * 2, d = spread * (0.15 + rnd(i + 30) * 0.95) * grow, s = 2 + rnd(i + 60) * 3;
+    ctx.fillStyle = ['#b3180c', '#ef4a1f', '#ff9326'][i % 3];
+    ctx.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d + t * t * 14, s, s);
+  }
+  ctx.restore();
+}
+function drawKimchiDustTrail(e) {
+  const t = Math.max(0, Math.min(1, 1 - e.life / (e.maxLife || 0.4)));
+  const n = Math.max(1, Math.round(Math.hypot(e.x2 - e.x1, e.y2 - e.y1) / 55));
+  for (let i = 0; i <= n; i++) drawKimchiDustCloud(e.x1 + ((e.x2 - e.x1) * i) / n, e.y1 + ((e.y2 - e.y1) * i) / n, 52, t, (e.id || 1) + i);
+}
+function drawKimchiDustHit(e) {
+  const t = Math.max(0, Math.min(1, 1 - e.life / (e.maxLife || 0.4)));
+  drawKimchiDustCloud(e.x, e.y, Math.max(70, e.radius * 2), t, e.id || 1);
+}
+function drawKimchiPreview(canvasEl) {
+  const g = canvasEl.getContext('2d'), W = canvasEl.width, H = canvasEl.height, t = Date.now() / 1000, R = W * 0.17;
+  g.clearRect(0, 0, W, H);
+  for (let i = 0; i < 3; i++) { const a = t * 1.6 + (i * Math.PI * 2) / 3; drawKimchiPancakeG(g, W / 2 + Math.cos(a) * W * 0.36, H * 0.52 + Math.sin(a) * H * 0.3, W * 0.07, a * 2); }
+  g.save(); g.translate(W / 2, H * 0.55);
+  g.fillStyle = '#c8321c'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+  drawKimchiBodyG(g, R, t);
+  g.restore();
+}
+
 function drawBananaBullet(b) {
   const piece = b.visual === 'bananaPiece';
   const r = b.radius;
@@ -17851,6 +17957,7 @@ function drawBulletShape(b) {
     ctx.restore();
     return;
   }
+  if (b.visual === 'kimchiLeaf') { drawKimchiLeafG(ctx, b.x, b.y, Date.now() / 90 + (b.id || 0), b.radius * 1.7); return; } // 김치전 스킨: 배추김치
   if (b.visual === 'banana' || b.visual === 'bananaPiece') { drawBananaBullet(b); return; } // 바나나 차차: 바나나 / 바나나 조각
   if (b.visual === 'stone' || b.visual === 'stoneShard') { drawStoneBullet(b); return; } // 미지의 돌: 돌 / 갈라진 조각
   if (b.visual === 'bone') { // 보신의 뼈다귀: 날아가는 방향으로 길쭉한 뼈 (양 끝이 두 갈래로 볼록)
@@ -20780,11 +20887,11 @@ function drawEffect(e) {
     }
     ctx.restore();
   } else if (e.type === 'spinKick') {
-    drawSpinKickEffect(e); // 해물파전 가젯: 사방으로 휘두르는 발
+    if (e.visual === 'kimchiSpin') drawKimchiSpinEffect(e); else drawSpinKickEffect(e); // 해물파전 가젯: 사방으로 휘두르는 발
   } else if (e.type === 'chainDash') {
-    if (e.visual === 'heroFlight') drawHeroFlightTrail(e); else if (e.visual === 'monkeyRage') drawMonkeyRageTrail(e); else drawChainDashTrail(e); // 해물파전 궁극기: 돌진 궤적 (원숭이 스킨은 발광 연출)
+    if (e.visual === 'kimchiDust') drawKimchiDustTrail(e); else if (e.visual === 'heroFlight') drawHeroFlightTrail(e); else if (e.visual === 'monkeyRage') drawMonkeyRageTrail(e); else drawChainDashTrail(e); // 해물파전 궁극기: 돌진 궤적 (원숭이 스킨은 발광 연출)
   } else if (e.type === 'chainHit') {
-    if (e.visual === 'heroFlightHit') drawHeroFlightHit(e); else if (e.visual === 'monkeyRageHit') drawMonkeyRageHit(e); else drawChainHitEffect(e); // 해물파전 궁극기: 맞은 자리 충격
+    if (e.visual === 'kimchiDustHit') drawKimchiDustHit(e); else if (e.visual === 'heroFlightHit') drawHeroFlightHit(e); else if (e.visual === 'monkeyRageHit') drawMonkeyRageHit(e); else drawChainHitEffect(e); // 해물파전 궁극기: 맞은 자리 충격
   } else if (e.type === 'shockwave') {
     // 미지의 돌 가젯 '충격파': 땅이 갈라지듯 흙빛 고리가 퍼지고 먼지 조각이 튐 (밀치는 범위 = 반경). 피해는 없음
     const prog = 1 - Math.max(0, Math.min(1, e.life / (e.maxLife || 0.5)));
@@ -21026,6 +21133,8 @@ function drawEffect(e) {
     drawCookieTreeEffect(e);
   } else if (e.type === 'melee' && e.visual === 'armorBlast') {
     drawPowerSuitBlastEffect(e); // 해물파전 파워 슈트 스킨 기본공격: 손바닥 레이저
+  } else if (e.type === 'melee' && e.visual === 'kimchiPancake') {
+    drawKimchiPancakeThrow(e);
   } else if (e.type === 'melee' && e.visual === 'monkeyHands') {
     drawMonkeyHandsEffect(e); // 해물파전 원숭이 스킨 기본공격: 양손 휘두르기
   } else if (e.type === 'melee' && e.visual === 'kickFoot') {
