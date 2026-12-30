@@ -1171,7 +1171,6 @@ const CHARACTERS = {
       minDistance: 0,      // 최소 점프 거리(px). 조준(PC 마우스 위치 / 모바일 스틱 당김)에 따라 minDistance ~ distance 사이로 조절됨
       duration: 0.55,        // 공중에 떠 있는 시간(초). 이 동안은 조작 불가 + 피격/총알 무시 (길수록 점프가 느리게 보임)
       landRadius: 90,        // 착지 지점 주변 피해 반경
-      reloadAmmo: true,      // 궁극기를 사용하면 즉시 탄창이 가득(3개) 재장전됨
       passiveCharge: 5,      // 가만히 있어도 1초에 궁극기 게이지가 이 값(%)만큼 자동으로 충전됨 (기본공격 적중 충전과 별개로 계속 쌓임)
     },
     // 하이퍼 차지: 캐릭터를 최고 레벨(11)까지 키운 뒤 코인으로 획득하는 추가 스킬. 기본공격을 적중시켜 게이지를 채우고, 가득 차면 발동한다.
@@ -3947,6 +3946,16 @@ const SKINS = {
     desc: '용암을 두른 화산 거인으로 변신! 뿔 달린 현무암 갑옷과 이글거리는 용암 망치를 들고, 내려칠 준비를 하면 망치가 달아오르며, 지진은 땅이 갈라져 용암과 불기둥이 솟구치는 화산 폭발이 돼요. (외형만 바뀌고 성능은 그대로예요)',
     // quake(기본공격/궁극기 지진 연출)를 용암 균열 + 불기둥으로 바꿈. 피해/범위/기절/선딜은 그대로
     visuals: { quake: 'magmaQuake' },
+  },
+  mocha_pixel: {
+    id: 'mocha_pixel',
+    characterId: 'mocha',
+    name: '픽셀 모카',
+    price: null,
+    gemPrice: 300,
+    premium: true,
+    desc: '8비트 픽셀 전사로 변신! 양손 찌르기는 픽셀 광선검, 밧줄 돌진은 네모 사슬 갈고리, 도약 강습은 픽셀 잔상과 충격파로 바뀌고 모든 움직임이 레트로 게임처럼 끊겨 보여요. (외형만 바뀌고 성능은 그대로예요)',
+    visuals: { stab: 'pixelStab', leapLand: 'pixelLand', grapple: 'pixelRope' },
   },
   mocha_shadow: {
     id: 'mocha_shadow',
@@ -14204,7 +14213,7 @@ function registerGameplayHandlers(socket) {
       const ropeRange = (gadget.speed || 1500) * (gadget.lifetime || 0.3);
       const cast = grappleCast(match, p, p.angle, ropeRange);
       effectIdCounter += 1;
-      match.effects.push({ id: effectIdCounter, type: 'rope', ownerId: p.id, fromX: p.x, fromY: p.y, toX: cast.tipX, toY: cast.tipY, hit: cast.kind !== 'miss', life: 0.3, maxLife: 0.3 });
+      match.effects.push({ id: effectIdCounter, type: 'rope', visual: skinVisual(p, 'grapple'), ownerId: p.id, fromX: p.x, fromY: p.y, toX: cast.tipX, toY: cast.tipY, hit: cast.kind !== 'miss', life: 0.3, maxLife: 0.3 });
       if (cast.dashDist < 10) return;
       p.dashing = true;
       p.dashHarmless = true;
