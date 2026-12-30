@@ -2370,7 +2370,7 @@ const CHARACTERS = [
     name: '모카',
     color: '#6c5ce7',
     maxHp: 4800,
-    basic: { name: '양손 찌르기', damage: 450, desc: '양손으로 4번 빠르게 찌름 (한 번당 450 피해, 사거리 짧음, 재장전 속도 50% 빠름)' },
+    basic: { name: '양손 찌르기', damage: 450, desc: '양손으로 4번 빠르게 찌름 (한 번당 450 피해, 사거리 짧음, 재장전이 매우 빠름)' },
     ultimate: { name: '도약 강습', desc: '조준한 방향으로 벽을 무시하고 점프, 거리는 조준으로 100~304px 조절 (PC: 마우스 위치 / 모바일: 스틱을 당긴 정도), 착지 지점 주변 적에게 1,000 피해. 가만히 있어도 1초에 궁극기 게이지가 5%씩 자동으로 충전됨' },
     gadget: { name: '밧줄 돌진', desc: '조준한 방향으로 밧줄을 발사 (사거리 450), 벽에 맞으면 그 벽 바로 앞까지, 적에게 맞으면 그 적 바로 앞까지 순식간에 돌진 (아무것도 맞지 않으면 쿨다운 없이 취소)' },
   },
@@ -3909,6 +3909,7 @@ function animateGemSkinPreviews() {
     else if (pid === 'system_comedown') drawComedownPreview(cv);
     else if (pid === 'minmulgogi_devil') drawDevilPreview(cv);
     else if (pid === 'jjapsae_police') drawPolicePreview(cv);
+    else if (pid === 'mocha_pixel') drawPixelMochaPreview(cv);
     else if (pid === 'haemulpajeon_kimchi') drawKimchiPreview(cv);
     else if (pid === 'haemulpajeon_monkey') drawMonkeyPreview(cv);
     else if (pid === 'haemulpajeon_powersuit') drawPowerSuitPreview(cv);
@@ -10413,6 +10414,13 @@ function drawSunLaunch(e) {
 }
 
 const SKIN_LOOKS = {
+  mocha_pixel: {
+    body: 'rgba(0,0,0,0)', // 원형 몸통 대신 픽셀 그림만 보이게
+    avatarRing: '#35f2ff',
+    upright: true,
+    draw(R) { drawPixelMochaSprite(ctx, R); },
+    drawFx(p) { drawPixelMochaTrail(p); },
+  },
   haemulpajeon_kimchi: {
     body: '#c8321c',
     avatarRing: '#ffb02e',
@@ -17409,6 +17417,106 @@ function drawKimchiPreview(canvasEl) {
   g.restore();
 }
 
+// ===== 모카 '픽셀 모카' 스킨: 모든 것을 네모난 점으로, 움직임은 일부러 뚝뚝 끊기게 =====
+const PIXEL_MOCHA_PAL = { k: '#0b1020', h: '#3b4a8c', H: '#6f86e0', v: '#35f2ff', w: '#ffffff', a: '#2a2f52', g: '#ffcf3a', s: '#ff3d8b', b: '#c9f7ff' };
+const PIXEL_MOCHA_SPRITE = [
+  '.....kkkk.....',
+  '...kkHHHHkk...',
+  '..kHHhhhhhhk..',
+  '.kHhhhhhhhhhk.',
+  '.khkkkkkkkkhk.',
+  '.kkvvwvvvvwkk.',
+  '.khkkkkkkkkhk.',
+  'sskhhhhhhhhk..',
+  '.sssssssssssk.',
+  '..kaaagggaaak.',
+  '.kgkaaagaaakgk',
+  '.kk.kaaaaak.kk',
+  '....kak.kak...',
+  '...kkk...kkk..',
+];
+function pixelStep(value, step) { return Math.round(value / step) * step; }
+function pixelBlock(g, x, y, size, color) { g.fillStyle = color; g.fillRect(pixelStep(x, 4) - size / 2, pixelStep(y, 4) - size / 2, size, size); }
+function drawPixelMochaSprite(g, R) {
+  const frame = Math.floor(Date.now() / 220) % 2; // 2프레임 숨쉬기
+  const cell = (R * 2.5) / 14;
+  PIXEL_MOCHA_SPRITE.forEach((row, r) => {
+    for (let c = 0; c < row.length; c++) {
+      const color = PIXEL_MOCHA_PAL[row[c]];
+      if (!color) continue;
+      const bob = r < 9 ? frame * cell * 0.5 : 0;
+      const wave = row[c] === 's' && c < 3 ? (frame ? cell : -cell) * 0.5 : 0; // 목도리 펄럭임
+      g.fillStyle = color;
+      g.fillRect((c - 7) * cell, (r - 7.5) * cell + bob + wave, cell + 0.6, cell + 0.6);
+    }
+  });
+}
+function drawPixelMochaStab(e) { // 양손 찌르기: 픽셀 광선검이 4단계로 튀어나옴
+  const t = Math.max(0, Math.min(1, 1 - e.life / (e.maxLife || 0.2)));
+  const f = Math.min(3, Math.floor(t * 4));
+  const tip = e.radius * [0.45, 1, 0.9, 0.55][f];
+  const c = Math.cos(e.angle), n = Math.sin(e.angle), side = (e.side || 1) * 10;
+  const put = (d, l, size, color) => pixelBlock(ctx, e.x + c * d - n * l, e.y + n * d + c * l, size, color);
+  ctx.save();
+  ctx.globalAlpha = f === 3 ? 0.55 : 1;
+  for (let d = PLAYER_RADIUS * 0.6; d < tip; d += 8) { put(d, side - 6, 6, '#35f2ff'); put(d, side, 8, '#ffffff'); put(d, side + 6, 6, '#35f2ff'); }
+  put(tip + 4, side, 8, '#c9f7ff');
+  if (f === 1 || f === 2) [[-14, -16], [6, -22], [12, 14], [-6, 22]].forEach(([d, l], i) => put(tip + d * f * 0.7, side + l * f * 0.7, 6, i % 2 ? '#ff3d8b' : '#ffcf3a'));
+  ctx.restore();
+}
+function drawPixelMochaRope(e) { // 가젯: 네모 사슬 + 픽셀 갈고리
+  const t = Math.max(0, Math.min(1, 1 - e.life / (e.maxLife || 0.3)));
+  const k = Math.min(1, (Math.floor(t * 6) + 1) / 3);
+  const dx = e.toX - e.fromX, dy = e.toY - e.fromY, len = Math.hypot(dx, dy) || 1;
+  const n = Math.floor((len * k) / 14);
+  ctx.save();
+  ctx.globalAlpha = t > 0.66 ? 0.5 : 1;
+  for (let i = 1; i <= n; i++) {
+    const d = i * 14;
+    pixelBlock(ctx, e.fromX + (dx / len) * d, e.fromY + (dy / len) * d, i % 2 ? 10 : 6, i % 2 ? '#35f2ff' : '#3b4a8c');
+  }
+  const hx = e.fromX + dx * k, hy = e.fromY + dy * k;
+  [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8], [12, 12], [-12, -12]].forEach(([a, b], i) => pixelBlock(ctx, hx + a, hy + b, 8, i ? '#ffcf3a' : '#ffffff'));
+  ctx.restore();
+}
+function drawPixelMochaLand(e) { // 궁극기 착지: 네모 충격파 + 튀는 픽셀
+  const t = Math.max(0, Math.min(1, 1 - e.life / (e.maxLife || 0.4)));
+  const q = Math.min(1, (Math.floor(t * 7) + 1) / 7);
+  ctx.save();
+  ctx.globalAlpha = 1 - Math.max(0, q - 0.55) * 2;
+  for (const [mul, color] of [[1, '#35f2ff'], [0.68, '#ff3d8b'], [0.38, '#ffffff']]) {
+    const r = e.radius * mul * (0.35 + 0.65 * q), count = Math.max(10, Math.floor(r / 7));
+    for (let i = 0; i < count; i++) { const a = (i / count) * Math.PI * 2; pixelBlock(ctx, e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, 10, color); }
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = i * 2.4, d = e.radius * q * (0.3 + ((i * 7) % 10) / 12);
+    pixelBlock(ctx, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d - Math.sin(q * Math.PI) * 30, i % 3 ? 8 : 12, ['#ffcf3a', '#35f2ff', '#ffffff'][i % 3]);
+  }
+  ctx.restore();
+}
+const pixelMochaTrails = new Map();
+function drawPixelMochaTrail(p) { // 도약(궁극기) 중에는 네모 잔상이 뒤따름
+  let trail = pixelMochaTrails.get(p.id) || [];
+  const now = Date.now();
+  const last = trail[trail.length - 1];
+  if (p.alive && (p.leaping || p.dashing) && (!last || now - last.t >= 60)) trail.push({ x: p.x, y: p.y, t: now });
+  trail = trail.filter((q) => now - q.t < 360);
+  pixelMochaTrails.set(p.id, trail);
+  ctx.save();
+  trail.forEach((q, i) => {
+    ctx.globalAlpha = Math.ceil((1 - (now - q.t) / 360) * 3) / 3 * 0.7;
+    for (let k = 0; k < 6; k++) pixelBlock(ctx, q.x + ((k * 13) % 36) - 18, q.y + ((k * 23) % 34) - 17, 10, (i + k) % 2 ? '#35f2ff' : '#ff3d8b');
+  });
+  ctx.restore();
+}
+function drawPixelMochaPreview(canvasEl) {
+  const g = canvasEl.getContext('2d'), W = canvasEl.width, H = canvasEl.height;
+  const step = Math.floor(Date.now() / 160);
+  g.clearRect(0, 0, W, H);
+  for (let i = 0; i < 12; i++) { const a = ((i + (step % 12)) / 12) * Math.PI * 2; pixelBlock(g, W / 2 + Math.cos(a) * W * 0.36, H / 2 + Math.sin(a) * H * 0.36, i % 3 ? 8 : 14, i % 2 ? '#35f2ff' : '#ff3d8b'); }
+  g.save(); g.translate(W / 2, H / 2); drawPixelMochaSprite(g, W * 0.2); g.restore();
+}
+
 function drawBananaBullet(b) {
   const piece = b.visual === 'bananaPiece';
   const r = b.radius;
@@ -21078,6 +21186,8 @@ function drawEffect(e) {
     drawGiftBlast(e, e.visual === 'giftBlastHyper'); // 산타 스킨 궁극기 착지: 선물 폭발
   } else if (e.type === 'leapLand' && e.visual === 'thugSlam') {
     drawThugSlam(e); // 깡패 스킨 궁극기 착지: 거대 주먹 내려찍기
+  } else if (e.type === 'leapLand' && e.visual === 'pixelLand') {
+    drawPixelMochaLand(e);
   } else if (e.type === 'leapLand' && e.visual === 'shadowLand') {
     drawShadowLand(e);
   } else if (e.type === 'leapLand') {
@@ -21102,7 +21212,7 @@ function drawEffect(e) {
   } else if (e.type === 'melee' && e.visual === 'galaxyRing') {
     drawGalaxyRingEffect(e);
   } else if (e.type === 'rope') {
-    drawRopeEffect(e);
+    if (e.visual === 'pixelRope') drawPixelMochaRope(e); else drawRopeEffect(e);
   } else if (e.type === 'healAura') {
     drawHealAuraEffect(e);
   } else if (e.type === 'healPlus') {
@@ -21111,6 +21221,8 @@ function drawEffect(e) {
     drawSantaPunchEffect(e, e.visual === 'santaPunchHyper'); // 산타 스킨 기본공격: 산타 주먹 펀치
   } else if (e.type === 'melee' && e.visual === 'thugFist') {
     drawThugFistEffect(e); // 깡패 스킨 기본공격: 황금 너클 주먹
+  } else if (e.type === 'melee' && e.visual === 'pixelStab') {
+    drawPixelMochaStab(e);
   } else if (e.type === 'melee' && e.visual === 'shadowStab') {
     drawShadowStabEffect(e);
   } else if (e.type === 'melee' && e.visual === 'stab') {
