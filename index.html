@@ -1493,11 +1493,14 @@
   }
 
   /* ===== 처치 알림 ===== */
-  #killFeed { position: fixed; top: calc(52px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; width: max-content; max-width: 92vw; }
-  #killFeed div { padding: 4px 12px; font-size: 13px; color: #fff; background: rgba(10,12,18,0.85); border-left: 3px solid var(--berry); border-radius: 4px; }
+  #killFeed { position: fixed; top: calc(50px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; width: max-content; max-width: 92vw; }
+  #killFeed div { display: flex; align-items: center; gap: 7px; padding: 2px 10px; font-size: 12px; line-height: 1.6; background: rgba(10,12,18,0.6); border-radius: 999px; animation: killFeedFade 3s ease forwards; }
+  #killFeed b { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  #killFeed span { font-size: 10px; opacity: 0.65; }
   #killFeed .me { color: var(--sun); }
   #killFeed .ally { color: var(--sky); }
   #killFeed .foe { color: #ff6b73; }
+  @keyframes killFeedFade { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; } }
   /* ===== 트로피 표시 + 마스터 기운 ===== */
   #characterList .char-card .trophy-line { align-self: stretch; margin: 0 0 12px; padding: 8px 10px; text-align: left; color: var(--paper); background: #0a0c12; border: 2px solid var(--lift); border-radius: 8px; }
   .trophy-line .tr-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
@@ -1522,6 +1525,21 @@
     filter: blur(7px); animation: buffySpin 3s linear infinite;
   }
   @media (prefers-reduced-motion: reduce) { .trophy-line.master::before, .vs-trophy.master::before { animation: none; } }
+  /* ===== 대전 상대 화면: 화면보다 길면 스크롤, 쏘우다운은 상대를 가로 한 줄로 ===== */
+  #versusOverlay { overflow-y: auto; justify-content: safe center; padding: 12px 8px; }
+  #versusOverlay > * { flex-shrink: 0; }
+  .vs-teams.ffa { flex-direction: column; gap: 8px; width: min(680px, 100%); }
+  .vs-teams.ffa .vs-side { align-items: center; }
+  .vs-teams.ffa #vsEnemySide { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; align-items: stretch; }
+  .vs-teams.ffa #vsEnemySide .vs-side-label { grid-column: 1 / -1; text-align: center; }
+  .vs-teams.ffa #vsEnemySide .vs-card { width: auto; min-width: 0; padding: 8px 3px; border-width: 2px; }
+  .vs-teams.ffa #vsEnemySide .vs-avatar { width: 40px; height: 40px; font-size: 19px; }
+  .vs-teams.ffa #vsEnemySide .vs-name { font-size: clamp(11px, 3.2vw, 16px); overflow-wrap: anywhere; }
+  .vs-teams.ffa #vsEnemySide .vs-char, .vs-teams.ffa #vsEnemySide .vs-trophy { font-size: clamp(10px, 2.8vw, 12px); }
+  .vs-teams.ffa #vsEnemySide .vs-player-title { font-size: 11px; padding: 1px 4px; }
+  .vs-teams.ffa #vsEnemySide .vs-device { font-size: 10px; padding: 1px 4px; }
+  .vs-teams.ffa .vs-mark { font-size: 28px; }
+  @media (max-width: 600px), (max-height: 600px) { #versusOverlay .vs-title { margin-bottom: 8px; font-size: 22px; } #versusOverlay #vsCountdown { margin-top: 8px; font-size: 40px; } }
 </style>
 </head>
 <body>
@@ -5926,6 +5944,7 @@ function showVersusScreen(data) {
   roster.forEach((r) => { matchDevices[r.id] = r.device === 'mobile' ? 'mobile' : 'desktop'; });
   const mine = roster.filter((r) => r.team === data.team);
   const enemy = roster.filter((r) => r.team !== data.team);
+  document.querySelector('#versusOverlay .vs-teams').classList.toggle('ffa', data.mode === 'showdown'); // 쏘우다운: 상대를 가로 한 줄로
   const compactVs = Math.max(mine.length, enemy.length) >= 3; // 3:3은 카드 3장이 세로로 쌓이므로 작게
   document.getElementById('vsMySide').classList.toggle('compact', compactVs);
   document.getElementById('vsEnemySide').classList.toggle('compact', compactVs);
@@ -6086,14 +6105,16 @@ socket.on('killFeed', ({ killer, victim }) => {
   const part = (who) => {
     const el = document.createElement('b');
     el.className = who.id === myId ? 'me' : who.team === myTeam ? 'ally' : 'foe';
-    el.textContent = who.character && who.character !== who.name ? `${who.name} (${who.character})` : who.name;
+    el.textContent = who.name;
     return el;
   };
   const row = document.createElement('div');
-  row.append(part(killer), ' ⚔ ', part(victim));
+  const mark = document.createElement('span');
+  mark.textContent = '⚔';
+  row.append(part(killer), mark, part(victim));
   box.appendChild(row);
-  while (box.children.length > 4) box.firstChild.remove();
-  setTimeout(() => row.remove(), 4000);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => row.remove(), 3000);
 });
 
 socket.on('soccerGoal', (data) => {
