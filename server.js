@@ -3899,6 +3899,16 @@ const SKINS = {
     // kickFoot(기본공격 발차기 연출)을 원숭이 손 휘두르기로, shoe(발차기 끝에서 날아가는 신발)를 바나나로, chainDash/chainHit(궁극기 돌진 궤적/적중 연출)을 발광 연출로 바꿈. 피해/사거리/판정은 그대로
     visuals: { kickFoot: 'monkeyHands', shoe: 'banana', chainDash: 'monkeyRage', chainHit: 'monkeyRageHit' },
   },
+  haemulpajeon_kimchi: {
+    id: 'haemulpajeon_kimchi',
+    characterId: 'haemulpajeon',
+    name: '김치전',
+    price: null,
+    gemPrice: 150,
+    premium: true,
+    desc: '온몸이 김치로 변신! 기본공격은 신발 대신 배추김치가 날아가고, 가까이에서는 김치전을 날려요. 가젯을 쓰면 김치전이 주위를 돌고, 궁극기를 쓰면 김치 가루가 흩날려요. (외형만 바뀌고 성능은 그대로예요)',
+    visuals: { kickFoot: 'kimchiPancake', shoe: 'kimchiLeaf', spinKick: 'kimchiSpin', chainDash: 'kimchiDust', chainHit: 'kimchiDustHit' },
+  },
   haemulpajeon_powersuit: {
     id: 'haemulpajeon_powersuit',
     characterId: 'haemulpajeon',
@@ -14041,7 +14051,7 @@ function registerGameplayHandlers(socket) {
         target.stunnedUntil = Math.max(target.stunnedUntil || 0, spinNow + (gadget.stunDuration || 0.5) * 1000);
       }
       effectIdCounter += 1;
-      match.effects.push({ id: effectIdCounter, type: 'spinKick', ownerId: p.id, x: p.x, y: p.y, radius: spinRadius, life: 0.5, maxLife: 0.5 }); // 사방으로 휘두르는 발 연출
+      match.effects.push({ id: effectIdCounter, type: 'spinKick', visual: skinVisual(p, 'spinKick'), ownerId: p.id, x: p.x, y: p.y, radius: spinRadius, life: 0.5, maxLife: 0.5 }); // 사방으로 휘두르는 발 연출
     } else if (gadget.type === 'allHeal') {
       // 고민의 응급 처방: 자신을 포함한 살아있는 모든 아군 회복 (탄창 소모는 아래 공통 처리)
       for (const pid in match.players) {
