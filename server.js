@@ -2330,6 +2330,7 @@ const CHARACTERS = {
   haemulpajeon: {
     id: 'haemulpajeon',
     name: '해물파전',
+    ultimateChargePerHit: 25, // 신발/발차기가 적중할 때마다 궁극기 25% 충전
     moveSpeedTier: 'normal', // 이동속도: 보통
     maxHp: 7000, // 1레벨 기준 체력
     basic: {
@@ -2361,7 +2362,7 @@ const CHARACTERS = {
     hyper: {
       name: '하이퍼 차지',
       duration: 10,             // 지속 시간(초)
-      chargeMultiplier: 0.45,   // 게이지 충전량 배율 (0.45 = 궁극기 충전량의 45%, 거기에 전체 보너스 +15%가 곱해짐). 발동 중에는 충전되지 않음
+      chargeMultiplier: 0.45 * 17 / 25, // 하이퍼 충전 속도는 예전 그대로   // 게이지 충전량 배율 (0.45 = 궁극기 충전량의 45%, 거기에 전체 보너스 +15%가 곱해짐). 발동 중에는 충전되지 않음
       speedMultiplier: 1.25,    // 이동속도 배율 (1.25 = 25% 증가)
       damageMultiplier: 1.2,    // 공격력 배율 (1.2 = 20% 강화)
       damageTakenMultiplier: 0.9, // 받는 피해 배율 (0.9 = 10% 감소)
