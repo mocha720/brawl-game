@@ -613,9 +613,13 @@ const MAJEONGWON_DASH_SPEED = 840; // 가젯 돌진 속도(px/초). 돌진 시�
 const CHARACTERS = {
   // 변태: 컨트롤러. 가스 3연사 + 역 설치/순환 궁극기 + 역 재활용 가젯
   byuntae: {
-    id: 'byuntae', name: '변태', moveSpeedTier: 'slow', maxHp: 5500, ultimateChargePerHit: 11,
-    basic: { name: '가스 분사', type: 'burstShot', bulletCount: 3, interval: 0.16, damage: 750, speed: 450, radius: 14, lifetime: 0.9, visual: 'gasCloud', ammoRegenSeconds: 3.5, noOverlap: true, showAmmoGauge: true },
-    ultimate: { name: '역 설치', type: 'station', uses: 4, maxStations: 4, distance: 400, minDistance: 0, radius: 24, linkRange: 350, startRange: 100, rideSpeed: 700, rideDamage: 1000 },
+    id: 'byuntae', name: '변태', moveSpeedTier: 'slow', maxHp: 5500, ultimateChargePerHit: 14.3,
+    startUltimateFull: true,
+    basic: { name: '가스 분사', type: 'burstShot', bulletCount: 3, interval: 0.16, damage: 750, speed: 450, radius: 42, wallRadius: 10, pierceTargets: true, lifetime: 0.9, visual: 'gasCloud', ammoRegenSeconds: 3.5, noOverlap: true, showAmmoGauge: true },
+    ultimate: { name: '역 설치', type: 'station', uses: 4, maxStations: 4, distance: 400, minDistance: 0, radius: 24, linkRange: 350, startRange: 100, rideSpeed: 700, rideDamage: 1000, railFireDamage: 500 },
+    hyper: { name: '하이퍼 차지', duration: 10, chargeMultiplier: 0.45, speedMultiplier: 1.1, damageMultiplier: 1.3, damageTakenMultiplier: 0.8,
+      reloadSeconds: 3.5 / 1.5, ultimateChargeMultiplier: 1.2, // 재장전 속도 +50%, 궁극기 충전 +20%
+      railFireSeconds: 4, railFireInterval: 0.2 },
     gadget: { name: '폐역 처리', type: 'stationRecycle', range: 100, chargeAmount: 50 },
   },
   minam: {
@@ -1972,7 +1976,7 @@ const CHARACTERS = {
         { dist: 0.68, radius: 23, angle: -14, life: 1.35 }, { dist: 0.71, radius: 23, angle: 0, life: 1.35 }, { dist: 0.68, radius: 23, angle: 14, life: 1.35 },
         { dist: 0.96, radius: 28, angle: -15, life: 1.6 }, { dist: 1, radius: 29, angle: 0, life: 1.6 }, { dist: 0.96, radius: 28, angle: 15, life: 1.6 },
       ], endRadius: 29, minDistance: 100, interval: 0.5, maxHits: 3, wallRadius: 8, chargePerHit: 0.5 }, // minDistance: 발사 위치에서 이 거리(px)보다 가까운 대상은 피해 없음 / travel: 날아가는 시간(초), 이후에는 그 자리에 머묾 / 모든 구름은 타격 기록을 공유해서 겹쳐 맞아도 0.5초에 1번만 피해 / chargePerHit: 1번 맞힐 때 차는 궁극기 게이지 비율
-      ammoRegenSeconds: 2.0, // 탄창 1개당 재장전 시간
+      ammoRegenSeconds: 1.54, // 탄창 1개당 재장전 시간 (재장전 속도 30% 증가: 2.0 -> 1.54)
     },
     ultimate: {
       name: '마스크 발사',
@@ -2537,7 +2541,7 @@ function describeUltimate(u) {
   if (u.type === 'overdrive') return { name: u.name, damage: null, desc: `조준 불필요, ${u.duration}초 동안 받는 피해가 ${Math.round((1 - u.damageTakenMultiplier) * 100)}% 줄고 가속이 더 빨라지며, 달리는 동안 구르기 속도가 높게 유지돼요` };
   let damage = null;
   let desc = '';
-  if (u.type === 'station') return { name: u.name, damage: null, desc: `게이지 1번 충전에 ${u.uses}번 사용. 조준 발사: 그 위치에 역 설치 (최대 ${u.maxStations}개). 오토에임: ${u.startRange}px 안의 역으로 이동해 연결된 역(간격 ${u.linkRange}px 이하)을 모두 순환, 부딪힌 적에게 ${fmtNum(u.rideDamage)} 피해` };
+  if (u.type === 'station') return { name: u.name, damage: null, desc: `게이지 1번 충전에 ${u.uses}번 사용. 조준 발사: 그 위치에 역 설치 (최대 ${u.maxStations}개). 오토에임: ${u.startRange}px 안의 역으로 이동해 연결된 선로(역 간격 ${u.linkRange}px 이하)를 모두 지나감, 부딪힌 적에게 ${fmtNum(u.rideDamage)} 피해` };
   if (u.maskSeconds > 0) return { name: u.name, damage, desc: `조준한 방향으로 마스크를 발사 (사거리 약 ${rangeOf(u)}). 처음 맞은 적 1명은 ${u.maskSeconds}초 동안 마스크에 갇혀 공격/재장전/이동 불가 (스킬도 사용 불가). 갇힌 동안에는 어떤 피해도 받지 않음` };
   switch (u.type) {
     case 'projectile': {
@@ -2796,7 +2800,7 @@ const LEVEL_TABLE = [
   { hp: 1.350, atk: 1.30, cost: 1200 },  // 13레벨: 능력치는 11레벨과 같음, 스타파워 구매 가능
 ];
 const LEVEL_TABLE_PUBLIC = LEVEL_TABLE.slice(1).map((t, i) => ({ level: i + 1, hp: t.hp, atk: t.atk, cost: t.cost }));
-const DAMAGE_KEYS = new Set(['damage', 'sideDamage', 'minDamage', 'maxDamage', 'directDamage', 'poolDamage', 'poolFirstDamage', 'tickDamage', 'explodeDamage', 'landDamage', 'allyHeal', 'centerDamage', 'wallSlamDamage', 'tearDamage', 'rideDamage']); // 공격력 배율을 적용할 수치 이름 (allyHeal: 진정의 기본공격 아군 회복량)
+const DAMAGE_KEYS = new Set(['damage', 'sideDamage', 'minDamage', 'maxDamage', 'directDamage', 'poolDamage', 'poolFirstDamage', 'tickDamage', 'explodeDamage', 'landDamage', 'allyHeal', 'centerDamage', 'wallSlamDamage', 'tearDamage', 'rideDamage', 'railFireDamage']); // 공격력 배율을 적용할 수치 이름 (allyHeal: 진정의 기본공격 아군 회복량)
 function clampLevel(v) {
   const n = Math.floor(Number(v));
   if (!Number.isFinite(n) || n < 1) return 1;
@@ -2899,6 +2903,7 @@ function describeHyper(hy) {
   if (hy.rangeMultiplier) parts.push(hy.rangeMultiplier >= 2 ? `발동 중 기본공격과 궁극기 사거리 ${hy.rangeMultiplier}배` : `발동 중 기본공격과 궁극기 사거리 ${pct(hy.rangeMultiplier)}% 증가`);
   if (hy.turretFireInterval) parts.push(`발동 중 저격 터렛이 ${hy.turretFireInterval}초마다 한 발씩 발사`);
   if (hy.turretBulletBounce) parts.push('발동 중 저격 터렛의 총알이 벽/맵 끝에 닿으면 튕겨 나옴 (적에게 맞으면 사라짐)');
+  if (hy.railFireSeconds) parts.push(`발동 중 궁극기로 지나온 선로가 ${hy.railFireSeconds}초 동안 불타며, 닿은 적은 ${hy.railFireInterval}초마다 피해 (1레벨 500)`);
   return { name: hy.name, desc: parts.join('. ') + '.' };
 }
 // 하이퍼 차지를 획득한 캐릭터 id 목록 (하이퍼 스펙이 있는 캐릭터만 인정)
@@ -3190,6 +3195,10 @@ const BUFFY_CATALOG = [
   { id: 'su_basic', charId: 'su', kind: 'basic', desc: '기본공격(쌍권총 연사) 총알 6발을 모두 맞히면 즉시 체력 500 회복', effect: { allHitHeal: 500 } },
   { id: 'su_gadget', charId: 'su', kind: 'gadget', desc: '가젯(관통탄)이 벽을 통과하는 대신 벽을 부수면서 지나감 (부서진 벽은 경기가 끝날 때까지 사라짐)', effect: { gadgetBreakWalls: true } },
   { id: 'su_hyper', charId: 'su', kind: 'hyper', desc: '하이퍼 차지 발동 중 이동속도가 추가로 10% 증가', effect: { hyperSpeedMult: 1.1 } },
+  // 변태
+  { id: 'byuntae_basic', charId: 'byuntae', kind: 'basic', desc: '기본공격(가스) 범위 10% 증가', effect: { basicRadiusMult: 1.1 } },
+  { id: 'byuntae_gadget', charId: 'byuntae', kind: 'gadget', desc: '가젯을 사용하면 즉시 3초 동안 받는 피해가 20% 감소하는 임시 보호막을 얻음', effect: { gadgetShieldTakenMult: 0.8, gadgetShieldSec: 3 } },
+  { id: 'byuntae_hyper', charId: 'byuntae', kind: 'hyper', desc: '하이퍼 차지 지속시간 2초 증가 + 발동 중 기본공격 3갈래 발사, 궁극기 충돌 피해 2배', effect: { hyperDurationBonusSec: 2, hyperBasicPellets: 3, hyperRideDamageMult: 2 } },
 ].map((b) => ({ ...b, name: BUFFY_KIND_NAMES[b.kind] }));
 function buffyById(id) { return BUFFY_CATALOG.find((b) => b.id === id) || null; }
 function ownedBuffiesOf(u) { // 보유한 버피 id 목록 (카탈로그에 없는 값/중복은 무시)
@@ -3242,6 +3251,8 @@ function gearBonusOf(u, charId) {
     if (e.allHitSpeedMult) { total.buffyAllHitSpeedMult = e.allHitSpeedMult; total.buffyAllHitSpeedSec = e.allHitSpeedSec || 2; }
     if (e.gadgetAuraSlowMult) { total.buffyAuraSlowMult = e.gadgetAuraSlowMult; total.buffyAuraRadius = e.gadgetAuraRadius || 100; }
     if (e.hyperSpreadDegrees) total.buffyHyperSpreadDegrees = e.hyperSpreadDegrees;
+    if (e.hyperBasicPellets) total.buffyHyperBasicPellets = e.hyperBasicPellets; // 버피(하이퍼차지, 변태): 기본공격 갈래 수
+    if (e.hyperRideDamageMult) total.buffyHyperRideMult = e.hyperRideDamageMult; // 버피(하이퍼차지, 변태): 역 이동 충돌 피해 배율
     if (e.gadgetReloadBoostMult) { total.buffyGadgetReloadMult = e.gadgetReloadBoostMult; total.buffyGadgetReloadSec = e.gadgetReloadBoostSec || 2; }
     if (e.hyperUltSpeedMult) total.buffyHyperUltSpeedMult *= e.hyperUltSpeedMult;
     if (e.basicHitSpeedMult) { total.buffyHitSpeedMult = e.basicHitSpeedMult; total.buffyHitSpeedSec = e.basicHitSpeedSec || 0.2; }
@@ -3675,6 +3686,11 @@ const GEM_EXCHANGE = { coins: 1000, gems: 15 };
 // ===== 💎 보석 스킨 (스킨 상점 전용 프리미엄 스킨) =====
 // gemPrice 가 있는 스킨은 코인 스킨(캐릭터 선택 화면)이 아니라 '💎 스킨 상점'에서 보석으로만 살 수 있다. 장착은 캐릭터 선택 화면에서 다른 스킨과 똑같이 한다.
 const SKINS = {
+  byuntae_conductor: {
+    id: 'byuntae_conductor', characterId: 'byuntae', name: '폭주 기관장', price: null, gemPrice: 50, premium: true,
+    desc: '금빛 기관장 모자와 황동 방독면을 쓴 증기 열차의 지배자! 가스는 보랏빛 증기가 되고, 역은 황금 정거장, 하이퍼 선로는 푸른 불꽃으로 타올라요. (외형만 바뀌고 성능은 그대로예요)',
+    visuals: { gasCloud: 'steamCloud' },
+  },
   baechu_galaxy: {
     id: 'baechu_galaxy',
     characterId: 'baechu',
@@ -9892,6 +9908,8 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     buffyAuraSlowUntil: 0,                                                 // (맞는 쪽) 이 시각(ms) 전까지 주변 슈의 보호막 때문에 느려짐
     buffyAuraSlowCur: 1,                                                   // (맞는 쪽) 현재 적용 중인 배율
     buffyHyperSpreadDegrees: (gear && gear.buffyHyperSpreadDegrees) || 0, // 버피(하이퍼차지): 하이퍼 차지 발동 중 기본공격 탄퍼짐 각도
+    buffyHyperBasicPellets: (gear && gear.buffyHyperBasicPellets) || 0,
+    buffyHyperRideMult: (gear && gear.buffyHyperRideMult) || 1,
     buffyUltSpeedUntil: 0,                                                 // 이 시각(ms) 전까지 위 이동속도 증가가 적용됨
     buffyHitSpeedMult: (gear && gear.buffyHitSpeedMult) || 1,             // 버피(기본공격): 기본공격으로 적을 맞히면 이동속도 배율 (변기통)
     buffyHitSpeedSec: (gear && gear.buffyHitSpeedSec) || 0,               // 버피(기본공격): 그 이동속도 증가 지속시간(초)
@@ -10646,6 +10664,7 @@ function updatePoison(match, dt, now) { // 독구름에 몸이 닿아 있는 플
 function clearRoundField(m) { // 새 라운드에 이전 라운드의 총알/장판/터렛 등이 남지 않게 치움
   m.bullets = []; m.effects = []; m.waterPools = []; m.turrets = []; m.bombs = []; m.chickens = [];
   m.stations = [];
+  m.railFires = []; m.railFireHits = {};
 }
 function endRound(match, winnerTeam) {
   match.roundEnding = true;
@@ -11187,11 +11206,12 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
   if (poolVisual && !poolSkinKey) poolVisual = skinVisual(p, poolVisual); // 엑헤 독 마법사 스킨: 흰자(eggWhite) 대신 독 장판
   const hyperUltPelletsOn = isUltimate && p.buffyHyperUltPellets > 0 && p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil; // 버피(하이퍼차지, 시스템): 하이퍼 중 궁극기가 여러 개 퍼져서 발사
   const starTripleOn = !isUltimate && p.gadget !== spec && p.starHyperShots > 1 && hyperActiveOf(p); // 스타파워(보배): 하이퍼 중 기본공격 3발
-  const pelletCount = hyperUltPelletsOn ? p.buffyHyperUltPellets : starTripleOn ? p.starHyperShots : (spec.pelletCount || 1);
+  const gasTripleOn = !isUltimate && p.gadget !== spec && p.buffyHyperBasicPellets > 1 && hyperActiveOf(p); // 버피(하이퍼차지, 변태): 가스 3갈래
+  const pelletCount = gasTripleOn ? p.buffyHyperBasicPellets : hyperUltPelletsOn ? p.buffyHyperUltPellets : starTripleOn ? p.starHyperShots : (spec.pelletCount || 1);
   const buffySpreadOn = !isUltimate && p.gadget !== spec && p.buffyHyperSpreadDegrees > 0 && p.hasHyper && p.hyper && p.hyperUntil && Date.now() < p.hyperUntil; // 버피(하이퍼차지): 발동 중 기본공격 탄퍼짐 각도 변경
   const starSpreadOn = !isUltimate && p.gadget !== spec && p.starLowHpSpreadDegrees > 0 && p.hp <= p.maxHp * p.starSpreadLowHpRatio; // 스타파워(슈 '위기의 조준'): 체력이 낮으면 기본공격 탄퍼짐 각도를 정해진 값으로 (버피의 하이퍼 탄퍼짐보다 우선)
   const sprayHits = spec.sharedHits || {};
-  const spreadRad = (((hyperUltPelletsOn ? p.buffyHyperUltSpreadDegrees : starTripleOn ? p.starHyperShotSpread : starSpreadOn ? p.starLowHpSpreadDegrees : buffySpreadOn ? p.buffyHyperSpreadDegrees : spec.spreadDegrees) || 0) * Math.PI) / 180;
+  const spreadRad = (((gasTripleOn ? 40 : hyperUltPelletsOn ? p.buffyHyperUltSpreadDegrees : starTripleOn ? p.starHyperShotSpread : starSpreadOn ? p.starLowHpSpreadDegrees : buffySpreadOn ? p.buffyHyperSpreadDegrees : spec.spreadDegrees) || 0) * Math.PI) / 180;
   const halfSpread = spreadRad / 2;
   // 버피(기본공격): 이번에 나간 총알을 모두 맞혔는지 세기 위해 발사마다 번호를 붙임 (총알이 2개 이상인 기본공격만)
   let buffyShotId = 0, buffyShotTotal = pelletCount;
@@ -11292,6 +11312,7 @@ function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handS
       landStun: hyperUltLandStun,               // 띄워진 적이 땅에 떨어진 뒤 추가로 기절하는 시간(초) (하이퍼 차지 발동 중 시스템의 궁극기)
       pierceTargets: !!spec.pierceTargets || gadgetPierce,      // true면 적을 맞혀도 사라지지 않고 계속 날아가 여러 명을 맞힘
       hitIds: spec.pierceTargets || spec.boomerang || bounceTime > 0 || gadgetPierce ? [] : null,   // 관통 발사체가 이미 맞힌 대상 (같은 대상을 두 번 띄우지 않기 위함. 배열이어야 클라이언트로 전송 가능)
+      wallRadius: spec.wallRadius || 0, // 구름은 커도 벽 판정은 작게 (변태 가스)
       // 부메랑(하이퍼 차지 발동 중 미남의 궁극기): outLeft초 동안 앞으로 날아간 뒤 방향을 바꿔 시전자에게 돌아옴 (updateMatch 의 총알 이동에서 처리)
       boomerang: !!spec.boomerang,
       phase: spec.boomerang ? 'out' : null, // 'out'(나가는 중) / 'back'(돌아오는 중)
@@ -14700,24 +14721,68 @@ function placeStation(match, p, ult, distance) {
   const mine = all.filter((s) => s.ownerId === p.id);
   const drop = mine.length >= ult.maxStations ? mine[0] : null; // 5번째는 가장 오래된 역을 대체
   stationIdCounter += 1;
-  match.stations = [...all.filter((s) => s !== drop), { id: stationIdCounter, ownerId: p.id, team: p.team, x: Math.round(x), y: Math.round(y), link: ult.linkRange }];
+  match.stations = [...all.filter((s) => s !== drop), { id: stationIdCounter, ownerId: p.id, team: p.team, skin: p.skin, x: Math.round(x), y: Math.round(y), link: ult.linkRange }];
 }
-// 가장 가까운 역에서 출발해, 연결(간격 linkRange 이하)된 역을 가장 많이(같으면 가장 짧게) 도는 경로
+// 가장 가까운 역에서 출발해, 연결된(간격 linkRange 이하) 모든 선로를 지나는 가장 짧은 경로
 function startStationRide(match, p, ult) {
   const first = nearestOwnStation(match, p, ult.startRange);
   if (!first) return false;
-  const rest = match.stations.filter((s) => s.ownerId === p.id && s !== first);
-  let best = [first], bestLen = 0;
-  (function walk(path, len) {
-    if (path.length > best.length || (path.length === best.length && len < bestLen)) { best = path; bestLen = len; }
-    const last = path[path.length - 1];
-    for (const s of rest) {
-      const d = Math.hypot(s.x - last.x, s.y - last.y);
-      if (!path.includes(s) && d <= ult.linkRange) walk([...path, s], len + d);
-    }
-  })([first], 0);
-  p.stationRide = { path: best.map((s) => ({ x: s.x, y: s.y })), i: 0, speed: ult.rideSpeed, damage: ult.rideDamage, hit: [] };
+  const all = match.stations.filter((s) => s.ownerId === p.id);
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const reach = [first];
+  for (let i = 0; i < reach.length; i++) {
+    for (const s of all) if (!reach.includes(s) && dist(reach[i], s) <= ult.linkRange) reach.push(s);
+  }
+  const edges = [];
+  reach.forEach((a, i) => reach.forEach((b, j) => { if (i < j && dist(a, b) <= ult.linkRange) edges.push([i, j]); }));
+  const full = (1 << edges.length) - 1;
+  // (현재 역, 지나간 선로) 상태를 짧은 거리부터 탐색. 역이 최대 4개라 상태 수가 적음
+  const queue = [{ at: 0, mask: 0, len: 0, path: [first] }];
+  const seen = new Set();
+  let route = [first];
+  while (queue.length) {
+    queue.sort((a, b) => a.len - b.len);
+    const cur = queue.shift();
+    if (cur.mask === full) { route = cur.path; break; }
+    const key = `${cur.at}:${cur.mask}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    edges.forEach(([a, b], k) => {
+      if (a !== cur.at && b !== cur.at) return;
+      const next = a === cur.at ? b : a;
+      queue.push({ at: next, mask: cur.mask | (1 << k), len: cur.len + dist(reach[cur.at], reach[next]), path: [...cur.path, reach[next]] });
+    });
+  }
+  p.stationRide = { path: route.map((s) => ({ x: s.x, y: s.y })), i: 0, speed: ult.rideSpeed, damage: ult.rideDamage, fireDamage: ult.railFireDamage, hit: [], fire: null, fireSeg: -1 };
   return true;
+}
+// 불타는 선로: 선로가 여러 겹이어도 한 대상은 주인별로 interval 마다 한 번만 피해
+function updateRailFires(match, now) {
+  if (!match.railFires || !match.railFires.length) return;
+  match.railFires = match.railFires.filter((f) => now < f.until);
+  const last = match.railFireHits || (match.railFireHits = {});
+  const touch = (f, o, radius, key) => {
+    const dx = f.x2 - f.x1, dy = f.y2 - f.y1;
+    const k = Math.max(0, Math.min(1, ((o.x - f.x1) * dx + (o.y - f.y1) * dy) / (dx * dx + dy * dy || 1)));
+    if (Math.hypot(o.x - f.x1 - dx * k, o.y - f.y1 - dy * k) > radius + 10) return false;
+    const id = `${f.ownerId}:${key}`;
+    if (now - (last[id] || 0) < f.interval) return false;
+    last[id] = now;
+    return true;
+  };
+  for (const f of match.railFires) {
+    const owner = match.players[f.ownerId];
+    // 불 피해는 정해진 수치 그대로: 하이퍼의 공격력 증가는 겹쳐 적용하지 않음
+    const dmg = () => f.damage / (hyperActiveOf(owner) ? owner.hyper.damageMultiplier : 1);
+    for (const tid in match.players) {
+      const t = match.players[tid];
+      if (tid === f.ownerId || !t.alive || t.team === f.team || t.leaping || t.airborneTimeLeft > 0) continue;
+      if (touch(f, t, PLAYER_RADIUS, tid)) applyDamage(match, t, dmg(), f.ownerId, {});
+    }
+    for (const o of match.turrets) if (o.team !== f.team && touch(f, o, o.radius, `t${o.id}`)) hurtObject(match, o, dmg() * getDamageMultiplier(owner), f.ownerId);
+    for (const c of match.chickens) if (c.team !== f.team && c.hp > 0 && touch(f, c, c.radius, `c${c.id}`)) hitChicken(match, c, dmg() * getDamageMultiplier(owner), f.ownerId);
+  }
+  match.turrets = match.turrets.filter((t) => t.hp > 0);
 }
 function updateStationRides(match, dt, now) {
   for (const pid in match.players) {
@@ -14728,28 +14793,39 @@ function updateStationRides(match, dt, now) {
     p.pullLockUntil = now + 150; // 서버가 위치를 제어 (클라이언트가 따라감)
     p.lastServerControlAt = now;
     p.knockbackTimeLeft = 0;
+    const rideMult = (hyperActiveOf(p) && p.buffyHyperRideMult) || 1;
     let left = r.speed * dt;
     while (left > 0 && r.i < r.path.length && !match.over) {
       const g = r.path[r.i];
+      if (r.i > 0 && r.fireSeg !== r.i) { // 하이퍼 발동 중 새 선로 구간에 들어서면 불을 붙임
+        r.fireSeg = r.i;
+        r.fire = null;
+        if (hyperActiveOf(p) && p.hyper.railFireSeconds) {
+          const a = r.path[r.i - 1];
+          r.fire = { skin: p.skin, ownerId: pid, team: p.team, x1: Math.round(a.x), y1: Math.round(a.y), x2: Math.round(a.x), y2: Math.round(a.y), damage: r.fireDamage, interval: p.hyper.railFireInterval * 1000, seconds: p.hyper.railFireSeconds, until: now + p.hyper.railFireSeconds * 1000 };
+          (match.railFires || (match.railFires = [])).push(r.fire);
+        }
+      }
       const dist = Math.hypot(g.x - p.x, g.y - p.y);
       const step = Math.min(10, dist, left); // 조금씩 이동하며 충돌 판정
       if (dist > 0) { p.x += ((g.x - p.x) / dist) * step; p.y += ((g.y - p.y) / dist) * step; }
       left -= step;
+      if (r.fire) { r.fire.x2 = Math.round(p.x); r.fire.y2 = Math.round(p.y); r.fire.until = now + r.fire.seconds * 1000; }
       if (dist - step < 0.5) r.i += 1;
       for (const tid in match.players) {
         const t = match.players[tid];
         if (tid === pid || !t.alive || t.team === p.team || t.leaping || t.airborneTimeLeft > 0 || r.hit.includes(tid)) continue;
-        if (Math.hypot(t.x - p.x, t.y - p.y) < PLAYER_RADIUS * 2) { r.hit.push(tid); applyDamage(match, t, r.damage, pid, {}); }
+        if (Math.hypot(t.x - p.x, t.y - p.y) < PLAYER_RADIUS * 2) { r.hit.push(tid); applyDamage(match, t, r.damage * rideMult, pid, {}); }
       }
       for (const o of match.turrets) {
         const key = `t${o.id}`;
         if (o.team === p.team || r.hit.includes(key)) continue;
-        if (Math.hypot(o.x - p.x, o.y - p.y) < o.radius + PLAYER_RADIUS) { r.hit.push(key); hurtObject(match, o, r.damage * getDamageMultiplier(p), pid); }
+        if (Math.hypot(o.x - p.x, o.y - p.y) < o.radius + PLAYER_RADIUS) { r.hit.push(key); hurtObject(match, o, r.damage * rideMult * getDamageMultiplier(p), pid); }
       }
       for (const c of match.chickens) {
         const key = `c${c.id}`;
         if (c.team === p.team || c.hp <= 0 || r.hit.includes(key)) continue;
-        if (Math.hypot(c.x - p.x, c.y - p.y) < c.radius + PLAYER_RADIUS) { r.hit.push(key); hitChicken(match, c, r.damage * getDamageMultiplier(p), pid); }
+        if (Math.hypot(c.x - p.x, c.y - p.y) < c.radius + PLAYER_RADIUS) { r.hit.push(key); hitChicken(match, c, r.damage * rideMult * getDamageMultiplier(p), pid); }
       }
     }
     match.turrets = match.turrets.filter((t) => t.hp > 0);
@@ -15315,6 +15391,7 @@ function updateGrabs(match, dt, now) {
 
 function updateMatch(match, dt, now) {
   updateStationRides(match, dt, now);
+  updateRailFires(match, now);
   // 꽈리의 쌈장 변신: 정한 방향으로 직진 (벽은 통과하지만 맵 끝은 넘지 못함). 시간이 다 되면 변신이 풀림
   for (const pid in match.players) {
     const p = match.players[pid];
@@ -15914,7 +15991,7 @@ function updateMatch(match, dt, now) {
         }
       }
     }
-    if (!b.pierceWalls && (b.sweep ? sweptWallHit(match.walls, b) : collidesWithSolidWalls(match.walls, b.x, b.y, b.spray ? b.spray.wallRadius : b.radius))) {
+    if (!b.pierceWalls && (b.sweep ? sweptWallHit(match.walls, b) : collidesWithSolidWalls(match.walls, b.x, b.y, b.spray ? b.spray.wallRadius : b.wallRadius || b.radius))) {
       if (b.spray) return true; // 스프레이는 벽에 닿아도 남아 있음
       b.wallStop = true; // 벽 앞까지는 적을 맞힐 수 있으므로 바로 지우지 않고, 아래 충돌 판정 후 폭발/웅덩이 처리하며 제거
       return true;
@@ -18105,6 +18182,7 @@ function soccerView(match) {
 }
 function netTopValue(match, now, key) {
   switch (key) {
+    case 'railFires': return match.railFires && match.railFires.length ? match.railFires.map((f) => ({ x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2, skin: f.skin })) : undefined;
     case 'stations': return match.stations && match.stations.length ? match.stations : undefined;
     case 'gameMode': return match.gameMode;
     case 'lockMs': return Math.max(0, match.startsAt - now);
@@ -18117,7 +18195,7 @@ function netTopValue(match, now, key) {
     default: return undefined;
   }
 }
-const NET_TOP_KEYS = ['gameMode', 'lockMs', 'round', 'bossLives', 'gemHold', 'zone', 'poison', 'soccer', 'stations'];
+const NET_TOP_KEYS = ['gameMode', 'lockMs', 'round', 'bossLives', 'gemHold', 'zone', 'poison', 'soccer', 'stations', 'railFires'];
 
 // 한 명의 플레이어에게 이번 틱의 변경분을 보낸다.
 function sendDeltaState(match, pid, socket, now, slimCache) {
@@ -18218,6 +18296,7 @@ function gameLoopInner() {
         zone: zoneView(match), // 자리지기: 점령 팀 + 팀별 게이지
         soccer: soccerView(match),
         stations: match.stations,
+        railFires: match.railFires,
         poison: netTopValue(match, now, 'poison'), // 녹아우 2:2 독구름
       });
     }
