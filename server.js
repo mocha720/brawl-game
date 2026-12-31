@@ -1773,7 +1773,7 @@ const CHARACTERS = {
       range: 130,           // 원의 반경(px)
       maxAmmo: 5,           // 탄창 5개 (기존 10개) (기어 '큰 탄창'은 장착 불가)
       shotInterval: 0.2,    // 공격 속도: 0.2초에 탄창 1개씩 소비 (기존 0.1초) (shotInterval 이 없는 캐릭터는 FIRE_COOLDOWN_MS 를 씀)
-      ammoRegenSeconds: 0.5, // 재장전 속도: 탄창 1개당 0.5초
+      ammoRegenSeconds: 0.385, // 재장전 속도 30% 증가: 탄창 1개당 0.5초 -> 0.385초
       noReloadWhileFiring: true, // 연사하는 동안에는 재장전이 멈춤
       visual: 'cabbageRing', // 배춧잎이 돌며 퍼지는 원형 연출
       effectLife: 0.5,      // 연출이 화면에 남는 시간(초)
@@ -1801,6 +1801,7 @@ const CHARACTERS = {
       speedMultiplier: 1.3,
       damageMultiplier: 1.25,
       damageTakenMultiplier: 0.65,
+      basicRangeMultiplier: 1.2, // 발동 중 기본공격(배추 회오리) 사거리 배율 (1.2 = 20% 증가, 반경 130 -> 156)
       ultimateProjectileSpeedMultiplier: 1.5, // 발동 중 궁극기로 던지는 배추의 비행 속도 배율 (1.5 = 50% 증가 -> 착지까지 걸리는 시간이 1/1.5로 줄어듦)
     },
   },
@@ -6211,6 +6212,28 @@ function allAnnouncements() {
   return [...customAnnouncements.map(({ createdAt, ...a }) => ({ ...a, custom: true })), ...ANNOUNCEMENTS];
 }
 
+// 마스터 수치의 합: 모든 캐릭터의 마스터 단계(마스터1=1, 마스터2=2 ...)를 더한 값. 대결(VS) 화면에 표시
+function masterSumOf(u) {
+  const master = TROPHY_RANKS.find((r) => r.step);
+  return Object.keys(CHARACTERS).reduce((sum, id) => {
+    const t = (u.trophies && u.trophies[id]) || 0;
+    return sum + (t >= master.min ? Math.floor((t - master.min) / master.step) + 1 : 0);
+  }, 0);
+}
+// 참가자(사람)들의 마스터 합을 읽어 이 경기의 사람들에게 보냄. 경기 시작을 늦추지 않도록 matchFound 를 보낸 뒤에 따로 처리
+async function sendMasterSums(entries) {
+  const humans = entries.filter((e) => !e.isBot && e.userKey);
+  const sums = {};
+  await Promise.all(humans.map(async (e) => {
+    try {
+      const u = await db.findUser(e.userKey);
+      if (u) sums[e.socket.id] = masterSumOf(u);
+    } catch (err) {
+      console.error('마스터 합 조회 실패', e.userKey, err);
+    }
+  }));
+  entries.filter((e) => !e.isBot).forEach((e) => e.socket.emit('masterSums', sums));
+}
 function publicProfile(u) {
   const trophies = {};
   for (const id in CHARACTERS) trophies[id] = (u.trophies && u.trophies[id]) || 0;
@@ -12585,6 +12608,7 @@ function startShowdownMatch(entries, opts = {}) {
       gameMode: 'showdown', vote: null, startsInMs: MATCH_COUNTDOWN_MS, showdown: true,
     });
   });
+  sendMasterSums(entries); // 대결 화면의 '마스터 합'
   io.to(matchId).emit('modeVoteResult', { gameMode: 'showdown', gameModeName: '쏘우다운', mapId: map.id, mapName: map.name, walls: match.walls, bushes: map.bushes, startsInMs: MATCH_COUNTDOWN_MS, winScore: 0, rounds: null, preset: true, counts: {}, tie: false, mapCounts: {}, mapTie: false });
 }
 
@@ -12769,6 +12793,7 @@ function startMatchInner(mode, entries, opts = {}) {
       startsInMs: match.voteOpen ? MODE_VOTE_MS : MATCH_COUNTDOWN_MS,
     });
   });
+  sendMasterSums(entries); // 대결 화면의 '마스터 합'
 
   if (match.voteOpen) match.voteTimer = setTimeout(() => resolveModeVote(matchId), MODE_VOTE_MS);
   else if (opts.presetMode && GAME_MODES[opts.presetMode]) { // 모드/맵이 미리 정해졌으면 결정 정보를 바로 보냄 (라운드제/문/보석 구멍 정보 등)
@@ -17845,7 +17870,7 @@ const STATE_SEND_EVERY = 1;        // N틱마다 한 번 전송. 1 = 초당 20�
 const NET_LIFE_TOLERANCE = 0.12;   // 서버 예상 수명과 이만큼(초) 이상 어긋나면 수명을 다시 보냄
 const NET_STATIC_KEYS = new Set(['basic', 'ultimate', 'gadget', 'hyper']); // 캐릭터 스펙(제자리에서 바뀌지 않고 통째로 교체만 됨) - 참조 비교
 const NET_DROP = {
-  players: new Set(["maskBurn", "buffyEdgeFlat", "buffyEdgeFrom", "buffyStealthSpeedMult", "starUltBreakWalls", "starHyperShots", "starHyperShotSpread", "starHyperShotSpeed", "toxic", "totemDamageMult", "dashLaunch", "leapUltSlow", "starFullDashMult", "starFullDashShot", "starPanicSpeedBonus", "starPanicRatio", "starPanicSec", "starPanicUsed", "starPanicUntil", "starUltGadgetCdReduce", "starUltGuardMult", "starUltGuardSec", "starUltHitChargePct", "buffyShoeSlowMult", "buffyShoeSlowSec", "buffyUltGadgetCdReduce", "starPoolSlowMult", "starMaxTurrets", "starTurretHpBonus", "starUltSpeedMult", "starUltSpeedSec", "starUltSpeedUntil", "starUltAmmoLoss", "starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearProjectileSpeedMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "buffyGadgetSelfHeal", "roll", "rollDirX", "rollDirY", "rollHitAt", "overdriveTakenMult", "buffyHyperTeleportBlastDamage", "buffyHyperTeleportBlastRadius", "buffySelfBlastWallJump", "buffyReflectSpeedMult", "buffyCenterThornPierce", "buffyTeleportStealthSec", "buffyHyperBlackholeBreakWalls", "buffyHyperUltChargeMult", "hop", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
+  players: new Set(["maskBurn", "buffyEdgeFlat", "buffyEdgeFrom", "buffyStealthSpeedMult", "starUltBreakWalls", "starHyperShots", "starHyperShotSpread", "starHyperShotSpeed", "toxic", "totemDamageMult", "dashLaunch", "leapUltSlow", "starFullDashMult", "starFullDashShot", "starPanicSpeedBonus", "starPanicRatio", "starPanicSec", "starPanicUsed", "starPanicUntil", "starUltGadgetCdReduce", "starUltGuardMult", "starUltGuardSec", "starUltHitChargePct", "buffyShoeSlowMult", "buffyShoeSlowSec", "buffyUltGadgetCdReduce", "starPoolSlowMult", "starMaxTurrets", "starTurretHpBonus", "starUltSpeedMult", "starUltSpeedSec", "starUltSpeedUntil", "starUltAmmoLoss", "starAllyHealMult", "starStealthDamageMult", "starUltKnockback", "starUltSlowMult", "starUltSlowSec", "starLowHpSpreadDegrees", "starSpreadLowHpRatio", "starFullLaunchLandDamage", "starFullLaunchSec", "starFullAmmoShot", "starLowHpKnockbackMult", "maximBlastAt", "maximBlastSpec", "killHealAmount", "ultDamageMult", "gateGuardMult", "gateGuardRadius", "basicSpeedRampMax", "ammoRegenSecondsInTerrain", "stealthStrikePct", "dashStealthPct", "leapStealthPct", "inBush", "stealthId", "dashTimeLeft", "dashSpeed", "dashDamage", "dashStun", "dashHitIds", "dashCharge", "gearReloadBonus", "gearLowHpDamageBonus", "gearFullHpTakenMult", "gearUltChargeMult", "gearMoveSpeedMult", "moveSpeedTierMult", "gearLowHpSpeedBonus", "gearChainBonus", "lastBasicAttackAt", "gearChainOn", "gearSacrificeCharge", "gearGadgetCooldown", "gearLifesteal", "buffyBasicRadiusMult", "buffyGadgetSlowMult", "buffyGadgetSlowSec", "buffyBasicSpeedMult", "buffyBasicSpeedSec", "buffySpeedUntil", "buffyGadgetShieldMult", "buffyGadgetShieldSec", "buffyShieldOnKnock", "buffyBasicProjSpeedMult", "buffyHyperRegenAmount", "buffyHyperRegenInterval", "buffyHyperRegenNext", "buffyBasicSelfHeal", "buffyGadgetTeamRegenAmount", "buffyGadgetTeamRegenInterval", "buffyGadgetTeamRegenSec", "buffyHyperTeamReloadMult", "teamRegenUntil", "teamRegenAmount", "teamRegenInterval", "teamRegenNext", "buffyBasicPoolLifeBonus", "buffyGadgetReloadMult", "buffyGadgetReloadSec", "buffyHyperUltSpeedMult", "buffyAllHitSpeedMult", "buffyAllHitSpeedSec", "buffyAllHitUntil", "buffyShotHits", "buffyAuraSlowMult", "buffyAuraSlowUntil", "buffyAuraSlowCur", "buffyHyperSpreadDegrees", "buffyUltSpeedUntil", "buffyHitSpeedMult", "buffyHitSpeedSec", "buffyBounceDamageMult", "buffyGadgetPierce", "buffyHyperProjRadiusMult", "buffyHitSpeedUntil", "buffyHyperTakenMult", "buffyHyperReloadMult", "buffyBasicWindupSec", "buffyGadgetChargeSec", "buffyDashGuardMult", "buffyDashGuardSec", "buffyGadgetSpeedMult", "buffyGadgetSpeedSec", "buffyGadgetSpeedUntil", "buffyHyperKillReload", "buffyGadgetSelfHeal", "roll", "rollDirX", "rollDirY", "rollHitAt", "overdriveTakenMult", "buffyHyperTeleportBlastDamage", "buffyHyperTeleportBlastRadius", "buffySelfBlastWallJump", "buffyReflectSpeedMult", "buffyCenterThornPierce", "buffyTeleportStealthSec", "buffyHyperBlackholeBreakWalls", "buffyHyperUltChargeMult", "hop", "leapChargesUlt", "dummyHomeX", "dummyHomeY", "buffyBasicHeal", "buffyAllHitHeal", "buffyGadgetBreakWalls", "buffyHyperSpeedMult", "starFiringSpeedExtra", "starEdgeDamageMult", "starHitReload", "starEdgeRatio", "firingUntil", "buffyBurstCur", "buffyBasicHitHeal", "buffyGadgetTeamSpeed", "buffyBasicNoChargeSlow", "buffyGadgetRadiusMult", "buffyPushSpeedMult", "buffyPushSpeedSec", "buffyPushSpeedUntil", "buffyHyperMaxChickens", "buffyBasicSlowMult", "nonCharDamageMult", "buffyBasicSlowSec", "buffyUltHitCharge", "leapIsUlt", "buffyDelayGuardMult", "buffyDelayGuardUntil", "buffyAuraReloadMult", "buffyAuraReloadCur", "buffyHyperWallPass", "gearHyperDurationBonus", "gearBandageHeal", "bandageUsed", "gearUltStealthSec", "gearHealMult", "gearShieldMax", "lastHitAt", "fullHpSince", "reloadBoostUntil", "reloadBoostMultiplier", "windupId", "stabUntil", "poisonAcc", "knockbackDirX", "knockbackDirY", "knockbackDistance", "knockbackTotalTime", "ultimateChargePerHit", "hyperUntil", "wallPassUntil", "grabbedBy", "phaseSpeedUntil", "phaseSpeedMult", "healChargeAmount", "leapEndsAt", "leapDamage", "leapDirectDamage", "leapKnockback", "leapStun", "ultGadgetLeft", "ultGadgetRate", "speedBoostMultiplier", "gadgetGuardMult", "damageBoostMultiplier", "reloadAllAtOnce", "moveDirX", "moveDirY", "lastMoveAt", "airborneLandDamage", "airborneBy", "airborneStunUntil", "chargeStartAt", "ammoRegenSeconds", "ammoRegenElapsed", "lastShotAt", "lastDamageAt", "hitIds", "leapTargetX", "leapTargetY", "leapRadius", "leapDirectRadius"]),
   bullets: new Set(["maskBurn", "allyHeal", "healedIds", "toxic", "healBomb", "spray", "sprayHits", "sprayStopped", "startRadius", "maskSeconds", "hitReload", "breakWalls", "edgeBonus", "mine", "rampMax", "rampRange", "isUltimate", "explodeDamage", "explodeVisual", "explodeChargesUlt", "teleportOwner", "teleportBlast", "selfKnockback", "eggSplat", "directDamage", "poolLifetime", "poolTickInterval", "poolDamage", "poolHeal", "poolVisual", "poolChargesUlt", "poolFirstDamage", "poolChargeScale", "slowMultiplier", "knockback", "prevX", "prevY", "originX", "originY", "fresh", "bounceTime", "closeRange", "distScale", "executeBelowHp", "currentHpRatio", "buffyShot", "slowOnHit", "chain", "launchDuration", "landDamage", "landStun", "pierceTargets", "hitIds", "outLeft", "gearProjSpeed", "baseSpeed", "bounce", "pierceWalls", "wallBounce", "bounceDamageMult", "bounced", "bounceBonus", "bounceRangeBonus", "breakShield", "poolOnImpact", "hyperPoolRadius", "hyperPoolHeal", "poolGas", "poolOnExpire", "splitInto"]),
   effects: new Set(["landLife"]),
   waterPools: new Set(["tickTimer", "tickInterval", "firstDamage", "firstHitIds", "chargesUlt", "chargeScale", "poolChargeScale", "slowMultiplier"]),
