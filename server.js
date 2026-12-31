@@ -615,7 +615,7 @@ const CHARACTERS = {
   byuntae: {
     id: 'byuntae', name: '변태', moveSpeedTier: 'slow', maxHp: 5500, ultimateChargePerHit: 14.3,
     startUltimateFull: true,
-    basic: { name: '가스 분사', type: 'burstShot', bulletCount: 3, interval: 0.16, damage: 750, speed: 450, radius: 42, wallRadius: 10, pierceTargets: true, lifetime: 0.9, visual: 'gasCloud', ammoRegenSeconds: 3.5, noOverlap: true, showAmmoGauge: true },
+    basic: { name: '가스 분사', type: 'burstShot', bulletCount: 3, interval: 0.16, damage: 750, speed: 450, cone: 45, lifetime: 0.9, visual: 'gasCloud', ammoRegenSeconds: 3.5, noOverlap: true, showAmmoGauge: true },
     ultimate: { name: '역 설치', type: 'station', uses: 4, maxStations: 4, distance: 400, minDistance: 0, radius: 24, linkRange: 350, startRange: 100, rideSpeed: 700, rideDamage: 1000, railFireDamage: 500 },
     hyper: { name: '하이퍼 차지', duration: 10, chargeMultiplier: 0.45, speedMultiplier: 1.1, damageMultiplier: 1.3, damageTakenMultiplier: 0.8,
       reloadSeconds: 3.5 / 1.5, ultimateChargeMultiplier: 1.2, // 재장전 속도 +50%, 궁극기 충전 +20%
@@ -3196,7 +3196,7 @@ const BUFFY_CATALOG = [
   { id: 'su_gadget', charId: 'su', kind: 'gadget', desc: '가젯(관통탄)이 벽을 통과하는 대신 벽을 부수면서 지나감 (부서진 벽은 경기가 끝날 때까지 사라짐)', effect: { gadgetBreakWalls: true } },
   { id: 'su_hyper', charId: 'su', kind: 'hyper', desc: '하이퍼 차지 발동 중 이동속도가 추가로 10% 증가', effect: { hyperSpeedMult: 1.1 } },
   // 변태
-  { id: 'byuntae_basic', charId: 'byuntae', kind: 'basic', desc: '기본공격(가스) 범위 10% 증가', effect: { basicRadiusMult: 1.1 } },
+  { id: 'byuntae_basic', charId: 'byuntae', kind: 'basic', desc: '기본공격(가스) 부채꼴 범위 10% 증가', effect: { basicRadiusMult: 1.1 } },
   { id: 'byuntae_gadget', charId: 'byuntae', kind: 'gadget', desc: '가젯을 사용하면 즉시 3초 동안 받는 피해가 20% 감소하는 임시 보호막을 얻음', effect: { gadgetShieldTakenMult: 0.8, gadgetShieldSec: 3 } },
   { id: 'byuntae_hyper', charId: 'byuntae', kind: 'hyper', desc: '하이퍼 차지 지속시간 2초 증가 + 발동 중 기본공격 3갈래 발사, 궁극기 충돌 피해 2배', effect: { hyperDurationBonusSec: 2, hyperBasicPellets: 3, hyperRideDamageMult: 2 } },
 ].map((b) => ({ ...b, name: BUFFY_KIND_NAMES[b.kind] }));
@@ -10711,6 +10711,38 @@ function startNextRound(matchId) { // 모두(죽은 사람 포함) 시작 위치
   io.to(m.id).emit('roundStart', { round: m.round, roundWins: { ...m.roundWins }, startsInMs: Math.max(0, m.startsAt - Date.now()) });
 }
 
+// 변태의 가스: 부채꼴 안의 모든 적에게 즉시 피해 (벽 뒤는 안 맞음). 한 번의 분사에 같은 대상은 한 번만 맞음
+function fireGasCone(match, p, spec, baseAngle) {
+  const range = spec.speed * spec.lifetime;
+  const spread = spec.cone * (p.buffyBasicRadiusMult || 1) * Math.PI / 180; // 버피(기본공격): 범위(폭) 10% 증가
+  const triple = p.buffyHyperBasicPellets > 1 && hyperActiveOf(p); // 버피(하이퍼차지): 3갈래
+  const angles = triple ? [-1, 0, 1].map((k) => baseAngle + k * 50 * Math.PI / 180) : [baseAngle];
+  const inCone = (o, radius) => {
+    const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
+    if (d > range + radius) return false;
+    const margin = d > radius ? Math.asin(radius / d) : Math.PI; // 대상의 몸이 걸치기만 해도 맞음
+    if (!angles.some((a) => Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - a), Math.cos(Math.atan2(dy, dx) - a))) <= spread / 2 + margin)) return false;
+    for (let s = 10; s < d - radius; s += 10) if (collidesWithSolidWalls(match.walls, p.x + (dx / d) * s, p.y + (dy / d) * s, 3)) return false;
+    return true;
+  };
+  for (const tid in match.players) {
+    const t = match.players[tid];
+    if (tid === p.id || !t.alive || t.team === p.team || t.leaping || t.airborneTimeLeft > 0) continue;
+    if (inCone(t, PLAYER_RADIUS)) applyDamage(match, t, spec.damage, p.id, { chargeShooter: true });
+  }
+  for (const o of match.turrets) {
+    if (o.team !== p.team && inCone(o, o.radius)) { hurtObject(match, o, spec.damage * getDamageMultiplier(p), p.id); chargeGauges(p); }
+  }
+  match.turrets = match.turrets.filter((t) => t.hp > 0);
+  for (const c of match.chickens) {
+    if (c.team !== p.team && c.hp > 0 && inCone(c, c.radius)) hitChicken(match, c, spec.damage * getDamageMultiplier(p), p.id, { charge: true });
+  }
+  for (const a of angles) {
+    effectIdCounter += 1;
+    match.effects.push({ id: effectIdCounter, type: 'gasCone', visual: skinVisual(p, spec.visual), x: p.x, y: p.y, angle: a, spread, range, life: 0.35, maxLife: 0.35 });
+  }
+}
+
 // 총알(들)을 생성한다. spec.pelletCount가 있으면 spec.spreadDegrees 각도 안에 고르게 퍼뜨려서 여러 발을 동시에 발사한다.
 // (예: 슈의 샷건 - 탄창/쿨다운은 소비 1회로 취급되고, 여기서는 실제 총알 개체만 만든다)
 const SLIPPER_EXPLOSION_LIFE = 0.7;   // 실내화 폭발 이펙트가 화면에 남는 시간(초)
@@ -11189,6 +11221,7 @@ function spawnStoneShards(match, b, out) {
 
 function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handSide = 0) { // handSide: -1 왼손 / 1 오른손 / 0 가운데
   if (isMasked(p)) return; // 마스크에 갇힌 동안에는 예약돼 있던 연사도 나가지 않음
+  if (spec.cone && !isUltimate) { fireGasCone(match, p, spec, baseAngle); return; } // 변태: 즉시 터지는 부채꼴 광역 공격
   if (spec.spray && spec.spray.puffs) { // 스프레이: 가까운 곳은 작게, 먼 곳은 크게 퍼지는 구름들이 이어져 부채꼴 안개가 됨 (타격 기록은 모두 공유)
     const sharedHits = {};
     const k = (!isUltimate && hyperActiveOf(p) && p.hyper.sprayAreaMultiplier) || 1; // 하이퍼(어준 마스크): 구름이 더 멀리, 더 크게
