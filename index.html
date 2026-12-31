@@ -2303,6 +2303,7 @@ const ROLE_INFO = {
   assassin: { label: '어쌔신', icon: '🗡️' },
 };
 const CHARACTER_ROLES = {
+  byuntae: 'controller',
   minam: 'sniper', ddongpari: 'sniper', guji: 'sniper',
   jigi: 'dealer', syu: 'dealer', seongseureopda: 'dealer', yeoddongi: 'dealer', jinwoopark: 'dealer',
   wonhyo: 'support', jinjeong: 'support',
@@ -2600,6 +2601,12 @@ const CHARACTERS = [
     gadget: { name: '관통탄', desc: '벽을 관통하는 총알 1발을 발사 (1200 피해, 사거리 약 850)' },
   },
   {
+    id: 'byuntae', name: '변태', color: '#8a9a2b', maxHp: 5500,
+    basic: { name: '가스 분사', damage: 750, desc: '[컨트롤러] 조준 방향으로 가스를 3번 발사 (발당 750 피해, 사거리 약 405). 재장전 탄창당 3.5초. 이동속도 느림.' },
+    ultimate: { name: '역 설치', desc: '1번 충전에 4번 사용. 조준 발사: 역 설치(최대 4개). 오토에임: 100px 안의 역에서 출발해 연결된 역(간격 350px 이하)을 순환, 부딪힌 적에게 1,000 피해.' },
+    gadget: { name: '폐역 처리', desc: '주변 100px의 내 역 1개를 삭제하고 궁극기 게이지 50% 충전' },
+  },
+  {
     id: 'eojun',
     name: '어준 마스크',
     color: '#22b8cf',
@@ -2771,14 +2778,14 @@ function isLobBasic(me) {
   return !!(me && me.basic && me.basic.type === 'lob');
 }
 function isLeapUltimateArmed(me) {
-  return !!(ultimateArmed && me && me.alive && me.ultimate && (me.ultimate.type === 'leap' || me.ultimate.type === 'blackhole' || me.ultimate.type === 'fireLob' || me.ultimate.type === 'teleportLob' || me.ultimate.type === 'healLob')); // 거리를 조준하는 궁극기: 모카의 점프, 근수니의 중력 덩어리, 차차의 불덩이, 배추의 순간이동 배추
+  return !!(ultimateArmed && me && me.alive && me.ultimate && (me.ultimate.type === 'leap' || me.ultimate.type === 'blackhole' || me.ultimate.type === 'fireLob' || me.ultimate.type === 'teleportLob' || me.ultimate.type === 'healLob' || me.ultimate.type === 'station')); // 거리를 조준하는 궁극기: 모카의 점프, 근수니의 중력 덩어리, 차차의 불덩이, 배추의 순간이동 배추
 }
 
 function fireAttack() {
   if (!joined || inCountdown()) return;
   const me = latestState.players[myId];
   if (ultimateArmed && me && me.ultimateCharge >= 100) {
-    if (me.ultimate && (me.ultimate.type === 'leap' || me.ultimate.type === 'blackhole' || me.ultimate.type === 'fireLob' || me.ultimate.type === 'teleportLob' || me.ultimate.type === 'healLob')) socket.emit('ultimate', { distance: Math.round(getLeapAimDistance(me)) });
+    if (me.ultimate && (me.ultimate.type === 'leap' || me.ultimate.type === 'blackhole' || me.ultimate.type === 'fireLob' || me.ultimate.type === 'teleportLob' || me.ultimate.type === 'healLob' || me.ultimate.type === 'station')) socket.emit('ultimate', { distance: Math.round(getLeapAimDistance(me)) });
     else socket.emit('ultimate');
     // 짭새(holdLoad): 장전을 직접 해제하거나 모아둔 궁극기가 떨어질 때까지(updateUltimateButton에서 해제) 장전 상태를 유지해서 연달아 사용
     if (!(me.ultimate && me.ultimate.holdLoad)) ultimateArmed = false;
@@ -5694,6 +5701,7 @@ const CHARACTER_SUMMARY = {
   jibangi: { basic: "달리면 가속, 몸통 박치기. 공격: 주변 광역 + 이속 증가 (탄창 2개)", ultimate: "5초 받는 피해 -30% + 가속 강화", gadget: "보호막 (15초)", hyper: "이속 +10% · 공격 +25% · 받는 피해 -10% (10초) / 추가 효과 없음" },
   majeongwon: { basic: "양손 2연타, 근접", ultimate: "점프 공격, 맞히면 게이지 +30%", gadget: "짧은 돌진으로 적 띄우기, 게이지 +20% (7초)", hyper: "이속 +15% · 공격 +10% · 받는 피해 -10% (10초) / 점프 속도·궁극 충전·착지 범위 +20%" },
   gomin: { basic: "독구슬: 적 중독, 아군 회복", ultimate: "특효약: 아군 회복 + 적 피해·감속", gadget: "아군 전체 회복 (탄창 1개, 15초)", hyper: "이속 +15% · 공격 +10% · 받는 피해 -10% (10초) / 재장전 1.5초, 구슬·특효약 범위와 회복 증가" },
+  byuntae: { basic: "가스 3연사", ultimate: "역 설치 / 오토에임으로 역 순환 (4회)", gadget: "역 1개 삭제, 궁 게이지 +50%" },
   haemulpajeon: { basic: "발차기 + 날아가는 신발", ultimate: "최대 4번 연쇄 돌진 (조건 맞으면 한 번 더)", gadget: "주변 적 0.5초 기절 (18초)", hyper: "이속 +25% · 공격 +20% · 받는 피해 -10% (10초) / 돌진에 1초 기절, 벽 부수기" },
 };
 // 요약 + 접어 둔 전체 설명. 요약이 없는 캐릭터(새 캐릭터)는 원래 설명을 그대로 보여줌
@@ -7087,6 +7095,12 @@ function autoAim() {
   if (!joined || inCountdown() || autoAimBusy) return;
   const me = latestState.players[myId];
   if (!me || !me.alive) return;
+  if (ultimateArmed && me.ultimate && me.ultimate.type === 'station' && me.ultimateCharge >= 100) { // 변태: 오토에임 = 역 순환
+    socket.emit('ultimate', { ride: true });
+    ultimateArmed = false;
+    updateUltimateButton();
+    return;
+  }
   const target = findAutoAimTarget(me);
   if (!target) return; // 표적이 없으면 아무것도 하지 않음
   const apply = () => {
@@ -7391,6 +7405,10 @@ function updateUltimateButton() {
   if (maxStock > 1) {
     if (!stockBadge) { stockBadge = document.createElement('span'); stockBadge.className = 'ult-stock'; btn.appendChild(stockBadge); }
     const txt = String(stocks);
+    if (stockBadge.textContent !== txt) stockBadge.textContent = txt;
+  } else if (me && me.ultimate && me.ultimate.type === 'station' && charge >= 100) { // 변태: 남은 사용 횟수
+    if (!stockBadge) { stockBadge = document.createElement('span'); stockBadge.className = 'ult-stock'; btn.appendChild(stockBadge); }
+    const txt = String(me.ultUses);
     if (stockBadge.textContent !== txt) stockBadge.textContent = txt;
   } else if (stockBadge) stockBadge.remove();
   btn.classList.toggle('ready', charge >= 100);
@@ -19538,6 +19556,19 @@ function drawBulletShape(b) {
     return;
   }
 
+  if (b.visual === 'gasCloud') { // 변태: 가스 구름
+    const t = Date.now() / 120;
+    ctx.save();
+    ctx.fillStyle = 'rgba(160,190,50,0.55)';
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.57 + t * 0.3;
+      ctx.beginPath();
+      ctx.arc(b.x + Math.cos(a) * b.radius * 0.5, b.y + Math.sin(a) * b.radius * 0.5, b.radius * 0.75, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
   if (b.visual === 'hwangBullet') {
     // 황의 총알: 노란 빛줄기 + 밝은 탄두
     const ang = Math.atan2(b.vy || 0, b.vx || 1);
@@ -23705,6 +23736,25 @@ function render() {
   for (const w of WALLS) { if (w.isWater || !inView(w.x, w.y, w.width, w.height)) continue; upright.push({ y: w.y + w.height, fn: () => drawWallBox(w) }); } // 물은 바닥에 따로 그림
   for (const bu of BUSHES) { if (!inView(bu.x, bu.y, bu.width, bu.height)) continue; upright.push({ y: bu.y + bu.height + 1, fn: () => drawBushBox(bu) }); }
   if (matchGameMode === 'showdown') for (const d of drinkList) { if (inView(d.x - 30, d.y - 30, 60, 60)) upright.push({ y: d.y, fn: () => { ctx.save(); uprightAt(d.y); drawDrink(d); ctx.restore(); } }); }
+  const stations = latestState.stations || [];
+  if (stations.length) {
+    upright.push({ y: -5e5, fn: () => { // 이동 가능한 역끼리 선로 표시
+      ctx.save(); ctx.setLineDash([8, 6]); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(190,210,80,0.6)';
+      stations.forEach((a, i) => stations.slice(i + 1).forEach((c) => {
+        if (a.ownerId === c.ownerId && Math.hypot(a.x - c.x, a.y - c.y) <= a.link) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke(); }
+      }));
+      ctx.restore();
+    } });
+    for (const s of stations) upright.push({ y: s.y - 20, fn: () => {
+      ctx.save(); uprightAt(s.y);
+      ctx.fillStyle = s.ownerId === myId || (myTeam && s.team === myTeam) ? '#3b82f6' : '#ef4444';
+      ctx.fillRect(s.x - 2, s.y - 24, 4, 24);
+      ctx.fillRect(s.x - 17, s.y - 42, 34, 20);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('역', s.x, s.y - 32);
+      ctx.restore();
+    } });
+  }
   const turretsArr = Array.isArray(latestState.turrets) ? latestState.turrets : [];
   for (const t of turretsArr) if (inView(t.x - 60, t.y - 60, 120, 120)) upright.push({ y: t.y, fn: () => { ctx.save(); uprightAt(t.y); drawTurret(t); ctx.restore(); } });
   const chickensArr = Array.isArray(latestState.chickens) ? latestState.chickens : [];
