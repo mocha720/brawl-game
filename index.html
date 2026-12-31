@@ -2602,7 +2602,7 @@ const CHARACTERS = [
   },
   {
     id: 'byuntae', name: '변태', color: '#8a9a2b', maxHp: 5500,
-    basic: { name: '가스 분사', damage: 750, desc: '[컨트롤러] 조준 방향으로 넓은 가스 구름을 3번 발사, 범위 안의 모든 적을 관통 (발당 750 피해, 사거리 약 405). 재장전 탄창당 3.5초. 이동속도 느림.' },
+    basic: { name: '가스 분사', damage: 750, desc: '[컨트롤러] 조준 방향 부채꼴 범위에 가스를 3번 분사, 범위 안의 모든 적에게 즉시 피해 (1번당 750 피해, 사거리 약 405). 재장전 탄창당 3.5초. 이동속도 느림.' },
     ultimate: { name: '역 설치', desc: '1번 충전에 4번 사용. 조준 발사: 역 설치(최대 4개). 오토에임: 100px 안의 역에서 출발해 연결된 선로(역 간격 350px 이하)를 모두 지나감, 부딪힌 적에게 1,000 피해.' },
     gadget: { name: '폐역 처리', desc: '주변 100px의 내 역 1개를 삭제하고 궁극기 게이지 50% 충전' },
   },
@@ -5702,7 +5702,7 @@ const CHARACTER_SUMMARY = {
   jibangi: { basic: "달리면 가속, 몸통 박치기. 공격: 주변 광역 + 이속 증가 (탄창 2개)", ultimate: "5초 받는 피해 -30% + 가속 강화", gadget: "보호막 (15초)", hyper: "이속 +10% · 공격 +25% · 받는 피해 -10% (10초) / 추가 효과 없음" },
   majeongwon: { basic: "양손 2연타, 근접", ultimate: "점프 공격, 맞히면 게이지 +30%", gadget: "짧은 돌진으로 적 띄우기, 게이지 +20% (7초)", hyper: "이속 +15% · 공격 +10% · 받는 피해 -10% (10초) / 점프 속도·궁극 충전·착지 범위 +20%" },
   gomin: { basic: "독구슬: 적 중독, 아군 회복", ultimate: "특효약: 아군 회복 + 적 피해·감속", gadget: "아군 전체 회복 (탄창 1개, 15초)", hyper: "이속 +15% · 공격 +10% · 받는 피해 -10% (10초) / 재장전 1.5초, 구슬·특효약 범위와 회복 증가" },
-  byuntae: { basic: "가스 3연사", ultimate: "역 설치 / 오토에임으로 역 순환 (4회)", gadget: "역 1개 삭제, 궁 게이지 +50%", hyper: "이속 +10% · 공격 +30% · 받는 피해 -20% (10초) / 재장전 +50%, 궁 충전 +20%, 지나온 선로에 불" },
+  byuntae: { basic: "부채꼴 가스 3연속 분사", ultimate: "역 설치 / 오토에임으로 역 순환 (4회)", gadget: "역 1개 삭제, 궁 게이지 +50%", hyper: "이속 +10% · 공격 +30% · 받는 피해 -20% (10초) / 재장전 +50%, 궁 충전 +20%, 지나온 선로에 불" },
   haemulpajeon: { basic: "발차기 + 날아가는 신발", ultimate: "최대 4번 연쇄 돌진 (조건 맞으면 한 번 더)", gadget: "주변 적 0.5초 기절 (18초)", hyper: "이속 +25% · 공격 +20% · 받는 피해 -10% (10초) / 돌진에 1초 기절, 벽 부수기" },
 };
 // 요약 + 접어 둔 전체 설명. 요약이 없는 캐릭터(새 캐릭터)는 원래 설명을 그대로 보여줌
@@ -20941,6 +20941,22 @@ function drawWaterPool(pool) {
 }
 
 function drawEffect(e) {
+  if (e.type === 'gasCone') { // 변태: 부채꼴 가스 분사 (기관장 스킨: 보랏빛 증기)
+    const prog = 1 - Math.max(0, Math.min(1, e.life / e.maxLife));
+    const r = e.range * (0.45 + 0.55 * Math.min(1, prog * 2.5)), alpha = 1 - prog * 0.8;
+    const steam = e.visual === 'steamCloud';
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.arc(e.x, e.y, r, e.angle - e.spread / 2, e.angle + e.spread / 2); ctx.closePath();
+    ctx.fillStyle = steam ? `rgba(150,90,255,${0.35 * alpha})` : `rgba(160,190,50,${0.4 * alpha})`;
+    ctx.fill();
+    for (let i = 0; i < 14; i++) { // 뭉게뭉게 퍼지는 구름
+      const d = r * (0.25 + ((i * 0.37) % 0.7)), a = e.angle + (((i * 0.61) % 1) - 0.5) * e.spread * 0.8;
+      ctx.fillStyle = steam ? (i % 4 ? `rgba(175,130,255,${0.55 * alpha})` : `rgba(140,240,255,${0.7 * alpha})`) : `rgba(180,205,70,${0.55 * alpha})`;
+      ctx.beginPath(); ctx.arc(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 8 + d * 0.07, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
   if (e.type === 'tearBurst') { drawTearBurstEffect(e); return; }
   if (e.type === 'wallSlam') { drawWallSlamEffect(e); return; }
   if (e.type === 'stoneBurst') {
@@ -24364,6 +24380,18 @@ function drawAimRangeIndicator() {
   // 조준 범위(면): 지금 조준 중인 공격(가젯 > 궁극기 > 기본공격)의 모양대로 표시
   const isUltAim = !gadgetArmed && ultimateArmed && me.ultimate && me.ultimate.type !== 'lightning';
   let spec = gadgetArmed && me.gadget && (me.gadget.speed || me.gadget.type === 'leap') ? me.gadget : isUltAim ? me.ultimate : me.basic;
+  if (spec && spec === me.basic && spec.cone) { // 변태: 부채꼴 분사 범위 표시
+    const half = spec.cone * (me.buffyBasicRadiusMult || 1) * Math.PI / 360;
+    const dirs = me.buffyHyperBasicPellets > 1 && me.hyperLeft > 0 ? [-50, 0, 50] : [0];
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.strokeStyle = color; ctx.lineWidth = 2;
+    for (const k of dirs) {
+      const a = aimAng + k * Math.PI / 180;
+      ctx.beginPath(); ctx.moveTo(me.x, me.y); ctx.arc(me.x, me.y, range, a - half, a + half); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
   if (spec && spec.combo) spec = spec.combo[Math.max(0, Math.min(spec.combo.length - 1, (me.maxAmmo || 3) - me.ammo))]; // 시스템: 이번 차례 공격
   // PC 는 던지기/점프류의 착지점을 마우스 거리에 맞춤 (최대 사거리까지)
   const mouseDist = touchAimActive ? range : Math.hypot((mouseX / cameraScale + camera.x) - me.x, mouseWorldY() - me.y);
