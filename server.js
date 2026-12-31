@@ -611,6 +611,13 @@ const MAJEONGWON_PUNCH_RANGE = 105;
 const MAJEONGWON_DASH_SPEED = 840; // 가젯 돌진 속도(px/초). 돌진 시간 = 사거리 / 속도
 
 const CHARACTERS = {
+  // 변태: 컨트롤러. 가스 3연사 + 역 설치/순환 궁극기 + 역 재활용 가젯
+  byuntae: {
+    id: 'byuntae', name: '변태', moveSpeedTier: 'slow', maxHp: 5500, ultimateChargePerHit: 11,
+    basic: { name: '가스 분사', type: 'burstShot', bulletCount: 3, interval: 0.16, damage: 750, speed: 450, radius: 14, lifetime: 0.9, visual: 'gasCloud', ammoRegenSeconds: 3.5, noOverlap: true, showAmmoGauge: true },
+    ultimate: { name: '역 설치', type: 'station', uses: 4, maxStations: 4, distance: 400, minDistance: 0, radius: 24, linkRange: 350, startRange: 100, rideSpeed: 700, rideDamage: 1000 },
+    gadget: { name: '폐역 처리', type: 'stationRecycle', range: 100, chargeAmount: 50 },
+  },
   minam: {
     id: 'minam',
     name: '미남',
@@ -2530,6 +2537,7 @@ function describeUltimate(u) {
   if (u.type === 'overdrive') return { name: u.name, damage: null, desc: `조준 불필요, ${u.duration}초 동안 받는 피해가 ${Math.round((1 - u.damageTakenMultiplier) * 100)}% 줄고 가속이 더 빨라지며, 달리는 동안 구르기 속도가 높게 유지돼요` };
   let damage = null;
   let desc = '';
+  if (u.type === 'station') return { name: u.name, damage: null, desc: `게이지 1번 충전에 ${u.uses}번 사용. 조준 발사: 그 위치에 역 설치 (최대 ${u.maxStations}개). 오토에임: ${u.startRange}px 안의 역으로 이동해 연결된 역(간격 ${u.linkRange}px 이하)을 모두 순환, 부딪힌 적에게 ${fmtNum(u.rideDamage)} 피해` };
   if (u.maskSeconds > 0) return { name: u.name, damage, desc: `조준한 방향으로 마스크를 발사 (사거리 약 ${rangeOf(u)}). 처음 맞은 적 1명은 ${u.maskSeconds}초 동안 마스크에 갇혀 공격/재장전/이동 불가 (스킬도 사용 불가). 갇힌 동안에는 어떤 피해도 받지 않음` };
   switch (u.type) {
     case 'projectile': {
@@ -2637,6 +2645,9 @@ function describeUltimate(u) {
 function describeGadget(g) {
   let desc = '';
   switch (g.type) {
+    case 'stationRecycle':
+      desc = `주변(${g.range}px)에 있는 내 역 1개를 삭제하고 궁극기 게이지를 ${g.chargeAmount}% 채움`;
+      break;
     case 'allHeal':
       desc = `조준 불필요, 자신을 포함한 모든 아군의 체력을 각각 ${fmtNum(g.allyHeal)} 회복`;
       break;
@@ -2785,7 +2796,7 @@ const LEVEL_TABLE = [
   { hp: 1.350, atk: 1.30, cost: 1200 },  // 13레벨: 능력치는 11레벨과 같음, 스타파워 구매 가능
 ];
 const LEVEL_TABLE_PUBLIC = LEVEL_TABLE.slice(1).map((t, i) => ({ level: i + 1, hp: t.hp, atk: t.atk, cost: t.cost }));
-const DAMAGE_KEYS = new Set(['damage', 'sideDamage', 'minDamage', 'maxDamage', 'directDamage', 'poolDamage', 'poolFirstDamage', 'tickDamage', 'explodeDamage', 'landDamage', 'allyHeal', 'centerDamage', 'wallSlamDamage', 'tearDamage']); // 공격력 배율을 적용할 수치 이름 (allyHeal: 진정의 기본공격 아군 회복량)
+const DAMAGE_KEYS = new Set(['damage', 'sideDamage', 'minDamage', 'maxDamage', 'directDamage', 'poolDamage', 'poolFirstDamage', 'tickDamage', 'explodeDamage', 'landDamage', 'allyHeal', 'centerDamage', 'wallSlamDamage', 'tearDamage', 'rideDamage']); // 공격력 배율을 적용할 수치 이름 (allyHeal: 진정의 기본공격 아군 회복량)
 function clampLevel(v) {
   const n = Math.floor(Number(v));
   if (!Number.isFinite(n) || n < 1) return 1;
@@ -3406,7 +3417,7 @@ const CHARACTER_TITLE_NAMES = {
   yeoddongi: '손가락에 묻어', bobae: '엄...', ekhe: '달걀노른자', gwari: '쌈장', mocha: '골드커피',
   uphal: 'UP', jinwoopark: 'sodaPOP', system: '올백!', ddongpari: '탱커', nai: '인공지능',
   geunsuni: '여자', jjapsae: '경찰', dol: '알파메일', chacha: '이서서서', guji: '국밥',
-  baechu: '63빌딩', jinjeong: 'calm down', jungan: '찢어', minmulgogi: '성대결절', danghwang: '스럽네', syu: '초인', maxim: '펑!', su: '쌍권총', eojun: '마스크 필수', jibangi: '굴러간다', majeongwon: '철권', haemulpajeon: '바삭바삭',
+  baechu: '63빌딩', jinjeong: 'calm down', jungan: '찢어', minmulgogi: '성대결절', danghwang: '스럽네', syu: '초인', maxim: '펑!', su: '쌍권총', eojun: '마스크 필수', byuntae: '방귀대장', jibangi: '굴러간다', majeongwon: '철권', haemulpajeon: '바삭바삭',
 };
 const TROPHY_TITLE_LIST = [];
 for (const charId of Object.keys(CHARACTER_TITLE_NAMES)) {
@@ -3638,6 +3649,7 @@ const CHARACTER_PRICES = {
   maxim: 300,
   su: 300,
   eojun: 300,
+  byuntae: 300,
   jibangi: 300,
   majeongwon: 300,
   haemulpajeon: 300,
@@ -9947,6 +9959,8 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     ultimateChargePerHit: character.ultimateChargePerHit || ULTIMATE_CHARGE_PER_HIT, // 캐릭터별로 다르게 설정 가능 (예: 슈는 펠릿이 많아 더 낮게)
     ultimateCharge: character.startUltimateFull ? 100 : 0, // 0~100 (궁극기를 여러 개 모을 수 있는 캐릭터는 0~ultMaxCharge. 100마다 궁극기 1개)
     ultMaxCharge: 100 * ((character.ultimate && character.ultimate.maxCharges) || 1), // 모을 수 있는 궁극기 개수 x 100
+    ultUses: (character.ultimate && character.ultimate.uses) || 0, // 변태: 게이지 1번에 남은 사용 횟수
+    stationRide: null,
     orbit: character.basic && character.basic.orbit ? { count: character.basic.orbit.count, radius: character.basic.orbit.radius, orbRadius: character.basic.orbit.orbRadius, speed: character.basic.orbit.speed, t0: Date.now(), until: 0, need: character.basic.orbit.hitsToActivate || 0, hits: 0, active: !(character.basic.orbit.hitsToActivate > 0) } : null, // 몸 주위를 도는 원 (짭새). 각도 = speed x (서버시각 - t0)
     // 하이퍼 차지: 획득한 플레이어(+hyper 스펙이 있는 캐릭터)만 가짐. 게이지는 궁극기처럼 기본공격 적중으로 참
     hasHyper: !!(hyperOwned && character.hyper),
@@ -10511,6 +10525,7 @@ function swapDuelCharacter(matchId, playerId) {
   const prevHyperCharge = p.hyperCharge || 0;
   const keep = { score: p.score, spawnSlot: p.spawnSlot };
   if (p.isBot) keep.isBot = true; // AI 듀얼: AI 표시도 새 캐릭터에 그대로 이어짐 (클라이언트 표시/AI 보상 판정에 쓰임)
+  m.stations = (m.stations || []).filter((s) => s.ownerId !== p.id);
   const fresh = buildPlayer(p.id, p.name, c.characterId, p.team, teamSpawnPoint(m.walls, p.team, p.spawnSlot || 0, MODES[m.mode].teamSize), c.level, c.skin, c.hyper, c.gear);
   for (const k of Object.keys(p)) delete p[k]; // 이전 캐릭터의 상태가 하나도 남지 않도록 비우고 새로 채움 (같은 객체라서 다른 곳의 참조는 유지됨)
   // 듀얼: 쓰러진 캐릭터의 궁극기/하이퍼차지 게이지는 다음 캐릭터가 그대로 이어받음 (다음 캐릭터가 모을 수 있는 최대치를 넘으면 최대치로, 하이퍼차지가 없는 캐릭터면 이어받지 않음)
@@ -10537,6 +10552,7 @@ function respawnPlayer(m, respawned, invincibleMs) {
   respawned.stealthStrikeReady = false;
   respawned.dashing = false;
   respawned.pushDash = null;
+  respawned.stationRide = null;
   respawned.carriedBy = null;
   respawned.dashTimeLeft = 0;
   respawned.dashHitIds = [];
@@ -10629,6 +10645,7 @@ function updatePoison(match, dt, now) { // 독구름에 몸이 닿아 있는 플
 }
 function clearRoundField(m) { // 새 라운드에 이전 라운드의 총알/장판/터렛 등이 남지 않게 치움
   m.bullets = []; m.effects = []; m.waterPools = []; m.turrets = []; m.bombs = []; m.chickens = [];
+  m.stations = [];
 }
 function endRound(match, winnerTeam) {
   match.roundEnding = true;
@@ -13628,6 +13645,7 @@ function registerGameplayHandlers(socket) {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
+    if (p && p.stationRide) return; // 변태: 역 이동 중에는 조작 불가
     if (!p || !p.alive) return;
     if (p.dashing || p.knockbackTimeLeft > 0 || (p.stunnedUntil && Date.now() < p.stunnedUntil)) return; // 돌진/기절 중에는 공격 불가
 
@@ -13958,6 +13976,7 @@ function registerGameplayHandlers(socket) {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
+    if (p && p.stationRide) return; // 변태: 역 이동 중에는 조작 불가
     if (holdsBall(match, p)) return; // 슈퍼축구: 공을 가진 동안에는 가젯 사용 불가
     if (!p || !p.alive || p.isCompanion) return; // 당황의 AI 짝꿍은 가젯을 쓸 수 없음 (플레이어만 사용)
     if (p.dashing || p.knockbackTimeLeft > 0 || (p.stunnedUntil && Date.now() < p.stunnedUntil)) return;
@@ -13966,6 +13985,13 @@ function registerGameplayHandlers(socket) {
 
     const gadget = p.gadget;
 
+    if (gadget.type === 'stationRecycle') {
+      if (p.ultimateCharge >= 100) return; // 이미 가득 차 있으면 낭비 방지
+      const near = nearestOwnStation(match, p, gadget.range);
+      if (!near) return;
+      match.stations = match.stations.filter((s) => s !== near);
+      p.ultimateCharge = Math.min(100, p.ultimateCharge + gadget.chargeAmount);
+    } else
     if (gadget.type === 'bodySwap') {
       const mate = p.isCompanion ? null : findCompanion(match, p.id);
       if (!mate) return; // 당과 황이 둘 다 있을 때만 사용 가능
@@ -14295,6 +14321,7 @@ function registerGameplayHandlers(socket) {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
+    if (p && p.stationRide) return; // 변태: 역 이동 중에는 조작 불가
     if (!p || !p.alive || !p.hasHyper || !p.hyper || isMasked(p)) return;
     if (p.hyperCharge < 100) return;
     const now = Date.now();
@@ -14316,6 +14343,7 @@ function registerGameplayHandlers(socket) {
     const match = matches[socketToMatch[socket.id]];
     if (!match || match.over || Date.now() < match.startsAt) return; // 대결 화면(카운트다운) 중에는 입력 무시
     const p = match.players[socket.id];
+    if (p && p.stationRide) return; // 변태: 역 이동 중에는 조작 불가
     if (holdsBall(match, p)) return; // 슈퍼축구: 공을 가진 동안에는 궁극기 사용 불가
     if (!p || !p.alive || p.isCompanion) return; // 당황의 AI 짝꿍은 궁극기를 쓸 수 없음 (플레이어만 사용)
     if (p.dashing || p.knockbackTimeLeft > 0 || (p.stunnedUntil && Date.now() < p.stunnedUntil)) return; // 이미 돌진 중이거나 기절 상태면 재발동 불가
@@ -14333,7 +14361,16 @@ function registerGameplayHandlers(socket) {
       return;
     }
 
-    if (ult.type === 'lightning') {
+    if (ult.type === 'station') {
+      if (data && data.ride) {
+        if (!startStationRide(match, p, ult)) return; // 100px 안에 역이 없으면 사용 안 됨 (횟수 유지)
+      } else {
+        placeStation(match, p, ult, data && data.distance);
+      }
+      p.ultUses -= 1;
+      if (p.ultUses > 0) return; // 남은 횟수가 있으면 게이지 유지
+      p.ultUses = ult.uses;
+    } else if (ult.type === 'lightning') {
       // 자신 주변에 고정된 간격으로 원형 배치된 위치에 번개를 여러 발 떨어뜨림 (조준 불필요)
       const angleOffset = Math.random() * Math.PI * 2; // 매번 같은 모양이 반복되지 않도록 전체 패턴만 회전
       // 하이퍼 차지 발동 중이면 번개가 더 많이 떨어짐 (지기). 번개가 촘촘해져서 겹치므로, 한 대상은 이번 궁극기에서 한 번만 맞음
@@ -14639,6 +14676,85 @@ function registerGameplayHandlers(socket) {
     if (p.gearUltStealthSec > 0 && ult.type !== 'stealth' && p.alive && !match.over) startStealth(match, p, p.gearUltStealthSec);
     if (!match.over) { p.ultimateCharge = p.ultMaxCharge > 100 ? Math.max(0, p.ultimateCharge - 100) : 0; rerollRandomUltimate(p); } // 여러 개 모으는 캐릭터(짭새)는 궁극기 1개(100)만 소모 // 랜덤 궁극기(차차): 다음 궁극기를 다시 뽑음
   });
+}
+
+// ===== 변태: 역 =====
+let stationIdCounter = 0;
+function nearestOwnStation(match, p, range) {
+  let best = null, bestD = range;
+  for (const s of match.stations || []) {
+    const d = Math.hypot(s.x - p.x, s.y - p.y);
+    if (s.ownerId === p.id && d <= bestD) { best = s; bestD = d; }
+  }
+  return best;
+}
+function placeStation(match, p, ult, distance) {
+  let d = Number.isFinite(distance) ? Math.max(0, Math.min(ult.distance, distance)) : ult.distance;
+  let x = p.x, y = p.y;
+  for (; d >= 0; d -= 10) { // 벽 안이면 가까운 빈 자리에 설치
+    const tx = Math.max(PLAYER_RADIUS, Math.min(ARENA_WIDTH - PLAYER_RADIUS, p.x + Math.cos(p.angle) * d));
+    const ty = Math.max(PLAYER_RADIUS, Math.min(ARENA_HEIGHT - PLAYER_RADIUS, p.y + Math.sin(p.angle) * d));
+    if (!collidesWithWalls(match.walls, tx, ty, PLAYER_RADIUS)) { x = tx; y = ty; break; }
+  }
+  const all = match.stations || [];
+  const mine = all.filter((s) => s.ownerId === p.id);
+  const drop = mine.length >= ult.maxStations ? mine[0] : null; // 5번째는 가장 오래된 역을 대체
+  stationIdCounter += 1;
+  match.stations = [...all.filter((s) => s !== drop), { id: stationIdCounter, ownerId: p.id, team: p.team, x: Math.round(x), y: Math.round(y), link: ult.linkRange }];
+}
+// 가장 가까운 역에서 출발해, 연결(간격 linkRange 이하)된 역을 가장 많이(같으면 가장 짧게) 도는 경로
+function startStationRide(match, p, ult) {
+  const first = nearestOwnStation(match, p, ult.startRange);
+  if (!first) return false;
+  const rest = match.stations.filter((s) => s.ownerId === p.id && s !== first);
+  let best = [first], bestLen = 0;
+  (function walk(path, len) {
+    if (path.length > best.length || (path.length === best.length && len < bestLen)) { best = path; bestLen = len; }
+    const last = path[path.length - 1];
+    for (const s of rest) {
+      const d = Math.hypot(s.x - last.x, s.y - last.y);
+      if (!path.includes(s) && d <= ult.linkRange) walk([...path, s], len + d);
+    }
+  })([first], 0);
+  p.stationRide = { path: best.map((s) => ({ x: s.x, y: s.y })), i: 0, speed: ult.rideSpeed, damage: ult.rideDamage, hit: [] };
+  return true;
+}
+function updateStationRides(match, dt, now) {
+  for (const pid in match.players) {
+    const p = match.players[pid];
+    const r = p.stationRide;
+    if (!r) continue;
+    if (!p.alive || match.over) { p.stationRide = null; continue; }
+    p.pullLockUntil = now + 150; // 서버가 위치를 제어 (클라이언트가 따라감)
+    p.lastServerControlAt = now;
+    p.knockbackTimeLeft = 0;
+    let left = r.speed * dt;
+    while (left > 0 && r.i < r.path.length && !match.over) {
+      const g = r.path[r.i];
+      const dist = Math.hypot(g.x - p.x, g.y - p.y);
+      const step = Math.min(10, dist, left); // 조금씩 이동하며 충돌 판정
+      if (dist > 0) { p.x += ((g.x - p.x) / dist) * step; p.y += ((g.y - p.y) / dist) * step; }
+      left -= step;
+      if (dist - step < 0.5) r.i += 1;
+      for (const tid in match.players) {
+        const t = match.players[tid];
+        if (tid === pid || !t.alive || t.team === p.team || t.leaping || t.airborneTimeLeft > 0 || r.hit.includes(tid)) continue;
+        if (Math.hypot(t.x - p.x, t.y - p.y) < PLAYER_RADIUS * 2) { r.hit.push(tid); applyDamage(match, t, r.damage, pid, {}); }
+      }
+      for (const o of match.turrets) {
+        const key = `t${o.id}`;
+        if (o.team === p.team || r.hit.includes(key)) continue;
+        if (Math.hypot(o.x - p.x, o.y - p.y) < o.radius + PLAYER_RADIUS) { r.hit.push(key); hurtObject(match, o, r.damage * getDamageMultiplier(p), pid); }
+      }
+      for (const c of match.chickens) {
+        const key = `c${c.id}`;
+        if (c.team === p.team || c.hp <= 0 || r.hit.includes(key)) continue;
+        if (Math.hypot(c.x - p.x, c.y - p.y) < c.radius + PLAYER_RADIUS) { r.hit.push(key); hitChicken(match, c, r.damage * getDamageMultiplier(p), pid); }
+      }
+    }
+    match.turrets = match.turrets.filter((t) => t.hp > 0);
+    if (r.i >= r.path.length) p.stationRide = null;
+  }
 }
 
 // 차차 하이퍼 차지: 모든 궁극기를 한 번에 발사. 로켓류는 조준 방향으로, '문' 불덩이는 제자리(거리 0)에 떨어짐
@@ -15198,6 +15314,7 @@ function updateGrabs(match, dt, now) {
 }
 
 function updateMatch(match, dt, now) {
+  updateStationRides(match, dt, now);
   // 꽈리의 쌈장 변신: 정한 방향으로 직진 (벽은 통과하지만 맵 끝은 넘지 못함). 시간이 다 되면 변신이 풀림
   for (const pid in match.players) {
     const p = match.players[pid];
@@ -17409,6 +17526,11 @@ function runAiBot(match, botId, ai, dt, now) {
     const ur = aiUltRange(ult);
     let use = false;
     let arg;
+    if (ult.type === 'station') { // 역 근처에서 싸우면 순환, 아니면 적 쪽에 설치
+      const mine = (match.stations || []).filter((s) => s.ownerId === p.id).length;
+      if (target && mine >= 2 && nearestOwnStation(match, p, ult.startRange)) { use = true; arg = { ride: true }; }
+      else { use = !!target && dist < 600; arg = { distance: Math.min(dist, ult.distance) }; }
+    } else
     if (ult.type === 'heal') use = myR < 0.55;
     else if (ult.type === 'grab') use = offensiveOK && !!target && dist > 130 && dist < (ult.range || 750) * 0.85; // 중간: 손은 벽을 무시하므로 시야와 상관없이 사거리 안의 적에게 사용
     else if (ult.type === 'phase') use = !!target && (mode === 'flee' || mode === 'desperate' || (dist > 260 && dist < 800)); // 중간: 도망칠 때나 적에게 달려들 때 벽을 뚫고 이동
@@ -17439,6 +17561,8 @@ function runAiBot(match, botId, ai, dt, now) {
   if (g && !(p.gadgetCooldownLeft > 0)) {
     let use = false;
     const escaping = mode === 'flee' || mode === 'desperate';
+    if (g.type === 'stationRecycle') use = p.ultimateCharge < 100 && !!nearestOwnStation(match, p, g.range) && (match.stations || []).filter((s) => s.ownerId === p.id).length >= 3;
+    else
     if (g.type === 'bodySwap') use = !p.isCompanion && myR < 0.55 && !!findCompanion(match, p.id); // 당황: 체력이 깎였을 때 짝꿍과 몸을 바꿔 회복
     else if (g.type === 'heal') use = myR < 0.6;
     else if (g.type === 'allHeal') use = p.ammo >= g.ammoCost && Object.values(match.players).some((q) => q.alive && q.team === p.team && q.hp < q.maxHp * 0.65);
@@ -17981,6 +18105,7 @@ function soccerView(match) {
 }
 function netTopValue(match, now, key) {
   switch (key) {
+    case 'stations': return match.stations && match.stations.length ? match.stations : undefined;
     case 'gameMode': return match.gameMode;
     case 'lockMs': return Math.max(0, match.startsAt - now);
     case 'round': return match.roundsActive ? { n: match.round, max: KNOCKOUT_ROUNDS_MAX, toWin: KNOCKOUT_ROUNDS_TO_WIN, A: match.roundWins.A, B: match.roundWins.B } : undefined;
@@ -17992,7 +18117,7 @@ function netTopValue(match, now, key) {
     default: return undefined;
   }
 }
-const NET_TOP_KEYS = ['gameMode', 'lockMs', 'round', 'bossLives', 'gemHold', 'zone', 'poison', 'soccer'];
+const NET_TOP_KEYS = ['gameMode', 'lockMs', 'round', 'bossLives', 'gemHold', 'zone', 'poison', 'soccer', 'stations'];
 
 // 한 명의 플레이어에게 이번 틱의 변경분을 보낸다.
 function sendDeltaState(match, pid, socket, now, slimCache) {
@@ -18092,6 +18217,7 @@ function gameLoopInner() {
         gemHold: gemHoldView(match, now), // 쨍그랩: 팀별 승리까지 남은 유지 시간(ms)
         zone: zoneView(match), // 자리지기: 점령 팀 + 팀별 게이지
         soccer: soccerView(match),
+        stations: match.stations,
         poison: netTopValue(match, now, 'poison'), // 녹아우 2:2 독구름
       });
     }
