@@ -2602,8 +2602,8 @@ const CHARACTERS = [
   },
   {
     id: 'byuntae', name: '변태', color: '#8a9a2b', maxHp: 5500,
-    basic: { name: '가스 분사', damage: 750, desc: '[컨트롤러] 조준 방향으로 가스를 3번 발사 (발당 750 피해, 사거리 약 405). 재장전 탄창당 3.5초. 이동속도 느림.' },
-    ultimate: { name: '역 설치', desc: '1번 충전에 4번 사용. 조준 발사: 역 설치(최대 4개). 오토에임: 100px 안의 역에서 출발해 연결된 역(간격 350px 이하)을 순환, 부딪힌 적에게 1,000 피해.' },
+    basic: { name: '가스 분사', damage: 750, desc: '[컨트롤러] 조준 방향으로 넓은 가스 구름을 3번 발사, 범위 안의 모든 적을 관통 (발당 750 피해, 사거리 약 405). 재장전 탄창당 3.5초. 이동속도 느림.' },
+    ultimate: { name: '역 설치', desc: '1번 충전에 4번 사용. 조준 발사: 역 설치(최대 4개). 오토에임: 100px 안의 역에서 출발해 연결된 선로(역 간격 350px 이하)를 모두 지나감, 부딪힌 적에게 1,000 피해.' },
     gadget: { name: '폐역 처리', desc: '주변 100px의 내 역 1개를 삭제하고 궁극기 게이지 50% 충전' },
   },
   {
@@ -3953,6 +3953,7 @@ function animateGemSkinPreviews() {
     else if (pid === 'system_comedown') drawComedownPreview(cv);
     else if (pid === 'minmulgogi_devil') drawDevilPreview(cv);
     else if (pid === 'jjapsae_police') drawPolicePreview(cv);
+    else if (pid === 'byuntae_conductor') drawConductorPreview(cv);
     else if (pid === 'mocha_pixel') drawPixelMochaPreview(cv);
     else if (pid === 'haemulpajeon_kimchi') drawKimchiPreview(cv);
     else if (pid === 'haemulpajeon_monkey') drawMonkeyPreview(cv);
@@ -5701,7 +5702,7 @@ const CHARACTER_SUMMARY = {
   jibangi: { basic: "달리면 가속, 몸통 박치기. 공격: 주변 광역 + 이속 증가 (탄창 2개)", ultimate: "5초 받는 피해 -30% + 가속 강화", gadget: "보호막 (15초)", hyper: "이속 +10% · 공격 +25% · 받는 피해 -10% (10초) / 추가 효과 없음" },
   majeongwon: { basic: "양손 2연타, 근접", ultimate: "점프 공격, 맞히면 게이지 +30%", gadget: "짧은 돌진으로 적 띄우기, 게이지 +20% (7초)", hyper: "이속 +15% · 공격 +10% · 받는 피해 -10% (10초) / 점프 속도·궁극 충전·착지 범위 +20%" },
   gomin: { basic: "독구슬: 적 중독, 아군 회복", ultimate: "특효약: 아군 회복 + 적 피해·감속", gadget: "아군 전체 회복 (탄창 1개, 15초)", hyper: "이속 +15% · 공격 +10% · 받는 피해 -10% (10초) / 재장전 1.5초, 구슬·특효약 범위와 회복 증가" },
-  byuntae: { basic: "가스 3연사", ultimate: "역 설치 / 오토에임으로 역 순환 (4회)", gadget: "역 1개 삭제, 궁 게이지 +50%" },
+  byuntae: { basic: "가스 3연사", ultimate: "역 설치 / 오토에임으로 역 순환 (4회)", gadget: "역 1개 삭제, 궁 게이지 +50%", hyper: "이속 +10% · 공격 +30% · 받는 피해 -20% (10초) / 재장전 +50%, 궁 충전 +20%, 지나온 선로에 불" },
   haemulpajeon: { basic: "발차기 + 날아가는 신발", ultimate: "최대 4번 연쇄 돌진 (조건 맞으면 한 번 더)", gadget: "주변 적 0.5초 기절 (18초)", hyper: "이속 +25% · 공격 +20% · 받는 피해 -10% (10초) / 돌진에 1초 기절, 벽 부수기" },
 };
 // 요약 + 접어 둔 전체 설명. 요약이 없는 캐릭터(새 캐릭터)는 원래 설명을 그대로 보여줌
@@ -10823,6 +10824,11 @@ const SKIN_LOOKS = {
     upright: true,
     drawFx(p) { drawMonkeyFx(p); },
     draw(R, p) { drawMonkeyFaceG(ctx, R, Date.now() / 1000, !!(p && p.chainDash)); },
+  },
+  byuntae_conductor: {
+    body: '#1c1b3a', avatarRing: '#ffd766', upright: true,
+    drawFx(p) { drawConductorFxG(ctx, PLAYER_RADIUS, Date.now() / 1000); },
+    draw(R, p) { drawConductorFaceG(ctx, R, Date.now() / 1000); },
   },
   jjapsae_police: {
     // 경찰: 남색 제복 + 경찰 모자(금빛 배지) + 선글라스 + 가슴 배지/넥타이. 몸 주위에서는 빨강·파랑 경광등이 번갈아 번쩍이고, 궁극기 돌진 중에는 drawFx 가 경광등 잔상을 그림
@@ -17491,6 +17497,55 @@ function drawPoliceDash(e) {
   ctx.restore();
 }
 // 💎 스킨 상점 미리보기
+// 변태 스킨 '폭주 기관장': 몸 뒤의 톱니 후광 + 증기
+function drawConductorFxG(g, R, t) {
+  g.save();
+  g.strokeStyle = 'rgba(255,215,102,0.85)'; g.lineWidth = R * 0.14;
+  g.beginPath(); g.arc(0, 0, R * 1.3, 0, Math.PI * 2); g.stroke();
+  for (let i = 0; i < 10; i++) {
+    const a = t * 1.2 + i * Math.PI / 5;
+    g.beginPath(); g.moveTo(Math.cos(a) * R * 1.3, Math.sin(a) * R * 1.3); g.lineTo(Math.cos(a) * R * 1.55, Math.sin(a) * R * 1.55); g.stroke();
+  }
+  for (let i = 0; i < 6; i++) {
+    const k = (t * 0.7 + i / 6) % 1, side = i % 2 ? 1 : -1;
+    g.fillStyle = `rgba(175,130,255,${0.6 * (1 - k)})`;
+    g.beginPath(); g.arc(side * R * (1 + k * 0.6), R * 0.2 - k * R * 1.8, R * (0.18 + k * 0.3), 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}
+// 기관장 모자(금빛 열차 배지) + 빛나는 고글 + 황동 방독면
+function drawConductorFaceG(g, R, t) {
+  const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+  g.save();
+  for (const s of [-1, 1]) {
+    dot(s * R * 0.36, -R * 0.12, R * 0.27, '#d9a520');
+    dot(s * R * 0.36, -R * 0.12, R * 0.18, Math.sin(t * 4) > 0 ? '#8ff4ff' : '#63d8ee');
+    dot(s * R * 0.42, -R * 0.18, R * 0.05, '#fff');
+  }
+  dot(0, R * 0.42, R * 0.36, '#a8741a');
+  dot(0, R * 0.42, R * 0.22, '#3b2a0c');
+  g.strokeStyle = '#ffd766'; g.lineWidth = R * 0.06;
+  for (const x of [-0.11, 0, 0.11]) { g.beginPath(); g.moveTo(x * R, R * 0.27); g.lineTo(x * R, R * 0.57); g.stroke(); }
+  g.fillStyle = '#12112b'; g.fillRect(-R * 0.8, -R * 1.18, R * 1.6, R * 0.6);
+  g.fillStyle = '#ffd766'; g.fillRect(-R * 0.8, -R * 0.72, R * 1.6, R * 0.12);
+  g.fillStyle = '#07071a'; g.fillRect(-R * 0.95, -R * 0.6, R * 1.9, R * 0.14);
+  dot(0, -R * 0.96, R * 0.18, '#ffd766');
+  dot(0, -R * 0.96, R * 0.07, '#12112b');
+  g.restore();
+}
+function drawConductorPreview(canvasEl) {
+  const g = canvasEl.getContext('2d');
+  const W = canvasEl.width, H = canvasEl.height, t = Date.now() / 1000, R = W * 0.2;
+  g.clearRect(0, 0, W, H);
+  g.save();
+  g.translate(W / 2, H * 0.56);
+  drawConductorFxG(g, R, t);
+  g.fillStyle = '#1c1b3a'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+  drawConductorFaceG(g, R, t);
+  g.restore();
+  g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ffd766';
+  g.fillText('🚂 폭주 기관장 🚂', W / 2, H - 12);
+}
 function drawPolicePreview(canvasEl) {
   const g = canvasEl.getContext('2d');
   const W = canvasEl.width, H = canvasEl.height;
@@ -19556,15 +19611,21 @@ function drawBulletShape(b) {
     return;
   }
 
-  if (b.visual === 'gasCloud') { // 변태: 가스 구름
+  if (b.visual === 'gasCloud' || b.visual === 'steamCloud') { // 변태: 가스 구름 (기관장 스킨: 보랏빛 증기)
+    const steam = b.visual === 'steamCloud';
     const t = Date.now() / 120;
     ctx.save();
-    ctx.fillStyle = 'rgba(160,190,50,0.55)';
+    ctx.fillStyle = steam ? 'rgba(150,90,255,0.45)' : 'rgba(160,190,50,0.55)';
     for (let i = 0; i < 4; i++) {
       const a = i * 1.57 + t * 0.3;
       ctx.beginPath();
       ctx.arc(b.x + Math.cos(a) * b.radius * 0.5, b.y + Math.sin(a) * b.radius * 0.5, b.radius * 0.75, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (steam) { // 빛나는 중심 + 회전하는 금빛 불티
+      ctx.fillStyle = 'rgba(140,240,255,0.8)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.radius * 0.35, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd766';
+      for (let i = 0; i < 3; i++) { const a = -t + i * 2.09; ctx.beginPath(); ctx.arc(b.x + Math.cos(a) * b.radius, b.y + Math.sin(a) * b.radius, 3, 0, Math.PI * 2); ctx.fill(); }
     }
     ctx.restore();
     return;
@@ -23736,6 +23797,22 @@ function render() {
   for (const w of WALLS) { if (w.isWater || !inView(w.x, w.y, w.width, w.height)) continue; upright.push({ y: w.y + w.height, fn: () => drawWallBox(w) }); } // 물은 바닥에 따로 그림
   for (const bu of BUSHES) { if (!inView(bu.x, bu.y, bu.width, bu.height)) continue; upright.push({ y: bu.y + bu.height + 1, fn: () => drawBushBox(bu) }); }
   if (matchGameMode === 'showdown') for (const d of drinkList) { if (inView(d.x - 30, d.y - 30, 60, 60)) upright.push({ y: d.y, fn: () => { ctx.save(); uprightAt(d.y); drawDrink(d); ctx.restore(); } }); }
+  const railFires = latestState.railFires || [];
+  if (railFires.length) upright.push({ y: -4e5, fn: () => { // 변태 하이퍼: 불타는 선로
+    const t = Date.now() / 90;
+    ctx.save();
+    for (const f of railFires) {
+      ctx.lineCap = 'round'; ctx.lineWidth = 20; const blue = f.skin === 'byuntae_conductor'; ctx.strokeStyle = blue ? 'rgba(40,120,255,0.5)' : 'rgba(255,90,0,0.45)';
+      ctx.beginPath(); ctx.moveTo(f.x1, f.y1); ctx.lineTo(f.x2, f.y2); ctx.stroke();
+      const n = Math.floor(Math.hypot(f.x2 - f.x1, f.y2 - f.y1) / 18);
+      for (let i = 0; i <= n; i++) {
+        const k = n ? i / n : 0, x = f.x1 + (f.x2 - f.x1) * k, y = f.y1 + (f.y2 - f.y1) * k, h = 16 + Math.sin(t + i * 2.1) * 7;
+        ctx.fillStyle = i % 2 ? (blue ? '#2f7bff' : '#ff7a00') : (blue ? '#8ff4ff' : '#ffd000');
+        ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.quadraticCurveTo(x - 4, y - h * 0.6, x, y - h); ctx.quadraticCurveTo(x + 4, y - h * 0.6, x + 8, y); ctx.fill();
+      }
+    }
+    ctx.restore();
+  } });
   const stations = latestState.stations || [];
   if (stations.length) {
     upright.push({ y: -5e5, fn: () => { // 이동 가능한 역끼리 선로 표시
@@ -23752,6 +23829,11 @@ function render() {
       ctx.fillRect(s.x - 17, s.y - 42, 34, 20);
       ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('역', s.x, s.y - 32);
+      if (s.skin === 'byuntae_conductor') { // 황금 정거장: 지붕 + 금테 + 빛나는 신호등 (간판 색은 아군/적 구분 유지)
+        ctx.strokeStyle = '#ffd766'; ctx.lineWidth = 3; ctx.strokeRect(s.x - 17, s.y - 42, 34, 20);
+        ctx.fillStyle = '#d9a520'; ctx.beginPath(); ctx.moveTo(s.x - 23, s.y - 42); ctx.lineTo(s.x, s.y - 56); ctx.lineTo(s.x + 23, s.y - 42); ctx.fill();
+        ctx.fillStyle = Math.floor(Date.now() / 400) % 2 ? '#8ff4ff' : '#c59bff'; ctx.beginPath(); ctx.arc(s.x, s.y - 59, 4, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.restore();
     } });
   }
