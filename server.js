@@ -615,7 +615,7 @@ const CHARACTERS = {
   byuntae: {
     id: 'byuntae', name: '변태', moveSpeedTier: 'slow', maxHp: 5500, ultimateChargePerHit: 14.3,
     startUltimateFull: true,
-    basic: { name: '가스 분사', type: 'burstShot', bulletCount: 3, interval: 0.16, damage: 750, speed: 450, lineWidth: 84, lifetime: 0.9, visual: 'gasCloud', ammoRegenSeconds: 3.5, noOverlap: true, showAmmoGauge: true },
+    basic: { name: '가스 분사', type: 'burstShot', bulletCount: 3, interval: 0.16, damage: 750, speed: 450, lineWidth: 84, lifetime: 0.63, visual: 'gasCloud', ammoRegenSeconds: 3.5, noOverlap: true, showAmmoGauge: true },
     ultimate: { name: '역 설치', type: 'station', uses: 4, maxStations: 4, distance: 400, minDistance: 0, radius: 24, linkRange: 350, startRange: 100, rideSpeed: 700, rideDamage: 1000, railFireDamage: 500 },
     hyper: { name: '하이퍼 차지', duration: 10, chargeMultiplier: 0.225, speedMultiplier: 1.1, damageMultiplier: 1.3, damageTakenMultiplier: 0.8,
       reloadSeconds: 3.5 / 1.5, ultimateChargeMultiplier: 1.2, // 재장전 속도 +50%, 궁극기 충전 +20%
@@ -10724,15 +10724,20 @@ function fireGasLine(match, p, spec, baseAngle) {
   const width = spec.lineWidth * (p.buffyBasicRadiusMult || 1); // 버피(기본공격): 범위(폭) 10% 증가
   const triple = p.buffyHyperBasicPellets > 1 && hyperActiveOf(p); // 버피(하이퍼차지): 3갈래
   const angles = triple ? [-1, 0, 1].map((k) => baseAngle + k * 25 * Math.PI / 180) : [baseAngle];
+  // 벽에 막히는 길이: 옆으로 off 만큼 떨어진 줄기가 벽 없이 나아갈 수 있는 거리 (화면 표시와 피해 판정에 같이 사용)
+  const clearLength = (a, off, max) => {
+    const ox = p.x - Math.sin(a) * off, oy = p.y + Math.cos(a) * off;
+    for (let s = 0; s <= max; s += 6) if (collidesWithSolidWalls(match.walls, ox + Math.cos(a) * s, oy + Math.sin(a) * s, 3)) return s;
+    return max;
+  };
   const inLine = (o, radius) => {
     const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
-    const hit = angles.some((a) => {
-      const along = dx * Math.cos(a) + dy * Math.sin(a), side = Math.abs(dy * Math.cos(a) - dx * Math.sin(a));
-      return along >= 0 && along <= range + radius && side <= width / 2 + radius; // 대상의 몸이 걸치기만 해도 맞음
+    return angles.some((a) => {
+      const along = dx * Math.cos(a) + dy * Math.sin(a), side = dy * Math.cos(a) - dx * Math.sin(a);
+      if (along < 0 || along > range + radius || Math.abs(side) > width / 2 + radius) return false; // 대상의 몸이 걸치기만 해도 맞음
+      const off = Math.max(-width / 2, Math.min(width / 2, side)), need = Math.max(0, along - radius);
+      return d <= radius || clearLength(a, off, need) >= need; // 벽 뒤는 안 맞음
     });
-    if (!hit) return false;
-    for (let s = 10; s < d - radius; s += 10) if (collidesWithSolidWalls(match.walls, p.x + (dx / d) * s, p.y + (dy / d) * s, 3)) return false;
-    return true;
   };
   for (const tid in match.players) {
     const t = match.players[tid];
@@ -10748,7 +10753,7 @@ function fireGasLine(match, p, spec, baseAngle) {
   }
   for (const a of angles) {
     effectIdCounter += 1;
-    match.effects.push({ id: effectIdCounter, type: 'gasLine', visual: skinVisual(p, spec.visual), x: p.x, y: p.y, angle: a, width, range, life: 0.55, maxLife: 0.55 });
+    match.effects.push({ id: effectIdCounter, type: 'gasLine', visual: skinVisual(p, spec.visual), x: p.x, y: p.y, angle: a, width, lanes: Array.from({ length: 9 }, (_, i) => clearLength(a, (i / 8 - 0.5) * width, range)), range, life: 0.55, maxLife: 0.55 });
   }
 }
 
