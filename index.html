@@ -2602,8 +2602,8 @@ const CHARACTERS = [
   },
   {
     id: 'byuntae', name: '변태', color: '#8a9a2b', maxHp: 5500,
-    basic: { name: '가스 분사', damage: 750, desc: '[컨트롤러] 조준 방향 부채꼴 범위에 가스를 3번 분사, 범위 안의 모든 적에게 즉시 피해 (1번당 750 피해, 사거리 약 405). 재장전 탄창당 3.5초. 이동속도 느림.' },
-    ultimate: { name: '역 설치', desc: '1번 충전에 4번 사용. 조준 발사: 역 설치(최대 4개). 오토에임: 100px 안의 역에서 출발해 연결된 선로(역 간격 350px 이하)를 모두 지나감, 부딪힌 적에게 1,000 피해.' },
+    basic: { name: '가스 분사', damage: 750, desc: '[컨트롤러] 조준 방향 직선 범위에 가스를 3번 분사, 범위 안의 모든 적에게 즉시 피해 (1번당 750 피해, 사거리 약 405). 재장전 탄창당 3.5초. 이동속도 느림.' },
+    ultimate: { name: '역 설치', desc: '1번 충전에 4번 사용. 조준 발사: 역을 던져 설치(최대 4개). 오토에임: 100px 안의 역에서 출발해 연결된 선로(역 간격 350px 이하)를 모두 지나감, 부딪힌 적에게 1,000 피해.' },
     gadget: { name: '폐역 처리', desc: '주변 100px의 내 역 1개를 삭제하고 궁극기 게이지 50% 충전' },
   },
   {
@@ -5702,7 +5702,7 @@ const CHARACTER_SUMMARY = {
   jibangi: { basic: "달리면 가속, 몸통 박치기. 공격: 주변 광역 + 이속 증가 (탄창 2개)", ultimate: "5초 받는 피해 -30% + 가속 강화", gadget: "보호막 (15초)", hyper: "이속 +10% · 공격 +25% · 받는 피해 -10% (10초) / 추가 효과 없음" },
   majeongwon: { basic: "양손 2연타, 근접", ultimate: "점프 공격, 맞히면 게이지 +30%", gadget: "짧은 돌진으로 적 띄우기, 게이지 +20% (7초)", hyper: "이속 +15% · 공격 +10% · 받는 피해 -10% (10초) / 점프 속도·궁극 충전·착지 범위 +20%" },
   gomin: { basic: "독구슬: 적 중독, 아군 회복", ultimate: "특효약: 아군 회복 + 적 피해·감속", gadget: "아군 전체 회복 (탄창 1개, 15초)", hyper: "이속 +15% · 공격 +10% · 받는 피해 -10% (10초) / 재장전 1.5초, 구슬·특효약 범위와 회복 증가" },
-  byuntae: { basic: "부채꼴 가스 3연속 분사", ultimate: "역 설치 / 오토에임으로 역 순환 (4회)", gadget: "역 1개 삭제, 궁 게이지 +50%", hyper: "이속 +10% · 공격 +30% · 받는 피해 -20% (10초) / 재장전 +50%, 궁 충전 +20%, 지나온 선로에 불" },
+  byuntae: { basic: "직선 가스 3연속 분사", ultimate: "역 설치 / 오토에임으로 역 순환 (4회)", gadget: "역 1개 삭제, 궁 게이지 +50%", hyper: "이속 +10% · 공격 +30% · 받는 피해 -20% (10초) / 재장전 +50%, 궁 충전 +20%, 지나온 선로에 불" },
   haemulpajeon: { basic: "발차기 + 날아가는 신발", ultimate: "최대 4번 연쇄 돌진 (조건 맞으면 한 번 더)", gadget: "주변 적 0.5초 기절 (18초)", hyper: "이속 +25% · 공격 +20% · 받는 피해 -10% (10초) / 돌진에 1초 기절, 벽 부수기" },
 };
 // 요약 + 접어 둔 전체 설명. 요약이 없는 캐릭터(새 캐릭터)는 원래 설명을 그대로 보여줌
@@ -20940,23 +20940,41 @@ function drawWaterPool(pool) {
   ctx.restore();
 }
 
-function drawEffect(e) {
-  if (e.type === 'gasCone') { // 변태: 부채꼴 가스 분사 (기관장 스킨: 보랏빛 증기)
-    const prog = 1 - Math.max(0, Math.min(1, e.life / e.maxLife));
-    const r = e.range * (0.45 + 0.55 * Math.min(1, prog * 2.5)), alpha = 1 - prog * 0.8;
-    const steam = e.visual === 'steamCloud';
-    ctx.save();
-    ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.arc(e.x, e.y, r, e.angle - e.spread / 2, e.angle + e.spread / 2); ctx.closePath();
-    ctx.fillStyle = steam ? `rgba(150,90,255,${0.35 * alpha})` : `rgba(160,190,50,${0.4 * alpha})`;
-    ctx.fill();
-    for (let i = 0; i < 14; i++) { // 뭉게뭉게 퍼지는 구름
-      const d = r * (0.25 + ((i * 0.37) % 0.7)), a = e.angle + (((i * 0.61) % 1) - 0.5) * e.spread * 0.8;
-      ctx.fillStyle = steam ? (i % 4 ? `rgba(175,130,255,${0.55 * alpha})` : `rgba(140,240,255,${0.7 * alpha})`) : `rgba(180,205,70,${0.55 * alpha})`;
-      ctx.beginPath(); ctx.arc(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 8 + d * 0.07, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
-    return;
+// 증기기관차가 뿜는 증기: 분출구의 센 물줄기 → 앞으로 밀려가며 부풀고 흩어지는 뭉게구름 + 석탄 불티
+function drawSteamBlast(g, e) {
+  const prog = 1 - Math.max(0, Math.min(1, e.life / e.maxLife));
+  const reach = Math.min(1, prog * 2.2), fade = prog < 0.5 ? 1 : (1 - prog) * 2, w = e.width;
+  const skin = e.visual === 'steamCloud';
+  const rnd = (i, k) => { const v = Math.sin((e.id || 1) * 12.9898 + i * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+  const circle = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+  g.save();
+  g.translate(e.x, e.y); g.rotate(e.angle);
+  // 판정 범위가 보이도록 옅은 증기 줄기
+  g.fillStyle = skin ? `rgba(160,120,255,${0.2 * fade})` : `rgba(220,225,230,${0.2 * fade})`;
+  g.fillRect(0, -w / 2, e.range * reach, w);
+  const N = 18;
+  for (let i = 0; i < N; i++) {
+    const t = (i + 0.5) / N;
+    if (t > reach) break;
+    const r = w * (0.18 + 0.2 * t + 0.1 * rnd(i, 1)) * (0.85 + prog * 0.35);
+    const x = e.range * t + prog * 14 * rnd(i, 2);
+    const y = (rnd(i, 3) - 0.5) * Math.max(0, w - r * 2) + Math.sin(prog * 9 + i) * 3;
+    circle(x, y + r * 0.22, r, skin ? `rgba(95,70,160,${0.6 * fade})` : `rgba(120,125,135,${0.6 * fade})`); // 그림자
+    circle(x, y, r * 0.92, skin ? `rgba(180,150,245,${0.75 * fade})` : `rgba(205,210,216,${0.8 * fade})`);
+    circle(x - r * 0.25, y - r * 0.28, r * 0.5, skin ? `rgba(230,215,255,${0.85 * fade})` : `rgba(255,255,255,${0.9 * fade})`); // 하이라이트
   }
+  // 분출구: 날카롭게 뿜는 흰 증기 줄기
+  g.strokeStyle = `rgba(255,255,255,${0.85 * fade})`; g.lineCap = 'round'; g.lineWidth = 4;
+  for (const k of [-1, 0, 1]) {
+    g.beginPath(); g.moveTo(14, k * 5); g.lineTo(14 + e.range * 0.28 * reach, k * w * 0.28); g.stroke();
+  }
+  for (let i = 0; i < 10; i++) { // 불티
+    circle(e.range * reach * rnd(i, 4), (rnd(i, 5) - 0.5) * w, 1.5 + rnd(i, 6) * 2, skin ? `rgba(140,240,255,${fade})` : `rgba(255,150,40,${fade})`);
+  }
+  g.restore();
+}
+function drawEffect(e) {
+  if (e.type === 'gasLine') { drawSteamBlast(ctx, e); return; } // 변태: 증기기관차 증기 분사
   if (e.type === 'tearBurst') { drawTearBurstEffect(e); return; }
   if (e.type === 'wallSlam') { drawWallSlamEffect(e); return; }
   if (e.type === 'stoneBurst') {
@@ -23834,11 +23852,27 @@ function render() {
     upright.push({ y: -5e5, fn: () => { // 이동 가능한 역끼리 선로 표시
       ctx.save(); ctx.setLineDash([8, 6]); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(190,210,80,0.6)';
       stations.forEach((a, i) => stations.slice(i + 1).forEach((c) => {
-        if (a.ownerId === c.ownerId && Math.hypot(a.x - c.x, a.y - c.y) <= a.link) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke(); }
+        if (a.ownerId === c.ownerId && !(a.landAt > sNow()) && !(c.landAt > sNow()) && Math.hypot(a.x - c.x, a.y - c.y) <= a.link) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke(); }
       }));
       ctx.restore();
     } });
     for (const s of stations) upright.push({ y: s.y - 20, fn: () => {
+      // 던진 역: 착지 전까지 포물선을 그리며 회전하며 날아감
+      const k = s.flyMs ? Math.max(0, Math.min(1, 1 - (s.landAt - sNow()) / s.flyMs)) : 1;
+      if (k < 1) {
+        const x = s.fx + (s.x - s.fx) * k, y = s.fy + (s.y - s.fy) * k, h = Math.sin(Math.PI * k) * (60 + Math.hypot(s.x - s.fx, s.y - s.fy) * 0.25);
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y, 16, 7, 0, 0, Math.PI * 2); ctx.fill(); // 그림자
+        ctx.setLineDash([6, 6]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(s.x, s.y, 20, 0, Math.PI * 2); ctx.stroke(); // 착지 지점
+        uprightAt(y);
+        ctx.translate(x, y - 30 - h); ctx.rotate(k * Math.PI * 4);
+        ctx.fillStyle = s.ownerId === myId || (myTeam && s.team === myTeam) ? '#3b82f6' : '#ef4444';
+        ctx.fillRect(-2, -2, 4, 22); ctx.fillRect(-17, -20, 34, 20);
+        if (s.skin === 'byuntae_conductor') { ctx.strokeStyle = '#ffd766'; ctx.setLineDash([]); ctx.lineWidth = 3; ctx.strokeRect(-17, -20, 34, 20); }
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('역', 0, -10);
+        ctx.restore();
+        return;
+      }
       ctx.save(); uprightAt(s.y);
       ctx.fillStyle = s.ownerId === myId || (myTeam && s.team === myTeam) ? '#3b82f6' : '#ef4444';
       ctx.fillRect(s.x - 2, s.y - 24, 4, 24);
@@ -23910,6 +23944,7 @@ function render() {
   const meForAim = latestState.players[myId];
   drawLightningUltRange(meForAim); // 지기: 궁극기(벼락지기)가 준비되면 번개가 떨어지는 범위를 표시
   if (drawSoccerAim(meForAim)) { /* 공을 가진 동안에는 공의 경로만 표시 */ }
+  else if (isLeapUltimateArmed(meForAim) && meForAim.ultimate.type === 'station') drawStationAim(meForAim, meForAim.ultimate);
   else if (isLeapUltimateArmed(meForAim)) drawLeapIndicator(meForAim, meForAim.ultimate);
   else if (isLeapGadgetArmed(meForAim)) drawLeapIndicator(meForAim, meForAim.gadget);
   else if (isLobAiming(meForAim)) drawLobIndicator(meForAim);
@@ -24045,6 +24080,33 @@ function drawTeleportIndicator(me) {
   ctx.restore();
 }
 
+// 변태: 역을 놓을 때 기존 역과 연결되는 거리(간격 350 이하)를 미리 보여줌
+function drawStationAim(me, u) {
+  const angle = touchAimActive ? touchAimAngle : Math.atan2(mouseWorldY() - me.y, (mouseX / cameraScale + camera.x) - me.x);
+  const dist = getAimDistanceFor(me, u);
+  const lx = Math.max(PLAYER_RADIUS, Math.min(ARENA_WIDTH - PLAYER_RADIUS, me.x + Math.cos(angle) * dist));
+  const ly = Math.max(PLAYER_RADIUS, Math.min(ARENA_HEIGHT - PLAYER_RADIUS, me.y + Math.sin(angle) * dist));
+  let mine = (latestState.stations || []).filter((s) => s.ownerId === myId);
+  if (mine.length >= u.maxStations) mine = mine.slice(1); // 가장 오래된 역은 새 역을 놓으면 사라짐
+  const link = u.linkRange;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 14px sans-serif';
+  const label = (text, x, y, color) => { ctx.lineWidth = 4; ctx.setLineDash([]); ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y); };
+  let linked = 0;
+  for (const s of mine) {
+    const d = Math.hypot(s.x - lx, s.y - ly), ok = d <= link, color = ok ? '#4ade80' : '#f87171';
+    if (ok) linked++;
+    ctx.setLineDash([4, 8]); ctx.lineWidth = 2; ctx.strokeStyle = ok ? 'rgba(74,222,128,0.4)' : 'rgba(248,113,113,0.35)';
+    ctx.beginPath(); ctx.arc(s.x, s.y, link, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash(ok ? [] : [8, 8]); ctx.lineWidth = 3; ctx.strokeStyle = color;
+    ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(lx, ly); ctx.stroke();
+    label(`${Math.round(d)} / ${link}`, (s.x + lx) / 2, (s.y + ly) / 2, color);
+  }
+  ctx.setLineDash([]); ctx.lineWidth = 3; ctx.strokeStyle = !mine.length || linked ? '#4ade80' : '#f87171';
+  ctx.beginPath(); ctx.arc(lx, ly, u.radius, 0, Math.PI * 2); ctx.stroke();
+  if (mine.length) label(linked ? `연결 가능 ${linked}곳` : '연결 안 됨', lx, ly - u.radius - 14, linked ? '#4ade80' : '#f87171');
+  ctx.restore();
+}
 function drawLeapIndicator(me, spec) {
   const u = spec || me.ultimate;
   const angle = touchAimActive
@@ -24380,14 +24442,15 @@ function drawAimRangeIndicator() {
   // 조준 범위(면): 지금 조준 중인 공격(가젯 > 궁극기 > 기본공격)의 모양대로 표시
   const isUltAim = !gadgetArmed && ultimateArmed && me.ultimate && me.ultimate.type !== 'lightning';
   let spec = gadgetArmed && me.gadget && (me.gadget.speed || me.gadget.type === 'leap') ? me.gadget : isUltAim ? me.ultimate : me.basic;
-  if (spec && spec === me.basic && spec.cone) { // 변태: 부채꼴 분사 범위 표시
-    const half = spec.cone * (me.buffyBasicRadiusMult || 1) * Math.PI / 360;
-    const dirs = me.buffyHyperBasicPellets > 1 && me.hyperLeft > 0 ? [-50, 0, 50] : [0];
+  if (spec && spec === me.basic && spec.lineWidth) { // 변태: 직선 분사 범위 표시
+    const w = spec.lineWidth * (me.buffyBasicRadiusMult || 1);
+    const dirs = me.buffyHyperBasicPellets > 1 && me.hyperLeft > 0 ? [-25, 0, 25] : [0];
     ctx.save();
     ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.strokeStyle = color; ctx.lineWidth = 2;
     for (const k of dirs) {
-      const a = aimAng + k * Math.PI / 180;
-      ctx.beginPath(); ctx.moveTo(me.x, me.y); ctx.arc(me.x, me.y, range, a - half, a + half); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.translate(me.x, me.y); ctx.rotate(aimAng + k * Math.PI / 180);
+      ctx.fillRect(0, -w / 2, range, w); ctx.strokeRect(0, -w / 2, range, w);
+      ctx.restore();
     }
     ctx.restore();
     return;
