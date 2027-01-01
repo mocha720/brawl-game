@@ -615,9 +615,9 @@ const CHARACTERS = {
   byuntae: {
     id: 'byuntae', name: '변태', moveSpeedTier: 'slow', maxHp: 5500, ultimateChargePerHit: 14.3,
     startUltimateFull: true,
-    basic: { name: '가스 분사', type: 'burstShot', bulletCount: 3, interval: 0.16, damage: 750, speed: 450, cone: 45, lifetime: 0.9, visual: 'gasCloud', ammoRegenSeconds: 3.5, noOverlap: true, showAmmoGauge: true },
+    basic: { name: '가스 분사', type: 'burstShot', bulletCount: 3, interval: 0.16, damage: 750, speed: 450, lineWidth: 84, lifetime: 0.9, visual: 'gasCloud', ammoRegenSeconds: 3.5, noOverlap: true, showAmmoGauge: true },
     ultimate: { name: '역 설치', type: 'station', uses: 4, maxStations: 4, distance: 400, minDistance: 0, radius: 24, linkRange: 350, startRange: 100, rideSpeed: 700, rideDamage: 1000, railFireDamage: 500 },
-    hyper: { name: '하이퍼 차지', duration: 10, chargeMultiplier: 0.45, speedMultiplier: 1.1, damageMultiplier: 1.3, damageTakenMultiplier: 0.8,
+    hyper: { name: '하이퍼 차지', duration: 10, chargeMultiplier: 0.225, speedMultiplier: 1.1, damageMultiplier: 1.3, damageTakenMultiplier: 0.8,
       reloadSeconds: 3.5 / 1.5, ultimateChargeMultiplier: 1.2, // 재장전 속도 +50%, 궁극기 충전 +20%
       railFireSeconds: 4, railFireInterval: 0.2 },
     gadget: { name: '폐역 처리', type: 'stationRecycle', range: 100, chargeAmount: 50 },
@@ -3012,6 +3012,9 @@ function ownedGearsOf(u) {
 // 구매한 것 중 하나를 골라 캐릭터에 장착한다 (한 캐릭터에 동시에 1개만 장착). effect 값은 gearBonusOf 에서 기어/버피와 같은 방식으로 합산된다.
 //  maxAmmoBonus: 탄창 수 증가 / moveSpeedMult: 이동속도 배율(곱셈)
 const STAR_POWER_CATALOG = [
+  // 변태
+  { id: 'byuntae_star1', charId: 'byuntae', slot: 1, name: '탄창 털이', desc: '궁극기 역 이동 돌진에 맞은 적은 탄창 1개를 잃음', effect: { ultAmmoLoss: 1 } },
+  { id: 'byuntae_star2', charId: 'byuntae', slot: 2, name: '급행열차', desc: '역 이동 속도 25% 증가 + 돌진 충돌 피해 25% 증가', effect: { rideSpeedMult: 1.25, rideDamageMult: 1.25 } },
   // 해물파전
   //  ultGuardMult/ultGuardSec: 궁극기를 쓰면 ultGuardSec초 동안 받는 피해 배율 / ultHitChargePct: 궁극기로 적을 맞히면 즉시 충전되는 궁극기 게이지(%) (궁극기 1번에 적 1명당 1번)
   { id: 'haemulpajeon_star1', charId: 'haemulpajeon', slot: 1, name: '바삭한 방어', desc: '궁극기를 사용하면 1.5초 동안 받는 피해가 35% 감소', effect: { ultGuardMult: 0.65, ultGuardSec: 1.5 } },
@@ -3196,7 +3199,7 @@ const BUFFY_CATALOG = [
   { id: 'su_gadget', charId: 'su', kind: 'gadget', desc: '가젯(관통탄)이 벽을 통과하는 대신 벽을 부수면서 지나감 (부서진 벽은 경기가 끝날 때까지 사라짐)', effect: { gadgetBreakWalls: true } },
   { id: 'su_hyper', charId: 'su', kind: 'hyper', desc: '하이퍼 차지 발동 중 이동속도가 추가로 10% 증가', effect: { hyperSpeedMult: 1.1 } },
   // 변태
-  { id: 'byuntae_basic', charId: 'byuntae', kind: 'basic', desc: '기본공격(가스) 부채꼴 범위 10% 증가', effect: { basicRadiusMult: 1.1 } },
+  { id: 'byuntae_basic', charId: 'byuntae', kind: 'basic', desc: '기본공격(가스) 직선 범위(폭) 10% 증가', effect: { basicRadiusMult: 1.1 } },
   { id: 'byuntae_gadget', charId: 'byuntae', kind: 'gadget', desc: '가젯을 사용하면 즉시 3초 동안 받는 피해가 20% 감소하는 임시 보호막을 얻음', effect: { gadgetShieldTakenMult: 0.8, gadgetShieldSec: 3 } },
   { id: 'byuntae_hyper', charId: 'byuntae', kind: 'hyper', desc: '하이퍼 차지 지속시간 2초 증가 + 발동 중 기본공격 3갈래 발사, 궁극기 충돌 피해 2배', effect: { hyperDurationBonusSec: 2, hyperBasicPellets: 3, hyperRideDamageMult: 2 } },
 ].map((b) => ({ ...b, name: BUFFY_KIND_NAMES[b.kind] }));
@@ -3328,6 +3331,8 @@ function gearBonusOf(u, charId) {
     if (se.edgeDamageMult) { total.starEdgeDamageMult = se.edgeDamageMult; total.starEdgeRatio = se.edgeRangeRatio || 0.8; } // 수 '원거리 사수': 사거리 끝에서 맞으면 추가 피해
     if (se.ultSpeedMult) { total.starUltSpeedMult = se.ultSpeedMult; total.starUltSpeedSec = se.ultSpeedSec || 4; } // 마정원 '착지 질주': 궁극기 착지 후 잠깐 이동속도 증가
     if (se.ultAmmoLoss) total.starUltAmmoLoss = (total.starUltAmmoLoss || 0) + se.ultAmmoLoss; // 마정원 '탄약 파괴': 궁극기에 맞은 적이 탄창을 잃음
+    if (se.rideSpeedMult) total.starRideSpeedMult = se.rideSpeedMult; // 변태 '급행열차'
+    if (se.rideDamageMult) total.starRideDamageMult = se.rideDamageMult;
     if (se.ultBreakWalls) total.starUltBreakWalls = true; // 보배: 궁극기 폭발이 벽을 파괴
     if (se.hyperTripleShot) { total.starHyperShots = se.hyperTripleShot; total.starHyperShotSpread = se.hyperTripleSpreadDegrees; total.starHyperShotSpeed = se.hyperTripleSpeedMult; } // 보배: 하이퍼 중 기본공격 여러 발
     if (se.viewMult) total.starViewMult = (total.starViewMult || 1) * se.viewMult; // 구지 '매의 눈': 시야 배율 (클라이언트가 카메라 배율을 줄여서 더 넓게 보여줌)
@@ -9806,6 +9811,8 @@ function buildPlayer(socketId, name, characterId, team, spawn, level, skinId, hy
     starLowHpSpreadDegrees: (gear && gear.starLowHpSpreadDegrees) || 0,             // 스타파워(슈 '위기의 조준'): 체력이 낮을 때 기본공격 탄퍼짐 각도 (0 = 효과 없음)
     starUltBreakWalls: !!(gear && gear.starUltBreakWalls),
     starHyperShots: (gear && gear.starHyperShots) || 0,
+    starRideSpeedMult: (gear && gear.starRideSpeedMult) || 1,
+    starRideDamageMult: (gear && gear.starRideDamageMult) || 1,
     starHyperShotSpread: (gear && gear.starHyperShotSpread) || 0,
     starHyperShotSpeed: (gear && gear.starHyperShotSpeed) || 1,
     starSpreadLowHpRatio: (gear && gear.starSpreadLowHpRatio) || 0,                 // ...이 비율 이하로 체력이 떨어지면 적용
@@ -10711,35 +10718,37 @@ function startNextRound(matchId) { // 모두(죽은 사람 포함) 시작 위치
   io.to(m.id).emit('roundStart', { round: m.round, roundWins: { ...m.roundWins }, startsInMs: Math.max(0, m.startsAt - Date.now()) });
 }
 
-// 변태의 가스: 부채꼴 안의 모든 적에게 즉시 피해 (벽 뒤는 안 맞음). 한 번의 분사에 같은 대상은 한 번만 맞음
-function fireGasCone(match, p, spec, baseAngle) {
+// 변태의 가스: 직선 범위 안의 모든 적에게 즉시 피해 (벽 뒤는 안 맞음). 한 번의 분사에 같은 대상은 한 번만 맞음
+function fireGasLine(match, p, spec, baseAngle) {
   const range = spec.speed * spec.lifetime;
-  const spread = spec.cone * (p.buffyBasicRadiusMult || 1) * Math.PI / 180; // 버피(기본공격): 범위(폭) 10% 증가
+  const width = spec.lineWidth * (p.buffyBasicRadiusMult || 1); // 버피(기본공격): 범위(폭) 10% 증가
   const triple = p.buffyHyperBasicPellets > 1 && hyperActiveOf(p); // 버피(하이퍼차지): 3갈래
-  const angles = triple ? [-1, 0, 1].map((k) => baseAngle + k * 50 * Math.PI / 180) : [baseAngle];
-  const inCone = (o, radius) => {
+  const angles = triple ? [-1, 0, 1].map((k) => baseAngle + k * 25 * Math.PI / 180) : [baseAngle];
+  const inLine = (o, radius) => {
     const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
-    if (d > range + radius) return false;
-    const margin = d > radius ? Math.asin(radius / d) : Math.PI; // 대상의 몸이 걸치기만 해도 맞음
-    if (!angles.some((a) => Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - a), Math.cos(Math.atan2(dy, dx) - a))) <= spread / 2 + margin)) return false;
+    const hit = angles.some((a) => {
+      const along = dx * Math.cos(a) + dy * Math.sin(a), side = Math.abs(dy * Math.cos(a) - dx * Math.sin(a));
+      return along >= 0 && along <= range + radius && side <= width / 2 + radius; // 대상의 몸이 걸치기만 해도 맞음
+    });
+    if (!hit) return false;
     for (let s = 10; s < d - radius; s += 10) if (collidesWithSolidWalls(match.walls, p.x + (dx / d) * s, p.y + (dy / d) * s, 3)) return false;
     return true;
   };
   for (const tid in match.players) {
     const t = match.players[tid];
     if (tid === p.id || !t.alive || t.team === p.team || t.leaping || t.airborneTimeLeft > 0) continue;
-    if (inCone(t, PLAYER_RADIUS)) applyDamage(match, t, spec.damage, p.id, { chargeShooter: true });
+    if (inLine(t, PLAYER_RADIUS)) applyDamage(match, t, spec.damage, p.id, { chargeShooter: true });
   }
   for (const o of match.turrets) {
-    if (o.team !== p.team && inCone(o, o.radius)) { hurtObject(match, o, spec.damage * getDamageMultiplier(p), p.id); chargeGauges(p); }
+    if (o.team !== p.team && inLine(o, o.radius)) { hurtObject(match, o, spec.damage * getDamageMultiplier(p), p.id); chargeGauges(p); }
   }
   match.turrets = match.turrets.filter((t) => t.hp > 0);
   for (const c of match.chickens) {
-    if (c.team !== p.team && c.hp > 0 && inCone(c, c.radius)) hitChicken(match, c, spec.damage * getDamageMultiplier(p), p.id, { charge: true });
+    if (c.team !== p.team && c.hp > 0 && inLine(c, c.radius)) hitChicken(match, c, spec.damage * getDamageMultiplier(p), p.id, { charge: true });
   }
   for (const a of angles) {
     effectIdCounter += 1;
-    match.effects.push({ id: effectIdCounter, type: 'gasCone', visual: skinVisual(p, spec.visual), x: p.x, y: p.y, angle: a, spread, range, life: 0.35, maxLife: 0.35 });
+    match.effects.push({ id: effectIdCounter, type: 'gasLine', visual: skinVisual(p, spec.visual), x: p.x, y: p.y, angle: a, width, range, life: 0.55, maxLife: 0.55 });
   }
 }
 
@@ -11221,7 +11230,7 @@ function spawnStoneShards(match, b, out) {
 
 function spawnProjectiles(match, p, spec, isUltimate, baseAngle = p.angle, handSide = 0) { // handSide: -1 왼손 / 1 오른손 / 0 가운데
   if (isMasked(p)) return; // 마스크에 갇힌 동안에는 예약돼 있던 연사도 나가지 않음
-  if (spec.cone && !isUltimate) { fireGasCone(match, p, spec, baseAngle); return; } // 변태: 즉시 터지는 부채꼴 광역 공격
+  if (spec.lineWidth && !isUltimate) { fireGasLine(match, p, spec, baseAngle); return; } // 변태: 즉시 터지는 직선 광역 공격
   if (spec.spray && spec.spray.puffs) { // 스프레이: 가까운 곳은 작게, 먼 곳은 크게 퍼지는 구름들이 이어져 부채꼴 안개가 됨 (타격 기록은 모두 공유)
     const sharedHits = {};
     const k = (!isUltimate && hyperActiveOf(p) && p.hyper.sprayAreaMultiplier) || 1; // 하이퍼(어준 마스크): 구름이 더 멀리, 더 크게
@@ -14738,7 +14747,7 @@ function nearestOwnStation(match, p, range) {
   let best = null, bestD = range;
   for (const s of match.stations || []) {
     const d = Math.hypot(s.x - p.x, s.y - p.y);
-    if (s.ownerId === p.id && d <= bestD) { best = s; bestD = d; }
+    if (s.ownerId === p.id && !(s.landAt > Date.now()) && d <= bestD) { best = s; bestD = d; }
   }
   return best;
 }
@@ -14754,13 +14763,13 @@ function placeStation(match, p, ult, distance) {
   const mine = all.filter((s) => s.ownerId === p.id);
   const drop = mine.length >= ult.maxStations ? mine[0] : null; // 5번째는 가장 오래된 역을 대체
   stationIdCounter += 1;
-  match.stations = [...all.filter((s) => s !== drop), { id: stationIdCounter, ownerId: p.id, team: p.team, skin: p.skin, x: Math.round(x), y: Math.round(y), link: ult.linkRange }];
+  match.stations = [...all.filter((s) => s !== drop), { id: stationIdCounter, ownerId: p.id, team: p.team, skin: p.skin, fx: Math.round(p.x), fy: Math.round(p.y), flyMs: Math.round(250 + Math.hypot(x - p.x, y - p.y)), landAt: Date.now() + Math.round(250 + Math.hypot(x - p.x, y - p.y)), x: Math.round(x), y: Math.round(y), link: ult.linkRange }];
 }
 // 가장 가까운 역에서 출발해, 연결된(간격 linkRange 이하) 모든 선로를 지나는 가장 짧은 경로
 function startStationRide(match, p, ult) {
   const first = nearestOwnStation(match, p, ult.startRange);
   if (!first) return false;
-  const all = match.stations.filter((s) => s.ownerId === p.id);
+  const all = match.stations.filter((s) => s.ownerId === p.id && !(s.landAt > Date.now()));
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const reach = [first];
   for (let i = 0; i < reach.length; i++) {
@@ -14786,7 +14795,7 @@ function startStationRide(match, p, ult) {
       queue.push({ at: next, mask: cur.mask | (1 << k), len: cur.len + dist(reach[cur.at], reach[next]), path: [...cur.path, reach[next]] });
     });
   }
-  p.stationRide = { path: route.map((s) => ({ x: s.x, y: s.y })), i: 0, speed: ult.rideSpeed, damage: ult.rideDamage, fireDamage: ult.railFireDamage, hit: [], fire: null, fireSeg: -1 };
+  p.stationRide = { path: route.map((s) => ({ x: s.x, y: s.y })), i: 0, speed: ult.rideSpeed * (p.starRideSpeedMult || 1), damage: ult.rideDamage * (p.starRideDamageMult || 1), fireDamage: ult.railFireDamage, hit: [], fire: null, fireSeg: -1 };
   return true;
 }
 // 불타는 선로: 선로가 여러 겹이어도 한 대상은 주인별로 interval 마다 한 번만 피해
@@ -14848,7 +14857,9 @@ function updateStationRides(match, dt, now) {
       for (const tid in match.players) {
         const t = match.players[tid];
         if (tid === pid || !t.alive || t.team === p.team || t.leaping || t.airborneTimeLeft > 0 || r.hit.includes(tid)) continue;
-        if (Math.hypot(t.x - p.x, t.y - p.y) < PLAYER_RADIUS * 2) { r.hit.push(tid); applyDamage(match, t, r.damage * rideMult, pid, {}); }
+        if (Math.hypot(t.x - p.x, t.y - p.y) < PLAYER_RADIUS * 2) { r.hit.push(tid); applyDamage(match, t, r.damage * rideMult, pid, {});
+          if (p.starUltAmmoLoss && t.alive && !(t.invincibleUntil && now < t.invincibleUntil)) t.ammo = Math.max(0, t.ammo - p.starUltAmmoLoss); // 스타파워 '탄창 털이'
+        }
       }
       for (const o of match.turrets) {
         const key = `t${o.id}`;
