@@ -2602,7 +2602,7 @@ const CHARACTERS = [
   },
   {
     id: 'byuntae', name: '변태', color: '#8a9a2b', maxHp: 5500,
-    basic: { name: '가스 분사', damage: 750, desc: '[컨트롤러] 조준 방향 직선 범위에 가스를 3번 분사, 범위 안의 모든 적에게 즉시 피해 (1번당 750 피해, 사거리 약 405). 재장전 탄창당 3.5초. 이동속도 느림.' },
+    basic: { name: '가스 분사', damage: 750, desc: '[컨트롤러] 조준 방향 직선 범위에 가스를 3번 분사, 범위 안의 모든 적에게 즉시 피해 (1번당 750 피해, 사거리 약 280). 재장전 탄창당 3.5초. 이동속도 느림.' },
     ultimate: { name: '역 설치', desc: '1번 충전에 4번 사용. 조준 발사: 역을 던져 설치(최대 4개). 오토에임: 100px 안의 역에서 출발해 연결된 선로(역 간격 350px 이하)를 모두 지나감, 부딪힌 적에게 1,000 피해.' },
     gadget: { name: '폐역 처리', desc: '주변 100px의 내 역 1개를 삭제하고 궁극기 게이지 50% 충전' },
   },
@@ -20949,6 +20949,12 @@ function drawSteamBlast(g, e) {
   const circle = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
   g.save();
   g.translate(e.x, e.y); g.rotate(e.angle);
+  if (e.lanes && e.lanes.some((len) => len < e.range)) { // 벽에 닿은 줄기는 벽에서 끊김
+    const step = w / (e.lanes.length - 1);
+    g.beginPath();
+    e.lanes.forEach((len, i) => g.rect(-w, -w / 2 + (i - 0.5) * step, w + (len < e.range ? len : len + w), step + 0.5));
+    g.clip();
+  }
   // 판정 범위가 보이도록 옅은 증기 줄기
   g.fillStyle = skin ? `rgba(160,120,255,${0.2 * fade})` : `rgba(220,225,230,${0.2 * fade})`;
   g.fillRect(0, -w / 2, e.range * reach, w);
@@ -24396,6 +24402,36 @@ function drawSoccerAim(me) {
   return true;
 }
 
+// (x,y)에서 각도 a 로 나아갈 때 벽(물 제외)에 처음 닿는 거리 (안 닿으면 max)
+function rayWallDistance(x, y, a, max) {
+  const dx = Math.cos(a) || 1e-9, dy = Math.sin(a) || 1e-9;
+  let best = max;
+  for (const w of WALLS) {
+    if (w.isWater) continue;
+    const ax = (w.x - x) / dx, bx = (w.x + w.width - x) / dx;
+    const ay = (w.y - y) / dy, by = (w.y + w.height - y) / dy;
+    const near = Math.max(Math.min(ax, bx), Math.min(ay, by));
+    const far = Math.min(Math.max(ax, bx), Math.max(ay, by));
+    if (near <= far && far > 0) best = Math.min(best, Math.max(0, near));
+  }
+  return best;
+}
+// 벽에 막히는 공격인지 (근접·던지기·점프·벽 관통/파괴 공격은 벽을 넘어가므로 그대로 표시)
+function aimStopsAtWalls(spec) {
+  if (!spec || spec.pierceWalls || spec.breakWalls) return false;
+  if (spec.type === 'dash' || spec.spray) return true;
+  return !!(spec.speed && !spec.angleDegrees && !spec.distance && !spec.auraRadius);
+}
+// 내 위치에서 벽에 가려지지 않는 영역으로 그리기를 제한
+function clipToWallSight(x, y, max) {
+  ctx.beginPath();
+  for (let i = 0; i < 720; i++) {
+    const a = (i / 720) * Math.PI * 2, d = rayWallDistance(x, y, a, max);
+    ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+  }
+  ctx.closePath();
+  ctx.clip();
+}
 function drawAimRangeIndicator() {
   // 조준 중일 때(모바일 오른쪽 조이스틱 드래그), 내 캐릭터 기준 사거리를 점선으로 표시
   // 궁극기가 장전된 상태면 궁극기 사거리를, 아니면 기본 공격 사거리를 보여준다.
@@ -24449,7 +24485,14 @@ function drawAimRangeIndicator() {
     ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.strokeStyle = color; ctx.lineWidth = 2;
     for (const k of dirs) {
       ctx.save(); ctx.translate(me.x, me.y); ctx.rotate(aimAng + k * Math.PI / 180);
-      ctx.fillRect(0, -w / 2, range, w); ctx.strokeRect(0, -w / 2, range, w);
+      const ang = aimAng + k * Math.PI / 180, step = w / 8;
+      ctx.beginPath(); ctx.moveTo(0, -w / 2);
+      for (let i = 0; i < 9; i++) { // 줄기마다 벽까지의 길이 (서버 판정과 같은 방식)
+        const off = -w / 2 + i * step;
+        const len = rayWallDistance(me.x - Math.sin(ang) * off, me.y + Math.cos(ang) * off, ang, range);
+        ctx.lineTo(len, Math.max(-w / 2, off - step / 2)); ctx.lineTo(len, Math.min(w / 2, off + step / 2));
+      }
+      ctx.lineTo(0, w / 2); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
     ctx.restore();
@@ -24470,7 +24513,10 @@ function drawAimRangeIndicator() {
   } else if (spec && spec.type === 'bounceDash') { // 배추 돌진
     drawAimPath(traceBounceDash(me, aimAng, spec.distance), PLAYER_RADIUS, rgb);
   } else {
+    ctx.save();
+    if (aimStopsAtWalls(spec)) clipToWallSight(me.x, me.y, range + 300);
     drawAimShape(me, spec, range, aimAng, rgb, Math.min(range, mouseDist));
+    ctx.restore();
   }
 
 }
