@@ -1176,6 +1176,9 @@
     background: conic-gradient(#003580 100%, rgba(255,255,255,0.15) 100%);
   }
   #gadgetButton.ready { animation: gadPulse 1s infinite; }
+  .touch-device #ultimateButton, .touch-device #gadgetButton { touch-action: none; outline: 2px solid rgba(255, 255, 255, 0.55); outline-offset: 3px; }
+  .skill-stick-ring { position: fixed; width: 128px; height: 128px; margin: -64px 0 0 -64px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.6); background: rgba(255, 255, 255, 0.12); pointer-events: none; z-index: 5; box-sizing: border-box; }
+  .skill-stick-ring.cancel { border-color: #e74c3c; background: rgba(231, 76, 60, 0.25); }
   #gadgetButton.armed { box-shadow: 0 0 0 4px rgba(231, 76, 60, 0.9); animation: none; }
   #gadgetButton .gad-inner {
     position: relative;
@@ -2303,6 +2306,7 @@ const ROLE_INFO = {
   assassin: { label: '어쌔신', icon: '🗡️' },
 };
 const CHARACTER_ROLES = {
+  perman: 'assassin',
   byuntae: 'controller',
   minam: 'sniper', ddongpari: 'sniper', guji: 'sniper',
   jigi: 'dealer', syu: 'dealer', seongseureopda: 'dealer', yeoddongi: 'dealer', jinwoopark: 'dealer',
@@ -2605,6 +2609,12 @@ const CHARACTERS = [
     basic: { name: '가스 분사', damage: 750, desc: '[컨트롤러] 조준 방향 직선 범위에 가스를 3번 분사, 범위 안의 모든 적에게 즉시 피해 (1번당 750 피해, 사거리 약 280). 재장전 탄창당 3.5초. 이동속도 느림.' },
     ultimate: { name: '역 설치', desc: '1번 충전에 4번 사용. 조준 발사: 역을 던져 설치(최대 4개). 오토에임: 100px 안의 역에서 출발해 연결된 선로(역 간격 350px 이하)를 모두 지나감, 부딪힌 적에게 1,000 피해.' },
     gadget: { name: '폐역 처리', desc: '주변 100px의 내 역 1개를 삭제하고 궁극기 게이지 50% 충전' },
+  },
+  {
+    id: 'perman', name: '퍼맨', color: '#2563eb', maxHp: 7200,
+    basic: { name: '훑어 찌르기', damage: 650, desc: '[어쌔신] 앞쪽 90도를 왼쪽부터 오른쪽으로 4번 찌름 (1번당 650). 4번 모두 맞으면 500 추가 피해.' },
+    ultimate: { name: '강철 밧줄 강타', desc: '1번 충전에 2번 사용. 밧줄이 걸린 곳으로 돌진해 200px 안의 적에게 1,000 피해 + 0.75초 기절' },
+    gadget: { name: '강철 밧줄', desc: '묵직한 밧줄을 쏴서 벽이나 적 앞까지 돌진' },
   },
   {
     id: 'eojun',
@@ -5702,6 +5712,7 @@ const CHARACTER_SUMMARY = {
   jibangi: { basic: "달리면 가속, 몸통 박치기. 공격: 주변 광역 + 이속 증가 (탄창 2개)", ultimate: "5초 받는 피해 -30% + 가속 강화", gadget: "보호막 (15초)", hyper: "이속 +10% · 공격 +25% · 받는 피해 -10% (10초) / 추가 효과 없음" },
   majeongwon: { basic: "양손 2연타, 근접", ultimate: "점프 공격, 맞히면 게이지 +30%", gadget: "짧은 돌진으로 적 띄우기, 게이지 +20% (7초)", hyper: "이속 +15% · 공격 +10% · 받는 피해 -10% (10초) / 점프 속도·궁극 충전·착지 범위 +20%" },
   gomin: { basic: "독구슬: 적 중독, 아군 회복", ultimate: "특효약: 아군 회복 + 적 피해·감속", gadget: "아군 전체 회복 (탄창 1개, 15초)", hyper: "이속 +15% · 공격 +10% · 받는 피해 -10% (10초) / 재장전 1.5초, 구슬·특효약 범위와 회복 증가" },
+  perman: { basic: "4연속 훑어 찌르기", ultimate: "밧줄 돌진 + 범위 기절 (2회)", gadget: "강철 밧줄 돌진" },
   byuntae: { basic: "직선 가스 3연속 분사", ultimate: "역 설치 / 오토에임으로 역 순환 (4회)", gadget: "역 1개 삭제, 궁 게이지 +50%", hyper: "이속 +10% · 공격 +30% · 받는 피해 -20% (10초) / 재장전 +50%, 궁 충전 +20%, 지나온 선로에 불" },
   haemulpajeon: { basic: "발차기 + 날아가는 신발", ultimate: "최대 4번 연쇄 돌진 (조건 맞으면 한 번 더)", gadget: "주변 적 0.5초 기절 (18초)", hyper: "이속 +25% · 공격 +20% · 받는 피해 -10% (10초) / 돌진에 1초 기절, 벽 부수기" },
 };
@@ -7266,6 +7277,78 @@ canvas.addEventListener('mousedown', (e) => {
 // 조준이 필요 없는 궁극기(예: 벼락지기)는 누르는 즉시 발동.
 // 조준이 필요한 궁극기(예: 피에로 발사)는 '장전' 상태로 전환되고,
 // 이후 기본 공격 입력(마우스 클릭 / 오른쪽 조이스틱)으로 조준해서 발사한다.
+// ===== 모바일 전용: 가젯/궁극기 조이스틱 =====
+// 끌면 조준(사거리 표시) → 떼면 발사 / 끌지 않고 톡 떼면 자동 조준 / 끌었다가 가운데로 되돌려 떼면 취소
+const SKILL_STICK_RADIUS = 55; // 이만큼 끌면 최대 거리
+const SKILL_STICK_CANCEL = 15;
+let skillStick = null;
+function startSkillStick(kind, e) {
+  if (skillStick) return;
+  const isUlt = kind === 'ultimate';
+  const armed = () => (isUlt ? ultimateArmed : gadgetArmed);
+  const disarm = () => { if (isUlt) ultimateArmed = false; else gadgetArmed = false; updateUltimateButton(); updateGadgetButton(); };
+  if (armed()) disarm();
+  (isUlt ? activateUltimateControl : activateGadgetControl)(); // 조준이 필요 없는 스킬은 여기서 바로 발동
+  if (!armed()) return; // 바로 발동했거나 아직 사용할 수 없음
+
+  const btn = e.currentTarget;
+  const inner = btn.querySelector(isUlt ? '.ult-inner' : '.gad-inner');
+  const rect = btn.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+  const ring = document.createElement('div');
+  ring.className = 'skill-stick-ring';
+  ring.style.left = `${cx}px`;
+  ring.style.top = `${cy}px`;
+  document.body.appendChild(ring);
+  const id = e.pointerId;
+  let dragged = false, cancel = false;
+  skillStick = { kind };
+  try { btn.setPointerCapture(id); } catch (err) { /* 지원하지 않는 브라우저 */ }
+
+  const move = (ev) => {
+    if (ev.pointerId !== id) return;
+    const dx = ev.clientX - cx, dy = ev.clientY - cy, d = Math.hypot(dx, dy);
+    const k = d > SKILL_STICK_RADIUS ? SKILL_STICK_RADIUS / d : 1;
+    if (inner) inner.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    if (!dragged && d < SKILL_STICK_CANCEL) return;
+    dragged = true;
+    cancel = d < SKILL_STICK_CANCEL;
+    ring.classList.toggle('cancel', cancel);
+    touchAimActive = !cancel;
+    if (!cancel) {
+      touchAimAngle = Math.atan2(dy / TILT, dx); // 화면 방향 -> 월드 방향
+      touchAimMag = Math.min(1, d / SKILL_STICK_RADIUS);
+    }
+  };
+  const end = (ev) => {
+    if (ev.pointerId !== id) return;
+    btn.removeEventListener('pointermove', move);
+    btn.removeEventListener('pointerup', end);
+    btn.removeEventListener('pointercancel', end);
+    ring.remove();
+    if (inner) inner.style.transform = '';
+    const me = latestState.players[myId];
+    if (ev.type === 'pointerup' && !cancel && armed() && me && me.alive) {
+      if (dragged) {
+        myAngle = touchAimAngle;
+        socket.emit('playerUpdate', { x: myX, y: myY, angle: myAngle });
+        fireAttack();
+      } else if ((isUlt && me.ultimate.type === 'station') || findAutoAimTarget(me)) {
+        autoAim();
+      } else {
+        fireAttack(); // 표적이 없어도 쓸 수 있는 스킬(회복·은신 등)은 보는 방향으로 사용
+      }
+    }
+    touchAimActive = false;
+    touchAimMag = 1;
+    skillStick = null;
+    disarm();
+  };
+  btn.addEventListener('pointermove', move);
+  btn.addEventListener('pointerup', end);
+  btn.addEventListener('pointercancel', end);
+}
+
 function activateUltimateControl() {
   if (!joined || inCountdown()) return;
   const me = latestState.players[myId];
@@ -7285,7 +7368,8 @@ function activateUltimateControl() {
 
 document.getElementById('ultimateButton').addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  activateUltimateControl();
+  if (e.pointerType === 'touch') startSkillStick('ultimate', e); // 모바일: 조이스틱
+  else activateUltimateControl();
 });
 
 window.addEventListener('keydown', (e) => {
@@ -7366,7 +7450,8 @@ function activateGadgetControl() {
 
 document.getElementById('gadgetButton').addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  activateGadgetControl();
+  if (e.pointerType === 'touch') startSkillStick('gadget', e); // 모바일: 조이스틱
+  else activateGadgetControl();
 });
 
 window.addEventListener('keydown', (e) => {
@@ -7407,7 +7492,7 @@ function updateUltimateButton() {
     if (!stockBadge) { stockBadge = document.createElement('span'); stockBadge.className = 'ult-stock'; btn.appendChild(stockBadge); }
     const txt = String(stocks);
     if (stockBadge.textContent !== txt) stockBadge.textContent = txt;
-  } else if (me && me.ultimate && me.ultimate.type === 'station' && charge >= 100) { // 변태: 남은 사용 횟수
+  } else if (me && me.ultimate && me.ultimate.uses && charge >= 100) { // 변태/퍼맨: 남은 사용 횟수
     if (!stockBadge) { stockBadge = document.createElement('span'); stockBadge.className = 'ult-stock'; btn.appendChild(stockBadge); }
     const txt = String(me.ultUses);
     if (stockBadge.textContent !== txt) stockBadge.textContent = txt;
@@ -20979,6 +21064,23 @@ function drawSteamBlast(g, e) {
   }
   g.restore();
 }
+// 퍼맨의 묵직한 강철 밧줄: 굵은 쇠사슬 고리 + 끝의 갈고리
+function drawHeavyRope(e) {
+  const prog = 1 - Math.max(0, Math.min(1, e.life / e.maxLife));
+  const ext = Math.min(1, prog * 2.5), alpha = prog < 0.7 ? 1 : (1 - prog) / 0.3;
+  const dx = e.toX - e.fromX, dy = e.toY - e.fromY, len = Math.hypot(dx, dy) * ext;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, alpha);
+  ctx.translate(e.fromX, e.fromY); ctx.rotate(Math.atan2(dy, dx));
+  for (let x = 10, i = 0; x < len; x += 11, i++) {
+    ctx.beginPath(); ctx.ellipse(x, 0, 8, i % 2 ? 3 : 6, 0, 0, Math.PI * 2);
+    ctx.lineWidth = 6; ctx.strokeStyle = '#2b2f36'; ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#aab2bd'; ctx.stroke();
+  }
+  ctx.fillStyle = '#4b5563'; ctx.strokeStyle = '#111827'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(len + 18, 0); ctx.lineTo(len - 6, -14); ctx.lineTo(len + 1, 0); ctx.lineTo(len - 6, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
 function drawEffect(e) {
   if (e.type === 'gasLine') { drawSteamBlast(ctx, e); return; } // 변태: 증기기관차 증기 분사
   if (e.type === 'tearBurst') { drawTearBurstEffect(e); return; }
@@ -21685,7 +21787,7 @@ function drawEffect(e) {
   } else if (e.type === 'melee' && e.visual === 'galaxyRing') {
     drawGalaxyRingEffect(e);
   } else if (e.type === 'rope') {
-    if (e.visual === 'pixelRope') drawPixelMochaRope(e); else drawRopeEffect(e);
+    if (e.visual === 'heavyRope') drawHeavyRope(e); else if (e.visual === 'pixelRope') drawPixelMochaRope(e); else drawRopeEffect(e);
   } else if (e.type === 'healAura') {
     drawHealAuraEffect(e);
   } else if (e.type === 'healPlus') {
@@ -24268,7 +24370,7 @@ function drawAimShape(me, spec, range, ang, rgb, landDist) {
     }
     return;
   }
-  if (spec.angleDegrees) { cone(spec.angleDegrees * boost); return; }      // 근접 부채꼴
+  if (spec.angleDegrees) { cone((spec.aimDegrees || spec.angleDegrees) * boost); return; }      // 근접 부채꼴
   if (spec.spray && spec.spray.puffs) { cone(36); return; }                // 스프레이
   if (spec.randomSpreadDegrees) { cone(spec.randomSpreadDegrees); return; } // 난사
   if (spec.spreadDegrees && (spec.pelletCount > 1 || spec.bulletCount > 1 || spec.count > 1)) { cone(spec.spreadDegrees); return; } // 산탄
