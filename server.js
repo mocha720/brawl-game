@@ -615,7 +615,7 @@ const CHARACTERS = {
   perman: {
     id: 'perman', name: '퍼맨', moveSpeedTier: 'normal', maxHp: 7200, ultimateChargePerHit: 6,
     basic: { name: '훑어 찌르기', type: 'multiStab', damage: 650, comboBonus: 500, stabCount: 4, stabInterval: 0.12,
-      angleDegrees: 40, aimDegrees: 90, sweepOffsets: [-25, -8, 8, 25], range: 110, hitAssist: true, hitPadding: 10, effectLife: 0.2, noReloadWhileAttacking: true, visual: 'stab' },
+      angleDegrees: 40, aimDegrees: 90, sweepOffsets: [-25, -8, 8, 25], range: 110, hitAssist: true, hitPadding: 10, effectLife: 0.24, noReloadWhileAttacking: true, visual: 'permanPunch' },
     ultimate: { name: '강철 밧줄 강타', type: 'ropeSmash', uses: 2, speed: 1500, lifetime: 0.37, blastRadius: 200, damage: 1000, stunDuration: 0.75 },
     gadget: { name: '강철 밧줄', type: 'grapple', speed: 1500, lifetime: 0.3, dashSpeed: 1500, ropeVisual: 'heavyRope' },
   },
@@ -1209,7 +1209,7 @@ const CHARACTERS = {
     },
     gadget: {
       name: '밧줄 돌진',
-      type: 'grapple',       // 조준한 방향으로 밧줄을 발사. 벽에 맞으면 그 벽 바로 앞까지, 적에게 맞으면 그 적 바로 앞까지 즉시 돌진 (아무것도 안 맞으면 쿨다운 없이 취소)
+      type: 'grapple',       // 조준한 방향으로 밧줄을 발사. 벽에 맞으면 그 벽 바로 앞까지, 적에게 맞으면 그 적 바로 앞까지 즉시 돌진 (아무것도 안 맞아도 쿨다운은 소모)
       // instant 없음: 가젯 버튼을 누르면 '장전'되고, 조준한 뒤 공격 입력(마우스 클릭 / 오른쪽 스틱 놓기)으로 발사한다 (다시 누르면 장전 취소)
       speed: 1500,           // 밧줄 속도(px/초). 사거리 = speed x lifetime (조준선 표시에도 쓰임)
       lifetime: 0.3,         // 밧줄이 뻗어나가는 시간(초) -> 사거리 450px
@@ -2549,7 +2549,7 @@ function describeUltimate(u) {
   if (u.type === 'overdrive') return { name: u.name, damage: null, desc: `조준 불필요, ${u.duration}초 동안 받는 피해가 ${Math.round((1 - u.damageTakenMultiplier) * 100)}% 줄고 가속이 더 빨라지며, 달리는 동안 구르기 속도가 높게 유지돼요` };
   let damage = null;
   let desc = '';
-  if (u.type === 'ropeSmash') return { name: u.name, damage: u.damage, desc: `게이지 1번 충전에 ${u.uses}번 사용. 조준 방향으로 밧줄을 던져(사거리 ${Math.round(u.speed * u.lifetime)}) 걸린 곳으로 돌진, 도착 지점 ${u.blastRadius}px 안의 적에게 ${fmtNum(u.damage)} 피해 + ${u.stunDuration}초 기절` };
+  if (u.type === 'ropeSmash') return { name: u.name, damage: u.damage, desc: `게이지 1번 충전에 ${u.uses}번 사용. 조준 방향으로 밧줄을 던져(사거리 ${Math.round(u.speed * u.lifetime)}) 걸린 곳으로 돌진, 도착 지점 ${u.blastRadius}px 안의 적에게 ${fmtNum(u.damage)} 피해 + ${u.stunDuration}초 기절 (빗나가도 1번 소모)` };
   if (u.type === 'station') return { name: u.name, damage: null, desc: `게이지 1번 충전에 ${u.uses}번 사용. 조준 발사: 그 위치에 역 설치 (최대 ${u.maxStations}개). 오토에임: ${u.startRange}px 안의 역으로 이동해 연결된 선로(역 간격 ${u.linkRange}px 이하)를 모두 지나감, 부딪힌 적에게 ${fmtNum(u.rideDamage)} 피해` };
   if (u.maskSeconds > 0) return { name: u.name, damage, desc: `조준한 방향으로 마스크를 발사 (사거리 약 ${rangeOf(u)}). 처음 맞은 적 1명은 ${u.maskSeconds}초 동안 마스크에 갇혀 공격/재장전/이동 불가 (스킬도 사용 불가). 갇힌 동안에는 어떤 피해도 받지 않음` };
   switch (u.type) {
@@ -2742,7 +2742,7 @@ function describeGadget(g) {
       desc = `체력을 즉시 ${fmtNum(g.healAmount)} 회복 (최대 체력까지)`;
       break;
     case 'grapple':
-      desc = `조준한 방향으로 밧줄을 발사 (사거리 ${fmtNum(Math.round(g.speed * g.lifetime))}), 벽에 맞으면 그 벽 바로 앞까지, 적에게 맞으면 그 적 바로 앞까지 순식간에 돌진 (아무것도 맞지 않으면 쿨다운 없이 취소)`;
+      desc = `조준한 방향으로 밧줄을 발사 (사거리 ${fmtNum(Math.round(g.speed * g.lifetime))}), 벽에 맞으면 그 벽 바로 앞까지, 적에게 맞으면 그 적 바로 앞까지 순식간에 돌진 (빗나가도 쿨다운 소모)`;
       break;
     case 'ultCharge':
       desc = `${g.duration}초에 걸쳐 궁극기 게이지를 ${g.amount}%만큼 천천히 채움`;
@@ -4006,6 +4006,27 @@ const SKINS = {
     desc: '별을 읽는 천문학자로 변신! 가시 발사는 긴 꼬리의 혜성과 반짝이는 별이 되고, 중력 덩어리는 고리 행성을 던져 나선 은하를 펼쳐요. 순간이동은 별자리를 이으며 이동하고, 하이퍼 차지가 발동되면 별자리 천구와 유성우가 펼쳐져요. (외형만 바뀌고 성능은 그대로예요)',
     // thorn(기본공격), gravitySphere(궁극기 구체), teleport(가젯) 연출만 바꿈. 블랙홀(은하)과 하이퍼 차지 연출은 서버가 이 스킨을 보고 알려줌
     visuals: { thorn: 'astroStar', gravitySphere: 'astroPlanet', teleport: 'astroWarp' },
+  },
+  perman_phantom: {
+    id: 'perman_phantom',
+    characterId: 'perman',
+    name: '달빛 괴도',
+    price: null,
+    gemPrice: 200, // 💎 스킨 상점 전용 (보석 200개)
+    premium: true,
+    desc: '실크햇과 은빛 가면, 붉은 망토의 밤의 괴도로 변신! 4연속 주먹은 초승달 충격파와 트럼프 카드가 터지고, 밧줄은 초승달 갈고리가 달린 황금 와이어가 돼요. 궁극기 착지에는 보름달과 카드 폭풍, 장미 꽃잎이 펼쳐지고, 돌진할 때는 달빛 잔상이 남아요. (외형만 바뀌고 성능은 그대로예요)',
+    visuals: { permanPunch: 'phantomPunch', heavyRope: 'moonRope', ropeShock: 'moonBurst' },
+  },
+  danghwang_brothers: {
+    id: 'danghwang_brothers',
+    characterId: 'danghwang',
+    name: '형님과 아우',
+    price: null,
+    gemPrice: 100, // 💎 스킨 상점 전용 (보석 100개)
+    premium: true,
+    desc: '당은 흰 정장에 선글라스를 쓴 형님으로, 황은 초록 추리닝의 씩씩한 아우로 변신! 형님은 황금 돈가방을 던지고, 아우는 의리 동전을 3연사해요. 짝꿍을 부르면 "아우야!" "형님!" 외침이 터지고, 몸 바꾸기는 "의리!", 하이퍼 차지는 "형제의 의리!" 연출과 전용 오라가 나와요. (외형만 바뀌고 성능은 그대로예요)',
+    visuals: { dangThrow: 'broBag', hwangBullet: 'broCoin', bossSlam: 'broCall', bodySwap: 'broSwap' },
+    hyperVisuals: { dangThrow: 'broBagHyper', hwangBullet: 'broCoinHyper' },
   },
   mocha_pixel: {
     id: 'mocha_pixel',
@@ -14388,20 +14409,22 @@ function registerGameplayHandlers(socket) {
     } else if (gadget.type === 'grapple') {
       // 모카의 밧줄 돌진: 조준한 방향으로 밧줄을 쏴서, 벽에 맞으면 그 벽 앞까지 / 적에게 맞으면 그 적 앞까지 즉시 돌진.
       // 실제 이동/벽 충돌은 변기통의 질주와 같은 돌진 처리(updateMatch)가 맡고, 피해/기절 없이 적을 통과하는 이동용(dashHarmless)이다.
-      // 밧줄이 아무것도 못 맞혔거나 이미 맞닿아 있어서 갈 곳이 없으면 쿨다운을 쓰지 않고 취소한다.
+      // 빗나가도 쿨다운은 소모된다. 적/벽에 이미 맞닿아 있어서 갈 곳이 없을 때만 쿨다운 없이 취소한다.
       const ropeRange = (gadget.speed || 1500) * (gadget.lifetime || 0.3);
       const cast = grappleCast(match, p, p.angle, ropeRange);
       effectIdCounter += 1;
       match.effects.push({ id: effectIdCounter, type: 'rope', visual: skinVisual(p, gadget.ropeVisual || 'grapple'), ownerId: p.id, fromX: p.x, fromY: p.y, toX: cast.tipX, toY: cast.tipY, hit: cast.kind !== 'miss', life: 0.3, maxLife: 0.3 });
-      if (cast.dashDist < 10) return;
-      p.dashing = true;
-      p.dashHarmless = true;
-      p.dashSpeed = gadget.dashSpeed || 1500;
-      p.dashDirX = Math.cos(p.angle);
-      p.dashDirY = Math.sin(p.angle);
-      p.dashTimeLeft = cast.dashDist / p.dashSpeed;
-      p.dashTotal = p.dashTimeLeft;
-      p.dashHitIds = [];
+      if (cast.kind !== 'miss' && cast.dashDist < 10) return; // 빗나간 경우는 아래로 내려가 쿨다운을 쓰고, 이미 맞닿아 있는 경우만 취소
+      if (cast.kind !== 'miss') {
+        p.dashing = true;
+        p.dashHarmless = true;
+        p.dashSpeed = gadget.dashSpeed || 1500;
+        p.dashDirX = Math.cos(p.angle);
+        p.dashDirY = Math.sin(p.angle);
+        p.dashTimeLeft = cast.dashDist / p.dashSpeed;
+        p.dashTotal = p.dashTimeLeft;
+        p.dashHitIds = [];
+      }
     } else if (gadget.type === 'ultCharge') {
       // 모카의 가젯: duration초에 걸쳐 궁극기 게이지를 amount%만큼 천천히 채움 (재사용 시 새로 갱신, 실제 충전은 updateMatch가 수행)
       p.ultGadgetLeft = gadget.duration || 4;
@@ -14451,7 +14474,7 @@ function registerGameplayHandlers(socket) {
     if (p.buffyHyperWallPass) p.wallPassUntil = Math.max(p.wallPassUntil || 0, p.hyperUntil); // 버피(하이퍼차지, 중간): 발동 중 벽 통과 (끝날 때 벽 안이면 서버가 밖으로 옮겨줌)
     effectIdCounter += 1;
     // 발동 순간 보랏빛 폭발 연출. 꽈리 루돌프 스킨은 황금 빛기둥/썰매/선물 폭죽/"메리 크리스마스!" 글자가 나오는 전용 연출(더 길게 1.6초)
-    const hyperFxSkin = (p.skin === 'gwari_rudolph' || p.skin === 'mocha_santa' || p.skin === 'jungan_snowman' || p.skin === 'geunsuni_astronomer') ? p.skin : null;
+    const hyperFxSkin = (p.skin === 'gwari_rudolph' || p.skin === 'mocha_santa' || p.skin === 'jungan_snowman' || p.skin === 'geunsuni_astronomer' || p.skin === 'danghwang_brothers') ? p.skin : null;
     match.effects.push({ id: effectIdCounter, type: 'hyperActivate', ownerId: p.id, x: p.x, y: p.y, radius: PLAYER_RADIUS * 3.2, skin: hyperFxSkin, life: hyperFxSkin ? 1.6 : 0.7, maxLife: hyperFxSkin ? 1.6 : 0.7 });
   });
 
@@ -14479,7 +14502,7 @@ function registerGameplayHandlers(socket) {
     }
 
     if (ult.type === 'ropeSmash') {
-      if (!startRopeSmash(match, p, ult)) return; // 밧줄이 아무것에도 안 걸리면 횟수 유지
+      if (!startRopeSmash(match, p, ult)) return; // 돌진 중이라 못 쓰는 경우만 횟수 유지 (빗나가면 소모)
       p.ultUses -= 1;
       if (p.ultUses > 0) return;
       p.ultUses = ult.uses;
@@ -14806,8 +14829,8 @@ function startRopeSmash(match, p, ult) {
   const cast = grappleCast(match, p, p.angle, ult.speed * ult.lifetime);
   effectIdCounter += 1;
   match.effects.push({ id: effectIdCounter, type: 'rope', visual: skinVisual(p, 'heavyRope'), ownerId: p.id, fromX: p.x, fromY: p.y, toX: cast.tipX, toY: cast.tipY, hit: cast.kind !== 'miss', life: 0.35, maxLife: 0.35 });
-  if (cast.kind === 'miss') return false;
-  p.ropeSmash = { damage: ult.damage, radius: ult.blastRadius, stun: ult.stunDuration };
+  if (cast.kind === 'miss') return true; // 빗나가도 사용 횟수는 소모됨 (돌진/충격은 없음)
+  p.ropeSmash = { damage: ult.damage, radius: ult.blastRadius, stun: ult.stunDuration, skinned: skinVisual(p, 'ropeShock') !== 'ropeShock' }; // 스킨 착지 연출은 조금 더 오래 보여줌
   if (cast.dashDist >= 10) { // 이미 맞닿아 있으면 이동 없이 바로 충격
     p.dashing = true;
     p.dashHarmless = true;
@@ -14828,7 +14851,7 @@ function updateRopeSmashes(match) {
     p.ropeSmash = null;
     if (!p.alive || match.over) continue;
     effectIdCounter += 1;
-    match.effects.push({ id: effectIdCounter, type: 'shockwave', ownerId: pid, x: p.x, y: p.y, radius: r.radius, life: 0.5, maxLife: 0.5 });
+    match.effects.push({ id: effectIdCounter, type: 'shockwave', visual: skinVisual(p, 'ropeShock'), ownerId: pid, x: p.x, y: p.y, radius: r.radius, life: r.skinned ? 0.8 : 0.5, maxLife: r.skinned ? 0.8 : 0.5 });
     const now = Date.now();
     for (const tid in match.players) {
       const t = match.players[tid];
@@ -18106,7 +18129,8 @@ function spawnCompanion(match, owner) {
   const ang = (owner.angle || 0) + Math.PI / 2;
   const dist = PLAYER_RADIUS * 2 + 24;
   const sp = findFreeSpot(match.walls, owner.x + Math.cos(ang) * dist, owner.y + Math.sin(ang) * dist, PLAYER_RADIUS);
-  const pl = buildPlayer(botId, `${owner.name}의 ${form === 'hwang' ? '황' : '당'}`, 'danghwang', owner.team, sp, owner.level, null, false, null);
+  const bro = owner.skin === 'danghwang_brothers'; // 스킨은 짝꿍에게도 적용
+  const pl = buildPlayer(botId, `${owner.name}의 ${form === 'hwang' ? (bro ? '아우' : '황') : (bro ? '형님' : '당')}`, 'danghwang', owner.team, sp, owner.level, owner.skin, false, null);
   pl.isBot = true;
   pl.isCompanion = true;
   pl.ownerId = owner.id;
@@ -18119,7 +18143,7 @@ function spawnCompanion(match, owner) {
   match.aiBots = match.aiBots || {};
   match.aiBots[botId] = createAiState(botSocket, 'hard');
   effectIdCounter += 1;
-  match.effects.push({ id: effectIdCounter, type: 'bossSlam', x: sp.x, y: sp.y, radius: 70, life: 0.5, maxLife: 0.5 });
+  match.effects.push({ id: effectIdCounter, type: 'bossSlam', visual: skinVisual(owner, 'bossSlam'), called: form, x: sp.x, y: sp.y, radius: 70, life: bro ? 1.1 : 0.5, maxLife: bro ? 1.1 : 0.5 });
   return pl;
 }
 function swapBodies(match, a, b, healAmount) { // 위치/몸(형태·체력·탄창)을 서로 맞바꾸고, 둘 다 회복
@@ -18128,7 +18152,8 @@ function swapBodies(match, a, b, healAmount) { // 위치/몸(형태·체력·탄
     q.hp = Math.min(q.maxHp, q.hp + healAmount);
     q.knockbackTimeLeft = 0;
     effectIdCounter += 1;
-    match.effects.push({ id: effectIdCounter, type: 'bodySwap', x: q.x, y: q.y, radius: PLAYER_RADIUS * 2.4, life: 0.5, maxLife: 0.5 });
+    const life = q.skin === 'danghwang_brothers' ? 0.9 : 0.5;
+    match.effects.push({ id: effectIdCounter, type: 'bodySwap', visual: skinVisual(q, 'bodySwap'), x: q.x, y: q.y, radius: PLAYER_RADIUS * 2.4, life, maxLife: life });
   }
 }
 
